@@ -1,6 +1,7 @@
 using System.Data;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Domain.Accounts;
+using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
@@ -16,9 +17,12 @@ public sealed class ConfirmImportService(
     ImportAuditWriter auditWriter,
     ImportReviewService importReviewService,
     ImportStateService importStateService,
-    AccountImportSettingsService accountImportSettingsService,
-    TimeProvider timeProvider)
+    ImportSettingService importSettingService,
+    TimeProvider timeProvider,
+    ILogger<ConfirmImportService> logger)
 {
+    private const string NameIndexName = "IX_ImportSettings_OwnerUserId_Name";
+
     public async Task<ConfirmImportResponse> ConfirmAsync(
         string ownerUserId,
         Guid reviewId,
@@ -226,7 +230,10 @@ public sealed class ConfirmImportService(
             return ConfirmOutcome.Failed(DuplicateConfirmationRequired(duplicateRows), cleanupAttempt: false);
         }
 
-        if (review.SchemaVersion is null || review.MappingJson is null)
+        if (review.SchemaVersion is null
+            || review.MappingJson is null
+            // A review has exactly one setting source; one staged before named settings has none.
+            || (review.ImportSettingId is null) == (review.NewImportSettingName is null))
         {
             return await RollbackOutcomeAsync(transaction, InvalidStagedData());
         }
@@ -234,6 +241,11 @@ public sealed class ConfirmImportService(
         var mapping = ImportMappingSettingsSerializer.Deserialize(
             review.SchemaVersion.Value,
             review.MappingJson);
+        if (mapping is null)
+        {
+            return await RollbackOutcomeAsync(transaction, InvalidStagedData());
+        }
+
         var transactions = new List<Transaction>(importRows.Length);
         var now = timeProvider.GetUtcNow();
         // Each date's rows go in chronological order after that date's saved rows; saved rows are
@@ -289,8 +301,36 @@ public sealed class ConfirmImportService(
             }
         }
 
+        // The setting row is written or locked before the account row is saved. Deletion takes
+        // the locks in the same order, which avoids deadlock.
+        long? settingCreationStartedAt = null;
+        Guid? rememberedSettingId;
+        if (review.NewImportSettingName is { } newSettingName)
+        {
+            settingCreationStartedAt = ImportMetrics.StartSettingOperation();
+            rememberedSettingId = await TryCreateSettingAsync(
+                ownerUserId,
+                newSettingName,
+                mapping,
+                now,
+                settingCreationStartedAt.Value,
+                cancellationToken);
+            if (rememberedSettingId is null)
+            {
+                ImportMetrics.RecordSettingCreate("name_taken", settingCreationStartedAt.Value);
+                return await RollbackOutcomeAsync(transaction, ImportSettingNameTaken());
+            }
+        }
+        else
+        {
+            rememberedSettingId = await LockSavedSettingAsync(
+                ownerUserId,
+                review.ImportSettingId!.Value,
+                cancellationToken);
+        }
+
         dbContext.Transactions.AddRange(transactions);
-        await accountImportSettingsService.SaveAsync(account.Id, mapping, cancellationToken);
+        account.RememberImportSetting(rememberedSettingId);
         account.MarkSuccessfulImport(now);
         if (!account.TryReleaseImport(review.Id))
         {
@@ -305,9 +345,83 @@ public sealed class ConfirmImportService(
             now);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        if (settingCreationStartedAt is { } startedAt)
+        {
+            ImportMetrics.RecordSettingCreate("success", startedAt);
+        }
 
         return ConfirmOutcome.Succeeded(
-            new ConfirmImportResponse(transactions.Count, now, SettingsSaved: true));
+            new ConfirmImportResponse(transactions.Count, now));
+    }
+
+    // Returns null when the name is already visible to the user.
+    private async Task<Guid?> TryCreateSettingAsync(
+        string ownerUserId,
+        string name,
+        ImportMapping mapping,
+        DateTimeOffset now,
+        long startedAtTimestamp,
+        CancellationToken cancellationToken)
+    {
+        var setting = ImportSetting.CreateUserSetting(
+            ownerUserId,
+            name,
+            ImportMappingSettingsSerializer.CurrentSchemaVersion,
+            ImportMappingSettingsSerializer.Serialize(mapping),
+            now);
+        try
+        {
+            if (await importSettingService.NameExistsAsync(ownerUserId, setting.Name, cancellationToken))
+            {
+                return null;
+            }
+
+            dbContext.ImportSettings.Add(setting);
+            dbContext.Audits.Add(new Audit(
+                ownerUserId,
+                now,
+                Audit.ImportSettingCreated,
+                $"Import setting {setting.Id} named {setting.Name} was created."));
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return setting.Id;
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql
+                && sql.Message.Contains(NameIndexName, StringComparison.Ordinal))
+        {
+            // Another confirmation saved the name after the check above.
+            return null;
+        }
+        catch (Exception exception) when (exception is DbUpdateException or SqlException)
+        {
+            logger.LogWarning("Import settings could not be saved as part of the import transaction.");
+            ImportMetrics.RecordSettingCreate("failed", startedAtTimestamp);
+            throw;
+        }
+    }
+
+    // Returns the ID to remember, or null when the setting has been deleted since the review.
+    private async Task<Guid?> LockSavedSettingAsync(
+        string ownerUserId,
+        Guid settingId,
+        CancellationToken cancellationToken)
+    {
+        // A no-op update holds the user's setting until commit, so it cannot be deleted
+        // between this check and the account update.
+        var locked = await dbContext.ImportSettings
+            .Where(setting => setting.Id == settingId && setting.OwnerUserId == ownerUserId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(setting => setting.Name, setting => setting.Name),
+                cancellationToken);
+        if (locked == 1)
+        {
+            return settingId;
+        }
+
+        var isSystem = await dbContext.ImportSettings
+            .AsNoTracking()
+            .AnyAsync(setting => setting.Id == settingId && setting.OwnerUserId == null, cancellationToken);
+        return isSystem ? settingId : null;
     }
 
     private async Task<ConfirmOutcome> RollbackOutcomeAsync(
@@ -393,6 +507,17 @@ public sealed class ConfirmImportService(
                     .ToArray(),
             });
 
+    private static ApiProblemException ImportSettingNameTaken() =>
+        new(
+            StatusCodes.Status409Conflict,
+            "The import was not saved.",
+            "A setting with this name already exists. Start the import again and enter a different name.",
+            new Dictionary<string, string[]>
+            {
+                ["code"] = ["ImportSettingNameTaken"],
+                ["settingName"] = [ImportSettingName.DuplicateMessage],
+            });
+
     private static ApiProblemException InvalidStagedData() =>
         Problem(
             StatusCodes.Status409Conflict,
@@ -438,5 +563,4 @@ public sealed class ConfirmImportService(
 
 public sealed record ConfirmImportResponse(
     int ImportedCount,
-    DateTimeOffset CompletedAtUtc,
-    bool SettingsSaved);
+    DateTimeOffset CompletedAtUtc);

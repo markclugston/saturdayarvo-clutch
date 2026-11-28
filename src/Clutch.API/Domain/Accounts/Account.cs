@@ -28,6 +28,9 @@ public sealed class Account
 
     public Guid? ActiveImportId { get; private set; }
 
+    /// <summary>The setting used by the last successful import, if it still exists.</summary>
+    public Guid? ImportSettingId { get; private set; }
+
     public static bool TryCreate(
         string? ownerUserId,
         string? description,
@@ -81,4 +84,7 @@ public sealed class Account
 
     public void MarkSuccessfulImport(DateTimeOffset completedAtUtc) =>
         LastSuccessfulImportAtUtc = completedAtUtc;
+
+    public void RememberImportSetting(Guid? importSettingId) =>
+        ImportSettingId = importSettingId;
 }

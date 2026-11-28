@@ -59,6 +59,7 @@ internal static class ImportOrderTestSupport
         var file = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
         file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
         content.Add(file, "file", "transactions.csv");
+        content.Add(new StringContent($"Order {Guid.NewGuid():N}"), "settingName");
         content.Add(
             new StringContent(JsonSerializer.Serialize(Mapping(), new JsonSerializerOptions(JsonSerializerDefaults.Web))),
             "mapping");

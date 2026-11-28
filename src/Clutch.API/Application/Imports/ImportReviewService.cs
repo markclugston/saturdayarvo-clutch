@@ -17,8 +17,10 @@ public sealed class ImportReviewService(
     AccountImportLease importLease,
     ImportAuditWriter auditWriter,
     IImportAttemptLimiter attemptLimiter,
+    ImportSettingService importSettingService,
     TimeProvider timeProvider)
 {
+    private const string ImportSettingNameTakenCode = "ImportSettingNameTaken";
     private static readonly TimeSpan ReviewLifetime = TimeSpan.FromMinutes(5);
 
     public async Task<ImportReviewResponse> CreateAsync(
@@ -26,7 +28,7 @@ public sealed class ImportReviewService(
         Guid accountId,
         Stream file,
         long fileSize,
-        ImportMapping mapping,
+        ImportSettingSelection selection,
         CancellationToken cancellationToken)
     {
         var account = await OwnedAccounts(ownerUserId)
@@ -43,6 +45,7 @@ public sealed class ImportReviewService(
             throw AccountNotFound();
         }
 
+        var savedSettingId = ReadSavedSettingId(selection);
         var limits = await GetLimitsAsync(cancellationToken);
         if (!await attemptLimiter.TryConsumeAsync(
             ownerUserId,
@@ -73,6 +76,28 @@ public sealed class ImportReviewService(
                 "FileSizeLimitExceeded");
         }
 
+        ResolvedSetting setting;
+        try
+        {
+            setting = savedSettingId is { } settingId
+                ? await LoadSavedSettingAsync(ownerUserId, settingId, cancellationToken)
+                : await ValidateNewSettingAsync(
+                    ownerUserId,
+                    account.CurrencyCode,
+                    selection,
+                    cancellationToken);
+        }
+        catch (RejectedSettingException rejected)
+        {
+            await auditWriter.WriteAsync(
+                account.Description,
+                ownerUserId,
+                rejected.EventCode,
+                cancellationToken);
+            throw rejected.Problem;
+        }
+
+        var mapping = setting.Mapping;
         var now = timeProvider.GetUtcNow();
         if (account.ActiveImportId is not null)
         {
@@ -130,7 +155,9 @@ public sealed class ImportReviewService(
                 createdAt,
                 createdAt.Add(ReviewLifetime),
                 ImportMappingSettingsSerializer.CurrentSchemaVersion,
-                ImportMappingSettingsSerializer.Serialize(mapping));
+                ImportMappingSettingsSerializer.Serialize(mapping),
+                setting.SavedSettingId,
+                setting.NewName);
             review.AddRows(await CreateReviewRows(
                 review.Id,
                 parsed.Rows,
@@ -690,6 +717,111 @@ public sealed class ImportReviewService(
         }
     }
 
+    // Exactly one form: a saved setting's ID, or a name with new values.
+    private static Guid? ReadSavedSettingId(ImportSettingSelection selection)
+    {
+        var isSaved = selection.SettingId is not null;
+        var isNew = selection.SettingName is not null || selection.MappingJson is not null;
+        if (isSaved == isNew)
+        {
+            throw InvalidSelection();
+        }
+
+        if (!isSaved)
+        {
+            return null;
+        }
+
+        return Guid.TryParse(selection.SettingId, out var settingId) && settingId != Guid.Empty
+            ? settingId
+            : throw InvalidSelection();
+    }
+
+    // A saved setting's values come only from storage, never from the request.
+    private async Task<ResolvedSetting> LoadSavedSettingAsync(
+        string ownerUserId,
+        Guid settingId,
+        CancellationToken cancellationToken)
+    {
+        var stored = await importSettingService.FindVisibleAsync(ownerUserId, settingId, cancellationToken)
+            ?? throw RejectSelection(
+                ImportSettingService.UnavailableCode,
+                "This import setting no longer exists.");
+        var mapping = ImportMappingSettingsSerializer.Deserialize(stored.SchemaVersion, stored.SettingsJson)
+            ?? throw RejectSelection("ImportSettingUnreadable", "This import setting cannot be read.");
+        return new ResolvedSetting(mapping, stored.Id, null);
+    }
+
+    private async Task<ResolvedSetting> ValidateNewSettingAsync(
+        string ownerUserId,
+        string currencyCode,
+        ImportSettingSelection selection,
+        CancellationToken cancellationToken)
+    {
+        var name = selection.SettingName?.Trim() ?? string.Empty;
+        var nameError = ImportSettingName.Validate(name);
+        var nameTaken = nameError is null
+            && await importSettingService.NameExistsAsync(ownerUserId, name, cancellationToken);
+        var parsed = ImportMappingValidator.Parse(selection.MappingJson, currencyCode);
+        if (nameTaken && parsed.Mapping is not null)
+        {
+            throw new RejectedSettingException(
+                ImportSettingNameTakenCode,
+                new ApiProblemException(
+                    StatusCodes.Status409Conflict,
+                    "The import could not be started.",
+                    ImportSettingName.DuplicateMessage,
+                    new Dictionary<string, string[]>
+                    {
+                        ["code"] = [ImportSettingNameTakenCode],
+                        ["settingName"] = [ImportSettingName.DuplicateMessage],
+                    }));
+        }
+
+        if (nameTaken)
+        {
+            nameError = ImportSettingName.DuplicateMessage;
+        }
+
+        if (nameError is null && parsed.Mapping is not null)
+        {
+            return new ResolvedSetting(parsed.Mapping, null, name);
+        }
+
+        var errors = new Dictionary<string, string[]>(parsed.Errors);
+        if (nameError is not null)
+        {
+            errors["settingName"] = [nameError];
+        }
+
+        throw new RejectedSettingException(
+            "InvalidMapping",
+            new ApiProblemException(
+                StatusCodes.Status400BadRequest,
+                "The import settings are invalid.",
+                "Correct the highlighted fields and try again.",
+                errors));
+    }
+
+    private static RejectedSettingException RejectSelection(string code, string message) =>
+        new(
+            code,
+            new ApiProblemException(
+                StatusCodes.Status409Conflict,
+                "The import could not be started.",
+                message,
+                new Dictionary<string, string[]> { ["code"] = [code], ["settingId"] = [message] }));
+
+    private static ApiProblemException InvalidSelection()
+    {
+        const string message = "Select an import setting or enter new settings.";
+        return new ApiProblemException(
+            StatusCodes.Status400BadRequest,
+            "The import request is invalid.",
+            message,
+            new Dictionary<string, string[]> { ["settingId"] = [message] });
+    }
+
     private async Task<IReadOnlyList<ImportReviewRow>> CreateReviewRows(
         Guid reviewId,
         IReadOnlyList<ParsedImportRow> parsedRows,
@@ -797,6 +929,11 @@ public sealed class ImportReviewService(
             errors.Add("field", [exception.Field]);
         }
 
+        foreach (var (field, messages) in exception.FieldErrors)
+        {
+            errors[field] = messages;
+        }
+
         var statusCode = exception.Code is "FileSizeLimitExceeded" or "RowLimitExceeded"
             ? StatusCodes.Status413PayloadTooLarge
             : StatusCodes.Status400BadRequest;
@@ -847,6 +984,16 @@ public sealed class ImportReviewService(
         Guid? ActiveImportId,
         string Description);
 
+    private sealed record ResolvedSetting(ImportMapping Mapping, Guid? SavedSettingId, string? NewName);
+
+    // A rejected selection is audited like any other rejected review before it is reported.
+    private sealed class RejectedSettingException(string eventCode, ApiProblemException problem)
+        : Exception(problem.Title)
+    {
+        public string EventCode { get; } = eventCode;
+
+        public ApiProblemException Problem { get; } = problem;
+    }
 }
 
 public sealed record ImportReviewResponse(

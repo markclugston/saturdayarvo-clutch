@@ -293,7 +293,7 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
         return account.Id;
     }
 
-    private static async Task<HttpResponseMessage> CreateReviewAsync(
+    private async Task<HttpResponseMessage> CreateReviewAsync(
         HttpClient client,
         Guid accountId,
         string csv)
@@ -302,7 +302,7 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
         return await CreateReviewWithTokenAsync(client, accountId, csv, csrfToken);
     }
 
-    private static async Task<HttpResponseMessage> CreateReviewWithTokenAsync(
+    private async Task<HttpResponseMessage> CreateReviewWithTokenAsync(
         HttpClient client,
         Guid accountId,
         string csv,
@@ -313,9 +313,9 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
         fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
         content.Add(fileContent, "file", "transactions.csv");
         content.Add(
-            new StringContent(JsonSerializer.Serialize(SignedMapping(), new JsonSerializerOptions(
-                JsonSerializerDefaults.Web))),
-            "mapping");
+            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, SignedMapping()))
+                .ToString()),
+            "settingId");
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post,

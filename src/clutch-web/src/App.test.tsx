@@ -124,6 +124,7 @@ vi.mock('@/features/imports/api', () => ({
   confirmImportReview: vi.fn(),
   cancelImportReview: vi.fn(),
   cancelActiveImportReview: vi.fn(),
+  deleteImportSetting: vi.fn(),
 }))
 
 // The Assets pages are real; only their requests are replaced.
@@ -161,7 +162,10 @@ async function startImportReview(user: ReturnType<typeof userEvent.setup>) {
       type: 'text/csv',
     }),
   )
-  await user.click(await screen.findByRole('button', { name: 'Review Import with Saved Settings' }))
+  expect(await screen.findByText('Selected file: transactions.csv')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByLabelText('Import Setting')).not.toHaveValue(''))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Review Import' })).toBeEnabled())
+  await user.click(screen.getByRole('button', { name: 'Review Import' }))
   expect(await screen.findByText('Market')).toBeInTheDocument()
 }
 
@@ -204,15 +208,21 @@ describe('session loading', () => {
       }],
     }])
     vi.mocked(getAccountImportSettings).mockResolvedValue({
-      mapping: {
-        dateColumn: 0,
-        descriptionColumn: 1,
-        dateFormat: 'yyyy-MM-dd',
-        amountMode: 'Signed',
-        signedAmountColumn: 2,
-        incomingSign: 'Positive',
-        numberFormat: 'dot-decimal-comma-grouping',
-      },
+      rememberedSettingId: '550e8400-e29b-41d4-a716-4466554400a1',
+      settings: [{
+        id: '550e8400-e29b-41d4-a716-4466554400a1',
+        name: 'My Bank',
+        isSystem: false,
+        mapping: {
+          dateColumn: 0,
+          descriptionColumn: 1,
+          dateFormat: 'yyyy-MM-dd',
+          amountMode: 'Signed',
+          signedAmountColumn: 2,
+          incomingSign: 'Positive',
+          numberFormat: 'dot-decimal-comma-grouping',
+        },
+      }],
     })
     vi.mocked(createImportReview).mockResolvedValue({
       id: '550e8400-e29b-41d4-a716-446655440002',
@@ -235,7 +245,6 @@ describe('session loading', () => {
     vi.mocked(confirmImportReview).mockResolvedValue({
       importedCount: 1,
       completedAtUtc: '2025-01-15T13:50:00.000Z',
-      settingsSaved: true,
     })
   })
 

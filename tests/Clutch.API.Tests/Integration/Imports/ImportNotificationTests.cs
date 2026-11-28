@@ -263,7 +263,7 @@ public sealed class ImportNotificationTests(SqlServerFixture fixture)
         return account;
     }
 
-    private static async Task<HttpResponseMessage> CreateReviewAsync(
+    private async Task<HttpResponseMessage> CreateReviewAsync(
         HttpClient client,
         Guid accountId,
         string csv)
@@ -285,9 +285,10 @@ public sealed class ImportNotificationTests(SqlServerFixture fixture)
             new ByteArrayContent(Encoding.UTF8.GetBytes(csv)),
             "file",
             "transactions.csv");
-        content.Add(new StringContent(JsonSerializer.Serialize(
-            mapping,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))), "mapping");
+        content.Add(
+            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, mapping))
+                .ToString()),
+            "settingId");
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             $"/api/accounts/{accountId}/import-reviews")

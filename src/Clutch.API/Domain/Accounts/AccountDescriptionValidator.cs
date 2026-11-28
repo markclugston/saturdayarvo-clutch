@@ -30,9 +30,11 @@ public static class AccountDescriptionValidator
             return false;
         }
 
-        return !ContainsLabelledAccountNumber(description)
-            && !ContainsCardNumber(description);
+        return !ContainsFinancialIdentifier(description);
     }
+
+    public static bool ContainsFinancialIdentifier(string value) =>
+        ContainsLabelledAccountNumber(value) || ContainsCardNumber(value);
 
     private static bool ContainsLabelledAccountNumber(string description)
     {

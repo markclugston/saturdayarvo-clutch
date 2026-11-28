@@ -28,6 +28,7 @@ const controlClass =
 const selectControlClass = cn(
   controlClass,
   'appearance-none pr-9 [&>option]:bg-raised [&>option]:text-fg',
+  '[&>optgroup]:bg-raised [&>optgroup]:text-fg [&>optgroup>option]:bg-raised [&>optgroup>option]:text-fg',
 )
 // Text inputs: the label rests in the middle and floats to the top on focus or when filled.
 const labelClass =

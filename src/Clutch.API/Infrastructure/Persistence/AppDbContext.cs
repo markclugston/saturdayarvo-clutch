@@ -21,7 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ImportLimitSettings> ImportLimitSettings => Set<ImportLimitSettings>();
 
-    public DbSet<AccountImportSettings> AccountImportSettings => Set<AccountImportSettings>();
+    public DbSet<ImportSetting> ImportSettings => Set<ImportSetting>();
 
     public DbSet<ImportRateWindow> ImportRateWindows => Set<ImportRateWindow>();
 
@@ -220,6 +220,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(account => account.LastSuccessfulImportAtUtc)
                 .HasColumnType("datetimeoffset");
             entity.Property(account => account.ActiveImportId);
+            entity.HasIndex(account => account.ImportSettingId);
+            // Deleting a setting blanks every account that remembers it, in the same operation.
+            entity.HasOne<ImportSetting>()
+                .WithMany()
+                .HasForeignKey(account => account.ImportSettingId)
+                .OnDelete(DeleteBehavior.SetNull);
             entity.Property(account => account.OwnerUserId)
                 .HasMaxLength(450);
             entity.HasIndex(account => account.OwnerUserId);
@@ -281,22 +287,46 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(settings => settings.UpdatedAtUtc).IsRequired();
         });
 
-        builder.Entity<AccountImportSettings>(entity =>
+        builder.Entity<ImportSetting>(entity =>
         {
-            entity.ToTable("AccountImportSettings", table =>
+            entity.ToTable("ImportSettings", table =>
+            {
                 table.HasCheckConstraint(
-                    "CK_AccountImportSettings_SchemaVersion",
-                    "[SchemaVersion] > 0"));
-            entity.HasKey(settings => settings.AccountId);
-            entity.Property(settings => settings.SchemaVersion).IsRequired();
-            entity.Property(settings => settings.SettingsJson).IsRequired();
-            entity.Property(settings => settings.SavedAtUtc)
+                    "CK_ImportSettings_NonBlankName",
+                    "LEN(LTRIM(RTRIM([Name]))) > 0");
+                table.HasCheckConstraint(
+                    "CK_ImportSettings_SchemaVersion",
+                    "[SchemaVersion] > 0");
+            });
+            entity.HasKey(setting => setting.Id);
+            entity.Property(setting => setting.Id).ValueGeneratedNever();
+            entity.Property(setting => setting.OwnerUserId)
+                .HasMaxLength(450);
+            entity.Property(setting => setting.Name)
+                .HasMaxLength(ImportSettingName.MaximumLength)
+                .UseCollation("Latin1_General_100_CI_AS")
+                .IsRequired();
+            entity.Property(setting => setting.SchemaVersion).IsRequired();
+            entity.Property(setting => setting.SettingsJson).IsRequired();
+            entity.Property(setting => setting.CreatedAtUtc)
                 .HasColumnType("datetimeoffset")
                 .IsRequired();
-            entity.HasOne<Account>()
-                .WithOne()
-                .HasForeignKey<AccountImportSettings>(settings => settings.AccountId)
-                .OnDelete(DeleteBehavior.Cascade);
+            entity.Ignore(setting => setting.IsSystem);
+            // Unfiltered, so system names (null owner) are unique too.
+            entity.HasIndex(setting => new { setting.OwnerUserId, setting.Name })
+                .IsUnique()
+                .HasFilter(null);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(setting => setting.OwnerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // A later system setting must handle users who already use its name.
+            entity.HasData(ImportSetting.CreateSystemSetting(
+                new Guid("6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11"),
+                "Bankwest",
+                1,
+                """{"dateColumn":2,"descriptionColumn":3,"dateFormat":"dd/MM/yyyy","amountMode":"SeparateIncomingOutgoing","signedAmountColumn":null,"incomingAmountColumn":6,"outgoingAmountColumn":5,"amountColumn":null,"directionColumn":null,"incomingSign":null,"incomingDirectionValue":null,"outgoingDirectionValue":null,"numberFormat":"dot-decimal-comma-grouping","balanceColumn":7}""",
+                new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero)));
         });
 
         builder.Entity<ImportRateWindow>(entity =>
@@ -458,6 +488,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     "CK_ImportReviews_Mapping",
                     "([SchemaVersion] IS NULL AND [MappingJson] IS NULL) OR ([SchemaVersion] IS NOT NULL AND [SchemaVersion] > 0 AND [MappingJson] IS NOT NULL)");
                 table.HasCheckConstraint(
+                    "CK_ImportReviews_ImportSettingSource",
+                    "[ImportSettingId] IS NULL OR [NewImportSettingName] IS NULL");
+                table.HasCheckConstraint(
                     "CK_ImportReviews_ProcessingMetadata",
                     "(([State] = 'Processing' AND [ConfirmationAttemptId] IS NOT NULL AND [ProcessingStartedAtUtc] IS NOT NULL AND [EndedByUserId] IS NULL AND [EndedAtUtc] IS NULL) OR ([State] <> 'Processing' AND [ConfirmationAttemptId] IS NULL AND [ProcessingStartedAtUtc] IS NULL))");
                 table.HasCheckConstraint(
@@ -465,6 +498,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     "(([EndedByUserId] IS NULL AND [EndedAtUtc] IS NULL) OR ([State] = 'Cancelled' AND [EndedByUserId] IS NOT NULL AND LEN(LTRIM(RTRIM([EndedByUserId]))) > 0 AND [EndedAtUtc] IS NOT NULL AND [ConfirmationAttemptId] IS NULL AND [ProcessingStartedAtUtc] IS NULL))");
             });
             entity.Property(review => review.MappingJson);
+            // Not a foreign key, so deleting a setting does not touch reviews that used it.
+            entity.Property(review => review.ImportSettingId);
+            entity.Property(review => review.NewImportSettingName)
+                .HasMaxLength(ImportSettingName.MaximumLength);
             entity.HasKey(review => review.Id);
             entity.Property(review => review.ActingUserId)
                 .HasMaxLength(450)

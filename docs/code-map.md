@@ -20,6 +20,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Endpoint pattern | any file in `src/Clutch.API/Api/Endpoints/` |
 | Use cases, metrics per area | `src/Clutch.API/Application/<Area>/` (e.g. `Imports/ImportMetrics.cs`) |
 | Domain model, account ownership, audit events | `src/Clutch.API/Domain/<Area>/`, `Domain/Audit/` |
+| Named import settings: listing, deleting, selection at review and saving at confirm | `src/Clutch.API/Application/Imports/ImportSettingService.cs`, `ImportReviewService.cs`, `ConfirmImportService.cs`; `Domain/Imports/ImportSetting.cs`; UI in `src/clutch-web/src/features/imports/ImportPage.tsx` |
 | Database model and migrations | `src/Clutch.API/Infrastructure/Persistence/` |
 | Unit test pattern | a sibling in `tests/Clutch.API.Tests/Unit/<Area>/` |
 | Integration test pattern, Docker SQL Server fixture and its test trait | `tests/Clutch.API.Tests/Integration/Accounts/SqlServerFixture.cs` and a sibling test in the same area |

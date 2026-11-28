@@ -42,6 +42,9 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("ImportSettingId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset?>("LastSuccessfulImportAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -54,6 +57,8 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.HasIndex("ActiveImportId")
                         .IsUnique()
                         .HasFilter("[ActiveImportId] IS NOT NULL");
+
+                    b.HasIndex("ImportSettingId");
 
                     b.HasIndex("OwnerUserId");
 
@@ -283,8 +288,15 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ExpiresAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("ImportSettingId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("MappingJson")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("NewImportSettingName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTimeOffset?>("ProcessingStartedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -310,6 +322,8 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.ToTable("ImportReviews", null, t =>
                         {
                             t.HasCheckConstraint("CK_ImportReviews_EndedMetadata", "(([EndedByUserId] IS NULL AND [EndedAtUtc] IS NULL) OR ([State] = 'Cancelled' AND [EndedByUserId] IS NOT NULL AND LEN(LTRIM(RTRIM([EndedByUserId]))) > 0 AND [EndedAtUtc] IS NOT NULL AND [ConfirmationAttemptId] IS NULL AND [ProcessingStartedAtUtc] IS NULL))");
+
+                            t.HasCheckConstraint("CK_ImportReviews_ImportSettingSource", "[ImportSettingId] IS NULL OR [NewImportSettingName] IS NULL");
 
                             t.HasCheckConstraint("CK_ImportReviews_Mapping", "([SchemaVersion] IS NULL AND [MappingJson] IS NULL) OR ([SchemaVersion] IS NOT NULL AND [SchemaVersion] > 0 AND [MappingJson] IS NOT NULL)");
 
@@ -364,6 +378,54 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_ImportReviewRows_NonNegativeAmount", "[Amount] >= 0");
 
                             t.HasCheckConstraint("CK_ImportReviewRows_ValidDirection", "[Direction] IN ('Incoming', 'Outgoing')");
+                        });
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Imports.ImportSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SettingsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("ImportSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ImportSettings_NonBlankName", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_ImportSettings_SchemaVersion", "[SchemaVersion] > 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11"),
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 11, 29, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Bankwest",
+                            SchemaVersion = 1,
+                            SettingsJson = "{\"dateColumn\":2,\"descriptionColumn\":3,\"dateFormat\":\"dd/MM/yyyy\",\"amountMode\":\"SeparateIncomingOutgoing\",\"signedAmountColumn\":null,\"incomingAmountColumn\":6,\"outgoingAmountColumn\":5,\"amountColumn\":null,\"directionColumn\":null,\"incomingSign\":null,\"incomingDirectionValue\":null,\"outgoingDirectionValue\":null,\"numberFormat\":\"dot-decimal-comma-grouping\",\"balanceColumn\":7}"
                         });
                 });
 
@@ -562,29 +624,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.ToTable("AspNetUsers", (string)null);
-                });
-
-            modelBuilder.Entity("Clutch.API.Infrastructure.Persistence.Entities.AccountImportSettings", b =>
-                {
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("SavedAtUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("SchemaVersion")
-                        .HasColumnType("int");
-
-                    b.Property<string>("SettingsJson")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.HasKey("AccountId");
-
-                    b.ToTable("AccountImportSettings", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_AccountImportSettings_SchemaVersion", "[SchemaVersion] > 0");
-                        });
                 });
 
             modelBuilder.Entity("Clutch.API.Infrastructure.Persistence.Entities.ImportLimitSettings", b =>
@@ -853,6 +892,11 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Clutch.API.Domain.Accounts.Account", b =>
                 {
+                    b.HasOne("Clutch.API.Domain.Imports.ImportSetting", null)
+                        .WithMany()
+                        .HasForeignKey("ImportSettingId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -918,6 +962,14 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Clutch.API.Domain.Imports.ImportSetting", b =>
+                {
+                    b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Clutch.API.Domain.Mortgages.InterestRateChange", b =>
                 {
                     b.HasOne("Clutch.API.Domain.Mortgages.Mortgage", null)
@@ -947,15 +999,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Clutch.API.Infrastructure.Persistence.Entities.AccountImportSettings", b =>
-                {
-                    b.HasOne("Clutch.API.Domain.Accounts.Account", null)
-                        .WithOne()
-                        .HasForeignKey("Clutch.API.Infrastructure.Persistence.Entities.AccountImportSettings", "AccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

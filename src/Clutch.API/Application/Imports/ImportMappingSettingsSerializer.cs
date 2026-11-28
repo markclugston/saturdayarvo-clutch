@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Clutch.API.Api.ProblemDetails;
 
 namespace Clutch.API.Application.Imports;
 
@@ -11,40 +10,6 @@ public static class ImportMappingSettingsSerializer
 
     public static string Serialize(ImportMapping mapping)
     {
-        ValidateShape(mapping);
-        return JsonSerializer.Serialize(mapping, JsonOptions);
-    }
-
-    public static ImportMapping Deserialize(int schemaVersion, string settingsJson)
-    {
-        if (schemaVersion != CurrentSchemaVersion)
-        {
-            throw InvalidSettings();
-        }
-
-        try
-        {
-            var mapping = JsonSerializer.Deserialize<ImportMapping>(settingsJson, JsonOptions);
-            if (mapping is null)
-            {
-                throw InvalidSettings();
-            }
-
-            ValidateShape(mapping);
-            return mapping;
-        }
-        catch (JsonException)
-        {
-            throw InvalidSettings();
-        }
-        catch (ImportValidationException)
-        {
-            throw InvalidSettings();
-        }
-    }
-
-    private static void ValidateShape(ImportMapping mapping)
-    {
         if (string.IsNullOrWhiteSpace(mapping.NumberFormat))
         {
             throw new ImportValidationException(
@@ -54,11 +19,12 @@ public static class ImportMappingSettingsSerializer
         }
 
         ImportMappingValidator.Validate(mapping, int.MaxValue);
+        return JsonSerializer.Serialize(mapping, JsonOptions);
     }
 
-    private static ApiProblemException InvalidSettings() =>
-        new(
-            StatusCodes.Status500InternalServerError,
-            "Saved import settings could not be read.",
-            "The saved import configuration is invalid. Open settings to choose a valid mapping.");
+    /// <summary>Returns null when the stored values cannot be read.</summary>
+    public static ImportMapping? Deserialize(int schemaVersion, string settingsJson) =>
+        schemaVersion == CurrentSchemaVersion
+            ? ImportMappingValidator.Parse(settingsJson).Mapping
+            : null;
 }

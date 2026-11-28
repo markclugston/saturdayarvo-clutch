@@ -36,17 +36,84 @@ public sealed class ImportMetricsTests
         {
         }
 
-        ImportMetrics.RecordSettingsSave("failed", ImportMetrics.StartSettingsSave());
-
         Assert.Contains("clutch.import.outcomes", measurements.Keys);
         Assert.Contains("clutch.import.failures", measurements.Keys);
         Assert.Contains("clutch.import.transactions", measurements.Keys);
         Assert.Contains("clutch.import.duration", measurements.Keys);
         Assert.Contains("clutch.import.transactions_per_minute", measurements.Keys);
-        Assert.Contains("clutch.import.settings_save.outcomes", measurements.Keys);
         Assert.Equal(2, measurements["clutch.import.outcomes"].Count);
         Assert.Contains(2, measurements["clutch.import.transactions"]);
-        Assert.Contains("clutch.import.settings_save.duration", measurements.Keys);
+    }
+
+    [Theory]
+    [InlineData("success", false)]
+    [InlineData("name_taken", false)]
+    [InlineData("failed", true)]
+    public void Setting_created_metrics_emit_outcome_and_duration(string outcome, bool isFailure)
+    {
+        var measurements = Capture(() => ImportMetrics.RecordSettingCreate(
+            outcome,
+            ImportMetrics.StartSettingOperation()));
+
+        AssertSettingOperation(measurements, "setting_create", outcome, isFailure);
+    }
+
+    [Theory]
+    [InlineData("success", false)]
+    [InlineData("not_found", false)]
+    [InlineData("system", false)]
+    [InlineData("failed", true)]
+    public void Setting_delete_metrics_emit_outcome_and_duration(string outcome, bool isFailure)
+    {
+        var measurements = Capture(() => ImportMetrics.RecordSettingDelete(
+            outcome,
+            ImportMetrics.StartSettingOperation()));
+
+        AssertSettingOperation(measurements, "setting_delete", outcome, isFailure);
+    }
+
+    private static void AssertSettingOperation(
+        List<(string Name, string? Operation, string? Outcome, string[] TagKeys)> measurements,
+        string operation,
+        string outcome,
+        bool isFailure)
+    {
+        // Other tests record on the same meter in parallel, so only this operation is asserted.
+        Assert.Contains(measurements, item =>
+            item.Name == $"clutch.import.{operation}.outcomes" && item.Outcome == outcome);
+        Assert.Contains(measurements, item =>
+            item.Name == $"clutch.import.{operation}.duration" && item.Outcome == outcome);
+        if (isFailure)
+        {
+            Assert.Contains(measurements, item =>
+                item.Name == "clutch.import.failures" && item.Operation == operation);
+        }
+
+        Assert.All(
+            measurements.Where(item => item.Name.StartsWith($"clutch.import.{operation}.", StringComparison.Ordinal)),
+            item => Assert.Equal(["outcome"], item.TagKeys));
+    }
+
+    private static List<(string Name, string? Operation, string? Outcome, string[] TagKeys)> Capture(Action record)
+    {
+        var measurements = new System.Collections.Concurrent.ConcurrentQueue<(string, string?, string?, string[])>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == ImportMetrics.MeterName)
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+            measurements.Enqueue(Observation(instrument.Name, tags)));
+        listener.SetMeasurementEventCallback<double>((instrument, _, tags, _) =>
+            measurements.Enqueue(Observation(instrument.Name, tags)));
+        listener.Start();
+
+        record();
+
+        return measurements.ToList();
     }
 
     [Fact]
@@ -113,9 +180,12 @@ public sealed class ImportMetricsTests
         Assert.Contains(measurements, item =>
             item.Name == "clutch.import.coordination.duration"
             && item.Operation == "status");
-        Assert.All(measurements.Where(item => item.Operation is not null), item =>
+        var coordination = measurements
+            .Where(item => item.Name.StartsWith("clutch.import.coordination.", StringComparison.Ordinal))
+            .ToList();
+        Assert.All(coordination.Where(item => item.Operation is not null), item =>
             Assert.Contains(item.Operation, new[] { "status", "end", "claim" }));
-        Assert.All(measurements.Where(item => item.Outcome is not null), item =>
+        Assert.All(coordination.Where(item => item.Outcome is not null), item =>
             Assert.Contains(item.Outcome, new[]
             {
                 "success",
@@ -131,7 +201,7 @@ public sealed class ImportMetricsTests
                 "ending_identity_unavailable",
                 "import_outcome_unknown",
             }));
-        Assert.All(measurements, item =>
+        Assert.All(coordination, item =>
             Assert.All(item.TagKeys, key => Assert.Contains(key, new[] { "operation", "outcome" })));
     }
 
