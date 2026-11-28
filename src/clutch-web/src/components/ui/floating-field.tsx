@@ -14,7 +14,11 @@ type FieldCommon = {
 
 type InputFieldProps = FieldCommon
   & Omit<ComponentPropsWithoutRef<'input'>, 'id' | 'children'>
-  & { as?: 'input' }
+  & {
+    as?: 'input'
+    /** Marks a number whose `inputMode` does not say so, so it is still right aligned. */
+    numeric?: boolean
+  }
 
 type SelectFieldProps = FieldCommon
   & Omit<ComponentPropsWithoutRef<'select'>, 'id'>
@@ -56,16 +60,17 @@ export function FloatingField(props: FloatingFieldProps) {
       </select>
     )
   } else {
-    const { as, label: _label, error: _error, description: _description, describedBy: _describedBy, onPanel: _onPanel, className, ...rest } = props
+    const { as, label: _label, error: _error, description: _description, describedBy: _describedBy, onPanel: _onPanel, className, numeric, ...rest } = props
     void [as, _label, _error, _description, _describedBy, _onPanel]
     wrapperClassName = className
     // Numbers and currency amounts are right aligned (WEB-001).
-    const numeric = rest.type === 'number' || rest.inputMode === 'numeric' || rest.inputMode === 'decimal'
+    const alignRight = numeric || rest.type === 'number'
+      || rest.inputMode === 'numeric' || rest.inputMode === 'decimal'
     control = (
       <input
         aria-describedby={ariaDescribedBy}
         aria-invalid={invalid}
-        className={numeric ? cn(controlClass, 'text-right tabular-nums') : controlClass}
+        className={alignRight ? cn(controlClass, 'text-right tabular-nums') : controlClass}
         placeholder=" "
         {...rest}
       />

@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 type CardProps = Omit<ComponentPropsWithoutRef<'div'>, 'onSubmit'> & {
   as?: 'section' | 'form' | 'div'
   onSubmit?: ComponentPropsWithoutRef<'form'>['onSubmit']
+  noValidate?: boolean
 }
 
 export function Card({ as = 'div', className, ...props }: CardProps) {

@@ -66,9 +66,12 @@ it('right aligns numeric inputs and leaves text inputs alone', () => {
       <FloatingField id="amount" inputMode="decimal" label="Amount" />
       <FloatingField id="count" label="Count" type="number" />
       <FloatingField id="note" label="Note" />
+      <FloatingField id="owing" inputMode="text" label="Owing" numeric />
     </>,
   )
   expect(screen.getByLabelText('Amount')).toHaveClass('text-right')
   expect(screen.getByLabelText('Count')).toHaveClass('text-right')
+  expect(screen.getByLabelText('Owing')).toHaveClass('text-right', 'tabular-nums')
+  expect(screen.getByLabelText('Owing')).not.toHaveAttribute('numeric')
   expect(screen.getByLabelText('Note')).not.toHaveClass('text-right')
 })

@@ -2,12 +2,17 @@ import { z } from 'zod'
 import { apiRequest } from '@/lib/api/client'
 import {
   AccountSchema,
+  AvailableBalanceItemSchema,
   CurrencySchema,
   type Account,
+  type AvailableBalanceItem,
   type Currency,
 } from '@/lib/api/schemas'
 
+export type AvailableBalanceInput = { balanceDate: string; amount: number }
+
 const AccountsSchema = z.array(AccountSchema)
+const AvailableBalancesSchema = z.array(AvailableBalanceItemSchema)
 const CurrenciesSchema = z.array(CurrencySchema)
 const EmptyResponseSchema = z.undefined()
 
@@ -28,6 +33,32 @@ export function createAccount(description: string, currencyCode: string): Promis
     method: 'POST',
     body: JSON.stringify({ description, currencyCode }),
   })
+}
+
+function availableBalancesPath(accountId: string): string {
+  return `/api/accounts/${encodeURIComponent(accountId)}/available-balances`
+}
+
+export function listAvailableBalances(accountId: string): Promise<AvailableBalanceItem[]> {
+  return apiRequest(availableBalancesPath(accountId), AvailableBalancesSchema)
+}
+
+export function createAvailableBalance(
+  accountId: string,
+  input: AvailableBalanceInput,
+): Promise<AvailableBalanceItem> {
+  return apiRequest(availableBalancesPath(accountId), AvailableBalanceItemSchema, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteAvailableBalance(accountId: string, availableBalanceId: string): Promise<void> {
+  return apiRequest(
+    `${availableBalancesPath(accountId)}/${encodeURIComponent(availableBalanceId)}`,
+    EmptyResponseSchema,
+    { method: 'DELETE' },
+  ).then(() => undefined)
 }
 
 export function deleteTransaction(

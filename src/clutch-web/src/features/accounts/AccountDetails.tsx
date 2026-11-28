@@ -1,12 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
-import { FloatingField } from '@/components/ui/floating-field'
 import { PageHeading } from '@/components/ui/page-heading'
 import { ApiError } from '@/lib/api/client'
-import { getAccount, getCurrencies, updateAccountDescription } from './api'
+import { AccountDetailsForm } from './AccountDetailsForm'
+import { getAccount, getCurrencies } from './api'
+import { AvailableBalancesList } from './AvailableBalancesList'
 import { TransactionsTable } from './TransactionsTable'
 
 type AccountDetailsProps = {
@@ -16,7 +15,6 @@ type AccountDetailsProps = {
 }
 
 export function AccountDetails({ accountId, onBack, onImport }: AccountDetailsProps) {
-  const queryClient = useQueryClient()
   const accountQuery = useQuery({
     queryKey: ['account', accountId],
     queryFn: () => getAccount(accountId),
@@ -24,23 +22,6 @@ export function AccountDetails({ accountId, onBack, onImport }: AccountDetailsPr
   const currenciesQuery = useQuery({
     queryKey: ['currencies'],
     queryFn: getCurrencies,
-  })
-  const [description, setDescription] = useState<string | null>(null)
-  const updateMutation = useMutation({
-    mutationFn: (updatedDescription: string) =>
-      updateAccountDescription(accountId, updatedDescription),
-    onError: (error) => {
-      if (error instanceof ApiError && error.problem.errors?.description) {
-        setDescription(null)
-      }
-    },
-    onSuccess: async () => {
-      setDescription(null)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['account', accountId] }),
-        queryClient.invalidateQueries({ queryKey: ['accounts'] }),
-      ])
-    },
   })
 
   if (accountQuery.isPending || currenciesQuery.isPending) {
@@ -61,13 +42,6 @@ export function AccountDetails({ accountId, onBack, onImport }: AccountDetailsPr
   )
   if (!currency) {
     return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
-  }
-
-  const displayedDescription = description ?? account.description
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    updateMutation.mutate(displayedDescription)
   }
 
   return (
@@ -97,24 +71,16 @@ export function AccountDetails({ accountId, onBack, onImport }: AccountDetailsPr
             : 'No successful imports'}
         </p>
       </div>
-      <Card as="form" className="space-y-4" onSubmit={submit}>
-        <FloatingField
-          id="edit-account-description"
-          label="Account Description"
-          maxLength={200}
-          onChange={(event) => setDescription(event.currentTarget.value)}
-          required
-          value={displayedDescription}
-        />
-        <Button
-          disabled={updateMutation.isPending || displayedDescription === account.description}
-          type="submit"
-        >
-          {updateMutation.isPending ? 'Saving…' : 'Save Description'}
-        </Button>
-        {updateMutation.isError && <ErrorMessage>{getErrorMessage(updateMutation.error)}</ErrorMessage>}
-      </Card>
-      <TransactionsTable accountId={accountId} currencyCode={account.currencyCode} />
+      <AccountDetailsForm account={account} currency={currency} key={accountId} />
+      {/* Side by side only where the transactions keep enough room; the balances take a third. */}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start" data-testid="account-lists-row">
+        <div className="min-w-0 xl:flex-1">
+          <TransactionsTable accountId={accountId} currencyCode={account.currencyCode} />
+        </div>
+        <div className="min-w-0 xl:w-1/3 xl:shrink-0">
+          <AvailableBalancesList accountId={accountId} currencyCode={account.currencyCode} />
+        </div>
+      </div>
     </section>
   )
 }

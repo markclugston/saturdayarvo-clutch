@@ -65,6 +65,31 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Clutch.API.Domain.Accounts.AvailableBalance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly>("BalanceDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "BalanceDate")
+                        .IsUnique()
+                        .HasDatabaseName("IX_AccountAvailableBalances_AccountId_BalanceDate");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "BalanceDate"), new[] { "Amount" });
+
+                    b.ToTable("AccountAvailableBalances", (string)null);
+                });
+
             modelBuilder.Entity("Clutch.API.Domain.Assets.Asset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -857,6 +882,15 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Accounts.AvailableBalance", b =>
+                {
+                    b.HasOne("Clutch.API.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Assets.Asset", b =>
