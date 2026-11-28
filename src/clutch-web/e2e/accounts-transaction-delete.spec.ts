@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { test, expect } from './fixtures.js'
+import { test, expect, enterNewImportSettings } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 // A row's delete button is named for its transaction: "Delete {description}, {date}" (031 FR-005).
@@ -44,9 +44,12 @@ async function importDeleteJourneyStatement(page: Page, { reimport = false } = {
     ),
   })
   if (reimport) {
-    // A repeat import reuses the account's saved column mapping.
-    await page.getByRole('button', { name: 'Review Import with Saved Settings' }).click()
+    // A repeat import reuses the setting the account remembers.
+    await expect(page.getByText('Selected file: delete-journey.csv')).toBeVisible()
+    await expect(page.getByLabel('Import Setting')).not.toHaveValue('')
+    await page.getByRole('button', { name: 'Review Import' }).click()
   } else {
+    await enterNewImportSettings(page)
     await page.getByLabel('Transaction Date Column').selectOption('0')
     await page.getByLabel('Description Column').selectOption('1')
     await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')

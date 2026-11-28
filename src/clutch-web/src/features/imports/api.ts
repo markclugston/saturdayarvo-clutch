@@ -27,6 +27,11 @@ export type ImportMapping = {
   balanceColumn?: number | null
 }
 
+/** A saved setting is sent by ID only; the server loads its values. */
+export type ImportSettingSelection =
+  | { settingId: string }
+  | { settingName: string; mapping: ImportMapping }
+
 const EmptyResponseSchema = z.undefined()
 
 export function getImportStatus(accountId: string, reviewId?: string, signal?: AbortSignal) {
@@ -43,11 +48,16 @@ export function getImportStatus(accountId: string, reviewId?: string, signal?: A
 export async function createImportReview(
   accountId: string,
   file: File,
-  mapping: ImportMapping,
+  selection: ImportSettingSelection,
 ): Promise<ImportReview> {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('mapping', JSON.stringify(mapping))
+  if ('settingId' in selection) {
+    formData.append('settingId', selection.settingId)
+  } else {
+    formData.append('settingName', selection.settingName)
+    formData.append('mapping', JSON.stringify(selection.mapping))
+  }
   try {
     return await apiRequest(
       `/api/accounts/${encodeURIComponent(accountId)}/import-reviews`,
@@ -80,6 +90,14 @@ export function getAccountImportSettings(accountId: string) {
   return apiRequest(
     `/api/accounts/${encodeURIComponent(accountId)}/import-settings`,
     AccountImportSettingsSchema,
+  )
+}
+
+export function deleteImportSetting(settingId: string): Promise<void> {
+  return apiRequest(
+    `/api/import-settings/${encodeURIComponent(settingId)}`,
+    EmptyResponseSchema,
+    { method: 'DELETE' },
   )
 }
 

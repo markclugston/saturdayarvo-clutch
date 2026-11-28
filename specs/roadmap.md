@@ -20,3 +20,4 @@
 [] need to have resiliance on the server if the database is not available
 [x] run converge over the entire workspace to enforce compliance.
 [] remove name from mortgage and just require linking to an account.  use the account name as the name of the mortgage.
+[] improve ui around saved transaction import settings.  viewing, creating new, button labels is all a bit confusing.

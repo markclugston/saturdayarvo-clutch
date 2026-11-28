@@ -91,7 +91,7 @@ public static class DependencyInjection
         services.AddScoped<ImportStateService>();
         services.AddScoped<ImportReviewService>();
         services.AddScoped<ConfirmImportService>();
-        services.AddScoped<AccountImportSettingsService>();
+        services.AddScoped<ImportSettingService>();
         services.AddScoped<ImportLimitSettingsService>();
         services.AddScoped<ThemePreferenceService>();
         services.AddScoped<NavigationPreferenceService>();

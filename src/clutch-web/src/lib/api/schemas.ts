@@ -57,7 +57,6 @@ export const ImportReviewSchema = z.object({
 export const ConfirmImportResponseSchema = z.object({
   importedCount: z.number().int().nonnegative(),
   completedAtUtc: z.iso.datetime({ offset: true }),
-  settingsSaved: z.boolean(),
 })
 
 const ActiveImportSchema = z.discriminatedUnion('stage', [
@@ -120,8 +119,17 @@ export const ImportMappingSchema = z.object({
   balanceColumn: z.number().int().nonnegative().nullable().optional(),
 }).strict()
 
-export const AccountImportSettingsSchema = z.object({
+export const ImportSettingSchema = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(100),
+  isSystem: z.boolean(),
+  /** Null when the stored values cannot be read. */
   mapping: ImportMappingSchema.nullable(),
+})
+
+export const AccountImportSettingsSchema = z.object({
+  rememberedSettingId: z.uuid().nullable(),
+  settings: z.array(ImportSettingSchema),
 })
 
 export const TransactionSchema = z.object({
@@ -325,6 +333,7 @@ export type Account = z.infer<typeof AccountSchema>
 export type ImportReview = z.infer<typeof ImportReviewSchema>
 export type ImportReviewRow = z.infer<typeof ImportReviewRowSchema>
 export type AccountImportSettings = z.infer<typeof AccountImportSettingsSchema>
+export type ImportSetting = z.infer<typeof ImportSettingSchema>
 export type TransactionItem = z.infer<typeof TransactionSchema>
 export type TransactionPage = z.infer<typeof TransactionPageSchema>
 export type AvailableBalanceItem = z.infer<typeof AvailableBalanceItemSchema>

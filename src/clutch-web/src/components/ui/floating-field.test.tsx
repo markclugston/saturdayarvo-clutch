@@ -60,6 +60,21 @@ it('renders a select', () => {
   expect(screen.getByRole('combobox', { name: 'Currency' })).toBeInTheDocument()
 })
 
+it('styles grouped options like direct options in both themes', () => {
+  render(
+    <FloatingField as="select" id="setting" label="Import Setting">
+      <optgroup label="System Settings">
+        <option value="a">Bankwest</option>
+      </optgroup>
+    </FloatingField>,
+  )
+  const select = screen.getByRole('combobox', { name: 'Import Setting' })
+  // Tokens, so each theme supplies its own colours.
+  expect(select).toHaveClass('[&>optgroup]:bg-raised', '[&>optgroup]:text-fg')
+  expect(select).toHaveClass('[&>optgroup>option]:bg-raised', '[&>optgroup>option]:text-fg')
+  expect(select).toHaveClass('[&>option]:bg-raised', '[&>option]:text-fg')
+})
+
 it('right aligns numeric inputs and leaves text inputs alone', () => {
   render(
     <>

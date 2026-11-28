@@ -1,198 +1,232 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { CardTitle } from '@/components/ui/card'
 import { FloatingField } from '@/components/ui/floating-field'
 import type { CurrencyAmountFormat } from '@/lib/api/schemas'
 import type { ImportMapping } from './api'
+import {
+  amountModes,
+  columnLabel,
+  dateFormats,
+  importMappingLabels as labels,
+  incomingSigns,
+  numberFormatLabel,
+} from './importMappingLabels'
+import {
+  fieldsFromMapping,
+  importSettingFieldNames,
+  toImportMapping,
+  validateImportSetting,
+  type ImportSettingErrors,
+  type ImportSettingFields,
+} from './importSettingValidation'
 
 type ImportMappingFormProps = {
   headers: string[] | null
   amountFormats: CurrencyAmountFormat[]
-  onSubmit: (mapping: ImportMapping) => void
+  /** Names of every setting the user can see, which a new name must differ from. */
+  existingNames: string[]
+  onSubmit: (settingName: string, mapping: ImportMapping) => void
+  /** The selected setting's values to start from. */
   initialMapping?: ImportMapping | null
+  /** Why the server rejected the last submission, by field. */
+  serverErrors?: ImportSettingErrors
   disabled?: boolean
+  busy?: boolean
 }
 
-const dateFormats = [
-  { value: 'yyyy-MM-dd', label: 'Year-Month-Day (YYYY-MM-DD)' },
-  { value: 'dd/MM/yyyy', label: 'Day/Month/Year (DD/MM/YYYY)' },
-  { value: 'MM/dd/yyyy', label: 'Month/Day/Year (MM/DD/YYYY)' },
-  { value: 'dd-MM-yyyy', label: 'Day-Month-Year (DD-MM-YYYY)' },
-  { value: 'MM-dd-yyyy', label: 'Month-Day-Year (MM-DD-YYYY)' },
-  { value: 'dd.MM.yyyy', label: 'Day.Month.Year (DD.MM.YYYY)' },
-  { value: 'yyyyMMdd', label: 'YearMonthDay (YYYYMMDD)' },
-]
+const fieldIds: Record<keyof ImportSettingFields, string> = {
+  settingName: 'import-setting-name',
+  dateColumn: 'import-date-column',
+  descriptionColumn: 'import-description-column',
+  dateFormat: 'import-date-format',
+  amountMode: 'import-amount-mode',
+  signedAmountColumn: 'signed-amount-column',
+  incomingSign: 'incoming-sign',
+  incomingAmountColumn: 'incoming-amount-column',
+  outgoingAmountColumn: 'outgoing-amount-column',
+  amountColumn: 'amount-column',
+  directionColumn: 'direction-column',
+  incomingDirectionValue: 'incoming-direction-value',
+  outgoingDirectionValue: 'outgoing-direction-value',
+  balanceColumn: 'import-balance-column',
+  numberFormat: 'number-format',
+}
+
+const columnFields = [
+  'dateColumn', 'descriptionColumn', 'signedAmountColumn', 'incomingAmountColumn',
+  'outgoingAmountColumn', 'amountColumn', 'directionColumn', 'balanceColumn',
+] as const
 
 export function ImportMappingForm({
   headers,
   amountFormats,
+  existingNames,
   onSubmit,
   initialMapping = null,
+  serverErrors,
   disabled = false,
+  busy = false,
 }: ImportMappingFormProps) {
-  const [dateColumn, setDateColumn] = useState(initialMapping?.dateColumn.toString() ?? '')
-  const [descriptionColumn, setDescriptionColumn] = useState(
-    initialMapping?.descriptionColumn.toString() ?? '',
-  )
-  const [dateFormat, setDateFormat] = useState(initialMapping?.dateFormat ?? '')
-  const [amountMode, setAmountMode] = useState<ImportMapping['amountMode']>(
-    initialMapping?.amountMode ?? 'Signed',
-  )
-  const [signedAmountColumn, setSignedAmountColumn] = useState(
-    initialMapping?.signedAmountColumn?.toString() ?? '',
-  )
-  const [incomingSign, setIncomingSign] = useState<'' | 'Positive' | 'Negative'>(
-    initialMapping?.incomingSign ?? '',
-  )
-  const [incomingAmountColumn, setIncomingAmountColumn] = useState(
-    initialMapping?.incomingAmountColumn?.toString() ?? '',
-  )
-  const [outgoingAmountColumn, setOutgoingAmountColumn] = useState(
-    initialMapping?.outgoingAmountColumn?.toString() ?? '',
-  )
-  const [amountColumn, setAmountColumn] = useState(initialMapping?.amountColumn?.toString() ?? '')
-  const [directionColumn, setDirectionColumn] = useState(
-    initialMapping?.directionColumn?.toString() ?? '',
-  )
-  const [incomingDirectionValue, setIncomingDirectionValue] = useState(
-    initialMapping?.incomingDirectionValue ?? '',
-  )
-  const [outgoingDirectionValue, setOutgoingDirectionValue] = useState(
-    initialMapping?.outgoingDirectionValue ?? '',
-  )
-  const [numberFormat, setNumberFormat] = useState(initialMapping?.numberFormat ?? '')
-  const [balanceColumn, setBalanceColumn] = useState(
-    initialMapping?.balanceColumn?.toString() ?? '',
-  )
+  const form = useRef<HTMLFormElement>(null)
+  const numberFormats = amountFormats.map((format) => format.id)
+  const [initialFields] = useState(() => fieldsFromMapping(initialMapping, numberFormats))
+  const [fields, setFields] = useState(initialFields)
+  /** The values last submitted: rules are shown from then on. */
+  const [submitted, setSubmitted] = useState<ImportSettingFields | null>(null)
+
+  const validate = (values: ImportSettingFields) => validateImportSetting(values, {
+    headerCount: headers?.length ?? null,
+    numberFormats,
+    existingNames,
+  })
+  // A server error stays until its field changes from what was sent.
+  const outstanding = Object.fromEntries(Object.entries(serverErrors ?? {}).filter(([field]) => {
+    const name = field as keyof ImportSettingFields
+    return submitted !== null && fields[name] === submitted[name]
+  })) as ImportSettingErrors
+  const errors: ImportSettingErrors = submitted
+    ? { ...outstanding, ...validate(fields) }
+    : {}
+
+  function focusFirstInvalid(invalid: ImportSettingErrors) {
+    const first = importSettingFieldNames.find((name) => invalid[name])
+    if (first) {
+      form.current?.querySelector<HTMLElement>(`#${fieldIds[first]}`)?.focus()
+    }
+  }
+
+  // Compared by content, so focus moves once for each new server response.
+  const serverErrorKey = JSON.stringify(serverErrors ?? {})
+  useEffect(() => {
+    focusFirstInvalid(JSON.parse(serverErrorKey) as ImportSettingErrors)
+  }, [serverErrorKey])
+
+  function set<Name extends keyof ImportSettingFields>(name: Name, value: ImportSettingFields[Name]) {
+    setFields((current) => ({ ...current, [name]: value }))
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!headers || disabled) {
+    if (!headers || disabled || busy) {
       return
     }
-    const common = {
-      dateColumn: Number(dateColumn),
-      descriptionColumn: Number(descriptionColumn),
-      dateFormat,
-      amountMode,
-      numberFormat,
-      ...(balanceColumn === '' ? {} : { balanceColumn: Number(balanceColumn) }),
+
+    setSubmitted(fields)
+    const invalid = validate(fields)
+    if (Object.keys(invalid).length > 0) {
+      focusFirstInvalid(invalid)
+      return
     }
 
-    if (amountMode === 'Signed' && incomingSign !== '') {
-      onSubmit({
-        ...common,
-        signedAmountColumn: Number(signedAmountColumn),
-        incomingSign,
-      })
-    } else if (amountMode === 'SeparateIncomingOutgoing') {
-      onSubmit({
-        ...common,
-        incomingAmountColumn: Number(incomingAmountColumn),
-        outgoingAmountColumn: Number(outgoingAmountColumn),
-      })
-    } else {
-      onSubmit({
-        ...common,
-        amountColumn: Number(amountColumn),
-        directionColumn: Number(directionColumn),
-        incomingDirectionValue,
-        outgoingDirectionValue,
-      })
-    }
+    onSubmit(fields.settingName.trim(), toImportMapping(fields))
   }
 
-  function renderColumnOptions() {
-    if (!headers) {
-      const savedColumns = [
-        initialMapping?.dateColumn,
-        initialMapping?.descriptionColumn,
-        initialMapping?.signedAmountColumn,
-        initialMapping?.incomingAmountColumn,
-        initialMapping?.outgoingAmountColumn,
-        initialMapping?.amountColumn,
-        initialMapping?.directionColumn,
-      ].filter((column): column is number => typeof column === 'number')
-      return [...new Set(savedColumns)].sort((a, b) => a - b).map((column) => (
-        <option key={column} value={column}>{`Column ${column + 1}`}</option>
-      ))
-    }
-    return headers.map((header, index) => (
-      <option key={index} value={index}>{`${index + 1}: ${header}`}</option>
-    ))
+  // Prefilled and chosen columns stay listed, before a file is read and when it lacks them.
+  const referenced = columnFields.flatMap((name) =>
+    [initialFields[name], fields[name]].filter((value) => value !== '').map(Number))
+  const columns = [...new Set([...(headers?.map((_header, index) => index) ?? []), ...referenced])]
+    .sort((a, b) => a - b)
+  const columnOptions = columns.map((column) => (
+    <option key={column} value={column}>{columnLabel(column, headers)}</option>
+  ))
+
+  function columnSelect(name: typeof columnFields[number]) {
+    return (
+      <ColumnSelect
+        error={errors[name]}
+        id={fieldIds[name]}
+        label={labels[name]}
+        onChange={(value) => set(name, value)}
+        options={columnOptions}
+        value={fields[name]}
+      />
+    )
+  }
+
+  function directionValue(name: 'incomingDirectionValue' | 'outgoingDirectionValue') {
+    return (
+      <FloatingField
+        error={errors[name]}
+        id={fieldIds[name]}
+        label={labels[name]}
+        maxLength={100}
+        required
+        value={fields[name]}
+        onChange={(event) => set(name, event.currentTarget.value)}
+      />
+    )
   }
 
   return (
-    <form id="import-mapping" className="space-y-5" onSubmit={submit}>
+    <form id="import-mapping" className="space-y-5" noValidate onSubmit={submit} ref={form}>
       <CardTitle as="h2">Map CSV Columns</CardTitle>
       {!headers && (
         <p>Choose a CSV file to see its column names and review the import.</p>
       )}
+      <FloatingField
+        autoComplete="off"
+        error={errors.settingName}
+        id={fieldIds.settingName}
+        label="Setting Name"
+        required
+        value={fields.settingName}
+        onChange={(event) => set('settingName', event.currentTarget.value)}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
-        <ColumnSelect
-          id="import-date-column"
-          label="Transaction Date Column"
-          value={dateColumn}
-          onChange={setDateColumn}
-          renderOptions={renderColumnOptions}
-        />
-        <ColumnSelect
-          id="import-description-column"
-          label="Description Column"
-          value={descriptionColumn}
-          onChange={setDescriptionColumn}
-          renderOptions={renderColumnOptions}
-        />
+        {columnSelect('dateColumn')}
+        {columnSelect('descriptionColumn')}
         <FloatingField
           as="select"
-          id="import-date-format"
-          label="Date Format"
+          error={errors.dateFormat}
+          id={fieldIds.dateFormat}
+          label={labels.dateFormat}
           required
-          value={dateFormat}
-          onChange={(event) => setDateFormat(event.currentTarget.value)}
+          value={fields.dateFormat}
+          onChange={(event) => set('dateFormat', event.currentTarget.value)}
         >
           <option value="">Confirm the date format</option>
           {dateFormats.map((format) => (
             <option key={format.value} value={format.value}>{format.label}</option>
           ))}
+          {initialFields.dateFormat !== ''
+            && !dateFormats.some((format) => format.value === initialFields.dateFormat)
+            && <option value={initialFields.dateFormat}>{initialFields.dateFormat}</option>}
         </FloatingField>
         <FloatingField
           as="select"
-          id="import-amount-mode"
-          label="Amount Mapping"
-          value={amountMode}
+          error={errors.amountMode}
+          id={fieldIds.amountMode}
+          label={labels.amountMode}
+          value={fields.amountMode}
           onChange={(event) =>
-            setAmountMode(event.currentTarget.value as ImportMapping['amountMode'])
+            set('amountMode', event.currentTarget.value as ImportMapping['amountMode'])
           }
         >
-          <option value="Signed">One Signed Amount</option>
-          <option value="SeparateIncomingOutgoing">Separate Incoming and Outgoing Amounts</option>
-          <option value="AmountWithDirection">Amount and Direction Columns</option>
+          {amountModes.map((mode) => (
+            <option key={mode.value} value={mode.value}>{mode.label}</option>
+          ))}
         </FloatingField>
       </div>
 
-      {amountMode === 'Signed' && (
+      {fields.amountMode === 'Signed' && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <ColumnSelect
-            id="signed-amount-column"
-            label="Signed Amount Column"
-            value={signedAmountColumn}
-            onChange={setSignedAmountColumn}
-            renderOptions={renderColumnOptions}
-          />
+          {columnSelect('signedAmountColumn')}
           <FloatingField
             as="select"
-            id="incoming-sign"
-            label="Incoming Transactions Use"
+            error={errors.incomingSign}
+            id={fieldIds.incomingSign}
+            label={labels.incomingSign}
             required
-            value={incomingSign}
+            value={fields.incomingSign}
             onChange={(event) =>
-              setIncomingSign(event.currentTarget.value as '' | 'Positive' | 'Negative')
+              set('incomingSign', event.currentTarget.value as ImportSettingFields['incomingSign'])
             }
           >
             <option value="">Confirm the incoming sign</option>
-            <option value="Positive">Positive Amounts</option>
-            <option value="Negative">Negative Amounts</option>
+            {incomingSigns.map((sign) => (
+              <option key={sign.value} value={sign.value}>{sign.label}</option>
+            ))}
           </FloatingField>
           <p className="text-sm text-fg-secondary sm:col-span-2">
             Zero amounts are treated as outgoing.
@@ -200,23 +234,11 @@ export function ImportMappingForm({
         </div>
       )}
 
-      {amountMode === 'SeparateIncomingOutgoing' && (
+      {fields.amountMode === 'SeparateIncomingOutgoing' && (
         <div className="space-y-2">
           <div className="grid gap-4 sm:grid-cols-2">
-            <ColumnSelect
-              id="incoming-amount-column"
-              label="Incoming Amount Column"
-              value={incomingAmountColumn}
-              onChange={setIncomingAmountColumn}
-              renderOptions={renderColumnOptions}
-            />
-            <ColumnSelect
-              id="outgoing-amount-column"
-              label="Outgoing Amount Column"
-              value={outgoingAmountColumn}
-              onChange={setOutgoingAmountColumn}
-              renderOptions={renderColumnOptions}
-            />
+            {columnSelect('incomingAmountColumn')}
+            {columnSelect('outgoingAmountColumn')}
           </div>
           <p className="text-sm text-fg-secondary">
             The column determines direction; plus or minus signs are ignored. Each row must
@@ -226,38 +248,12 @@ export function ImportMappingForm({
         </div>
       )}
 
-      {amountMode === 'AmountWithDirection' && (
+      {fields.amountMode === 'AmountWithDirection' && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <ColumnSelect
-            id="amount-column"
-            label="Amount Column"
-            value={amountColumn}
-            onChange={setAmountColumn}
-            renderOptions={renderColumnOptions}
-          />
-          <ColumnSelect
-            id="direction-column"
-            label="Direction Column"
-            value={directionColumn}
-            onChange={setDirectionColumn}
-            renderOptions={renderColumnOptions}
-          />
-          <FloatingField
-            id="incoming-direction-value"
-            label="Incoming Direction Value"
-            maxLength={100}
-            required
-            value={incomingDirectionValue}
-            onChange={(event) => setIncomingDirectionValue(event.currentTarget.value)}
-          />
-          <FloatingField
-            id="outgoing-direction-value"
-            label="Outgoing Direction Value"
-            maxLength={100}
-            required
-            value={outgoingDirectionValue}
-            onChange={(event) => setOutgoingDirectionValue(event.currentTarget.value)}
-          />
+          {columnSelect('amountColumn')}
+          {columnSelect('directionColumn')}
+          {directionValue('incomingDirectionValue')}
+          {directionValue('outgoingDirectionValue')}
         </div>
       )}
 
@@ -267,13 +263,14 @@ export function ImportMappingForm({
           id: 'import-balance-column-help',
           text: 'The balance is read from the file as supplied and is not calculated.',
         }}
-        id="import-balance-column"
+        error={errors.balanceColumn}
+        id={fieldIds.balanceColumn}
         label="Balance Column (Optional)"
-        value={balanceColumn}
-        onChange={(event) => setBalanceColumn(event.currentTarget.value)}
+        value={fields.balanceColumn}
+        onChange={(event) => set('balanceColumn', event.currentTarget.value)}
       >
         <option value="">None</option>
-        {renderColumnOptions()}
+        {columnOptions}
       </FloatingField>
 
       <FloatingField
@@ -282,22 +279,21 @@ export function ImportMappingForm({
           id: 'number-format-help',
           text: `Format registry: ${amountFormats[0]?.reference} ${amountFormats[0]?.version}.`,
         }}
-        id="number-format"
-        label="Number Format Used in This File"
+        error={errors.numberFormat}
+        id={fieldIds.numberFormat}
+        label={labels.numberFormat}
         required
-        value={numberFormat}
-        onChange={(event) => setNumberFormat(event.currentTarget.value)}
+        value={fields.numberFormat}
+        onChange={(event) => set('numberFormat', event.currentTarget.value)}
       >
         <option value="">Select the file's number format</option>
         {amountFormats.map((format) => (
-          <option key={format.id} value={format.id}>
-            Decimal “{format.decimalSeparator}”, thousands “{format.groupSeparator}”
-          </option>
+          <option key={format.id} value={format.id}>{numberFormatLabel(format)}</option>
         ))}
       </FloatingField>
 
-      <Button disabled={disabled || !headers} type="submit">
-        {disabled ? 'Creating Review…' : 'Review Import'}
+      <Button disabled={disabled || busy || !headers} type="submit">
+        {busy ? 'Creating Review…' : 'Review Import'}
       </Button>
     </form>
   )
@@ -307,20 +303,16 @@ type ColumnSelectProps = {
   id: string
   label: string
   value: string
+  error?: string
   onChange: (value: string) => void
-  renderOptions: () => ReactNode
+  options: ReactNode
 }
 
-function ColumnSelect({
-  id,
-  label,
-  value,
-  onChange,
-  renderOptions,
-}: ColumnSelectProps) {
+function ColumnSelect({ id, label, value, error, onChange, options }: ColumnSelectProps) {
   return (
     <FloatingField
       as="select"
+      error={error}
       id={id}
       label={label}
       required
@@ -328,7 +320,7 @@ function ColumnSelect({
       onChange={(event) => onChange(event.currentTarget.value)}
     >
       <option value="">Select a column</option>
-      {renderOptions()}
+      {options}
     </FloatingField>
   )
 }

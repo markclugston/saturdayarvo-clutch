@@ -29,8 +29,8 @@ public sealed class AuditMigrationTests(SqlServerFixture fixture)
             var reviewId = Guid.NewGuid();
             var importOccurredAt = new DateTimeOffset(2026, 11, 1, 2, 3, 4, TimeSpan.Zero);
             var deletionOccurredAt = new DateTimeOffset(2026, 11, 2, 3, 4, 5, TimeSpan.Zero);
-            Assert.True(account.TryAcquireImport(reviewId));
-            await dbContext.SaveChangesAsync();
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE Accounts SET ActiveImportId = {reviewId} WHERE Id = {account.Id}");
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO ImportReviews (Id, AccountId, ActingUserId, State, CreatedAtUtc, ExpiresAtUtc, DuplicateConfirmationRequired) VALUES ({reviewId}, {account.Id}, {ownerUserId}, {"Cancelled"}, {importOccurredAt.AddMinutes(-1)}, {importOccurredAt.AddMinutes(15)}, {false})");
 
@@ -219,8 +219,10 @@ public sealed class AuditMigrationTests(SqlServerFixture fixture)
             ConcurrencyStamp = Guid.NewGuid().ToString("N"),
         });
         Assert.True(Account.TryCreate(ownerUserId, description, "AUD", out var account));
-        dbContext.Accounts.Add(account!);
         await dbContext.SaveChangesAsync();
+        // Inserted with SQL because the current model has columns this earlier schema lacks.
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO Accounts (Id, OwnerUserId, Description, CurrencyCode) VALUES ({account!.Id}, {ownerUserId}, {description}, {"AUD"})");
         return (ownerUserId, account!);
     }
 

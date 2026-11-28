@@ -24,14 +24,22 @@ public sealed class ImportReview
         DateTimeOffset createdAtUtc,
         DateTimeOffset expiresAtUtc,
         int schemaVersion,
-        string mappingJson)
+        string mappingJson,
+        Guid? importSettingId,
+        string? newImportSettingName)
     {
         if (id == Guid.Empty
             || accountId == Guid.Empty
             || string.IsNullOrWhiteSpace(actingUserId)
             || expiresAtUtc <= createdAtUtc
             || schemaVersion <= 0
-            || string.IsNullOrWhiteSpace(mappingJson))
+            || string.IsNullOrWhiteSpace(mappingJson)
+            // Exactly one setting source: a saved setting, or the name of new settings.
+            || (importSettingId is null) == (newImportSettingName is null)
+            || importSettingId == Guid.Empty
+            || (newImportSettingName is not null
+                && (ImportSettingName.Validate(newImportSettingName) is not null
+                    || newImportSettingName != newImportSettingName.Trim())))
         {
             throw new ArgumentException("The import review is invalid.");
         }
@@ -44,6 +52,8 @@ public sealed class ImportReview
         ExpiresAtUtc = expiresAtUtc;
         SchemaVersion = schemaVersion;
         MappingJson = mappingJson;
+        ImportSettingId = importSettingId;
+        NewImportSettingName = newImportSettingName;
     }
 
     public Guid Id { get; private set; }
@@ -61,6 +71,12 @@ public sealed class ImportReview
     public int? SchemaVersion { get; private set; }
 
     public string? MappingJson { get; private set; }
+
+    /// <summary>The saved setting reviewed; it may since have been deleted.</summary>
+    public Guid? ImportSettingId { get; private set; }
+
+    /// <summary>The name of the settings to create when the import is confirmed.</summary>
+    public string? NewImportSettingName { get; private set; }
 
     public bool DuplicateConfirmationRequired { get; private set; }
 
@@ -155,6 +171,8 @@ public sealed class ImportReview
         EndedAtUtc = endedAtUtc;
         SchemaVersion = null;
         MappingJson = null;
+        ImportSettingId = null;
+        NewImportSettingName = null;
         DuplicateConfirmationRequired = false;
         rows.Clear();
         return true;

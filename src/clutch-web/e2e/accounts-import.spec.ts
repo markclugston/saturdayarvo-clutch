@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect } from './fixtures.js'
+import { test, expect, enterNewImportSettings } from './fixtures.js'
 import { randomUUID } from 'node:crypto'
 
 const testPassword = 'Clutch-E2e!Password-2026'
@@ -177,6 +177,7 @@ test.describe('authenticated personal accounts and transaction import', () => {
         + `\n2025-01-15,Pending AUTH ${description},-40.00`,
       ),
     })
+    await enterNewImportSettings(page)
     await page.getByLabel('Transaction Date Column').selectOption('0')
     await page.getByLabel('Description Column').selectOption('1')
     await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')

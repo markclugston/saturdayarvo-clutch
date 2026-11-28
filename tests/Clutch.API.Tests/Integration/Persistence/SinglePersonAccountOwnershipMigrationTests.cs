@@ -8,8 +8,8 @@ using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Imports;
 using Clutch.API.Infrastructure.Persistence;
-using Clutch.API.Infrastructure.Persistence.Entities;
 using Clutch.API.Tests.Integration.Accounts;
+using Clutch.API.Tests.Integration.Imports;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -67,7 +67,7 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
             Assert.Equal(firstUserId, ownersByAccountId[firstAccountId]);
             Assert.Equal(secondUserId, ownersByAccountId[secondAccountId]);
             Assert.Equal(2, await dbContext.Transactions.CountAsync());
-            Assert.Equal(2, await dbContext.AccountImportSettings.CountAsync());
+            Assert.Equal(0, await dbContext.Accounts.CountAsync(account => account.ImportSettingId != null));
             Assert.Equal(2, await dbContext.ImportReviews.CountAsync());
             Assert.Equal(2, await dbContext.ImportReviewRows.CountAsync());
             Assert.Equal(0, await dbContext.Database.SqlQuery<int>(
@@ -144,9 +144,9 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                     reviewId,
                     legacyOwnerUserId);
 
-                var importSettings = CreateAccountImportSettingsService(dbContext);
+                var importSettings = ImportSettingSeed.SettingService(dbContext);
                 await Assert.ThrowsAsync<ApiProblemException>(
-                    () => importSettings.GetAsync(
+                    () => importSettings.ListAsync(
                         ownerUserId,
                         accountId,
                         CancellationToken.None));
@@ -187,14 +187,14 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                     ownerUserId,
                     accountId,
                     CancellationToken.None));
-                var settingsService = CreateAccountImportSettingsService(dbContext);
-                Assert.NotNull((await settingsService.GetAsync(
+                var settingsService = ImportSettingSeed.SettingService(dbContext);
+                Assert.Null((await settingsService.ListAsync(
                     ownerUserId,
                     accountId,
-                    CancellationToken.None)).Mapping);
+                    CancellationToken.None)).RememberedSettingId);
                 var otherUserId = Guid.NewGuid().ToString("N");
                 await Assert.ThrowsAsync<ApiProblemException>(
-                    () => settingsService.GetAsync(
+                    () => settingsService.ListAsync(
                         otherUserId,
                         accountId,
                         CancellationToken.None));
@@ -248,22 +248,8 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
             .UseSqlServer(connectionString)
             .Options);
 
-    private static AccountImportSettingsService CreateAccountImportSettingsService(
-        AppDbContext dbContext) =>
-        new(dbContext, TimeProvider.System, NullLogger<AccountImportSettingsService>.Instance);
-
-    private static ImportReviewService CreateImportReviewService(AppDbContext dbContext)
-    {
-        var clock = TimeProvider.System;
-        var auditWriter = new ImportAuditWriter(dbContext, clock);
-        return new ImportReviewService(
-            dbContext,
-            new CsvImportParser(),
-            new AccountImportLease(dbContext),
-            auditWriter,
-            Substitute.For<IImportAttemptLimiter>(),
-            clock);
-    }
+    private static ImportReviewService CreateImportReviewService(AppDbContext dbContext) =>
+        ImportSettingSeed.ReviewService(dbContext, Substitute.For<IImportAttemptLimiter>());
 
     private static async Task AssertImportRecordsPreservedAsync(
         AppDbContext dbContext,
@@ -279,15 +265,10 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
         Assert.Equal(actingUserId, review.ActingUserId);
         Assert.Single(review.Rows);
         Assert.Equal("Legacy imported row", review.Rows.Single().Description);
-        var savedSettings = await dbContext.AccountImportSettings
-            .AsNoTracking()
-            .SingleAsync(settings => settings.AccountId == accountId);
-        Assert.Equal(ImportMappingSettingsSerializer.CurrentSchemaVersion, savedSettings.SchemaVersion);
         Assert.NotNull(review.MappingJson);
-        Assert.NotNull(review.SchemaVersion);
-        Assert.Equal(savedSettings.SchemaVersion, review.SchemaVersion);
-        Assert.Equal(savedSettings.SettingsJson, review.MappingJson);
-        var mapping = ImportMappingSettingsSerializer.Deserialize(review.SchemaVersion.Value, review.MappingJson);
+        Assert.Equal(ImportMappingSettingsSerializer.CurrentSchemaVersion, review.SchemaVersion);
+        var mapping = ImportMappingSettingsSerializer.Deserialize(review.SchemaVersion!.Value, review.MappingJson);
+        Assert.NotNull(mapping);
         Assert.Equal(2, mapping.SignedAmountColumn);
         Assert.Equal("yyyy-MM-dd", mapping.DateFormat);
         Assert.True(await dbContext.Audits

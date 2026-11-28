@@ -189,7 +189,8 @@ public sealed class CsvImportParser
         {
             throw new ImportValidationException(
                 "CurrencyFormatRequired",
-                "Select the number format used by the file.");
+                "Select the number format used by the file.",
+                fieldErrors: NumberFormatError("Select the number format used in this file."));
         }
 
         if (CurrencyAmountFormatRegistry.TryGetFormat(currencyCode, formatId, out var selectedFormat)
@@ -206,8 +207,12 @@ public sealed class CsvImportParser
         throw new ImportValidationException(
             "InvalidMapping",
             "The selected number format is not supported.",
-            field: "NumberFormat");
+            field: "NumberFormat",
+            fieldErrors: NumberFormatError("Select a number format supported by the account currency."));
     }
+
+    private static Dictionary<string, string[]> NumberFormatError(string message) =>
+        new() { ["numberFormat"] = [message] };
 
     private static (decimal Amount, TransactionDirection Direction) ParseAmount(
         CsvReader csv,

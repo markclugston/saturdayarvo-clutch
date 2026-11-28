@@ -100,7 +100,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         var emptySettings = await settingsBeforeConfirmation.Content
             .ReadFromJsonAsync<ImportSettingsResponse>();
         Assert.NotNull(emptySettings);
-        Assert.Null(emptySettings.Mapping);
+        Assert.Null(emptySettings.RememberedSettingId);
 
         using var confirmResponse = await SendJsonAsync(
             client,
@@ -114,7 +114,6 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         var confirmation = await confirmResponse.Content.ReadFromJsonAsync<ConfirmResponse>();
         Assert.NotNull(confirmation);
         Assert.Equal(2, confirmation.ImportedCount);
-        Assert.True(confirmation.SettingsSaved);
         await using (var auditScope = fixture.Factory.Services.CreateAsyncScope())
         {
             var auditDb = auditScope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -150,7 +149,11 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         var savedSettings = await savedSettingsResponse.Content
             .ReadFromJsonAsync<ImportSettingsResponse>();
         Assert.NotNull(savedSettings);
-        Assert.Equal(SignedMapping(), savedSettings.Mapping);
+        Assert.Equal(
+            SignedMapping(),
+            Assert.Single(
+                savedSettings.Settings,
+                setting => setting.Id == savedSettings.RememberedSettingId).Mapping);
 
         using var transactionsResponse = await client.GetAsync(
             $"/api/accounts/{account.Id}/transactions");
@@ -208,7 +211,10 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             $"/api/accounts/{account.Id}/import-settings");
         var settings = await settingsResponse.Content.ReadFromJsonAsync<ImportSettingsResponse>();
         Assert.NotNull(settings);
-        Assert.Equal(3, settings.Mapping?.BalanceColumn);
+        Assert.Equal(
+            3,
+            Assert.Single(settings.Settings, setting => setting.Id == settings.RememberedSettingId)
+                .Mapping?.BalanceColumn);
 
         var noBalanceAccount = await CreateAccountAsync(client, "No balance account", "AUD");
         using var plainReview = await CreateReviewAsync(
@@ -432,7 +438,6 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         var confirmed = await confirmation.Content.ReadFromJsonAsync<ConfirmResponse>();
         Assert.NotNull(confirmed);
         Assert.Equal(0, confirmed.ImportedCount);
-        Assert.True(confirmed.SettingsSaved);
 
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -927,10 +932,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             .AddInterceptors(interceptor)
             .Options;
         await using var db = new AppDbContext(options);
-        var clock = TimeProvider.System;
-        var service = new ImportReviewService(
-            db, new CsvImportParser(), new AccountImportLease(db),
-            new ImportAuditWriter(db, clock), new AllowImportAttempts(), clock);
+        var service = ImportSettingSeed.ReviewService(db, new AllowImportAttempts());
 
         await Assert.ThrowsAsync<DbUpdateException>(
             () => service.CancelAsync(ownerId, review.Id, CancellationToken.None));
@@ -970,15 +972,14 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             .AddInterceptors(interceptor)
             .Options;
         await using var db = new AppDbContext(options);
-        var clock = TimeProvider.System;
-        var service = new ImportReviewService(
-            db, new CsvImportParser(), new AccountImportLease(db),
-            new ImportAuditWriter(db, clock), new AllowImportAttempts(), clock);
+        var service = ImportSettingSeed.ReviewService(db, new AllowImportAttempts());
         var bytes = Encoding.UTF8.GetBytes("Date,Description,Amount\n2025-01-15,Market,12.34");
         await using var file = new MemoryStream(bytes);
+        var selection = ImportSettingSelection.Saved(
+            await ImportSettingSeed.ForAccountAsync(fixture, account.Id, SignedMapping()));
 
         await Assert.ThrowsAnyAsync<Exception>(() => service.CreateAsync(
-            ownerId, account.Id, file, bytes.Length, SignedMapping(), CancellationToken.None));
+            ownerId, account.Id, file, bytes.Length, selection, CancellationToken.None));
         Assert.True(interceptor.Triggered);
         Assert.Null((await original.Accounts.AsNoTracking().SingleAsync(candidate => candidate.Id == account.Id))
             .ActiveImportId);
@@ -1158,29 +1159,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             .AddInterceptors(barrier)
             .Options;
         await using var db = new AppDbContext(options);
-        var clock = TimeProvider.System;
-        var auditWriter = new ImportAuditWriter(db, clock);
-        var reviewService = new ImportReviewService(
-            db,
-            new CsvImportParser(),
-            new AccountImportLease(db),
-            auditWriter,
-            new AllowImportAttempts(),
-            clock);
-        var stateService = new ImportStateService(
-            db,
-            clock,
-            fixture.Factory.Services.GetRequiredService<ILogger<ImportStateService>>());
-        var confirmService = new ConfirmImportService(
-            db,
-            auditWriter,
-            reviewService,
-            stateService,
-            new AccountImportSettingsService(
-                db,
-                clock,
-                fixture.Factory.Services.GetRequiredService<ILogger<AccountImportSettingsService>>()),
-            clock);
+        var confirmService = ImportSettingSeed.ConfirmService(db, new AllowImportAttempts());
 
         var confirmationTask = confirmService.ConfirmAsync(
             ownerUserId,
@@ -1239,28 +1218,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             .AddInterceptors(commitInterceptor)
             .Options;
         await using var db = new AppDbContext(options);
-        var clock = TimeProvider.System;
-        var auditWriter = new ImportAuditWriter(db, clock);
-        var reviewService = new ImportReviewService(
-            db,
-            new CsvImportParser(),
-            new AccountImportLease(db),
-            auditWriter,
-            new AllowImportAttempts(),
-            clock);
-        var confirmService = new ConfirmImportService(
-            db,
-            auditWriter,
-            reviewService,
-            new ImportStateService(
-                db,
-                clock,
-                fixture.Factory.Services.GetRequiredService<ILogger<ImportStateService>>()),
-            new AccountImportSettingsService(
-                db,
-                clock,
-                fixture.Factory.Services.GetRequiredService<ILogger<AccountImportSettingsService>>()),
-            clock);
+        var confirmService = ImportSettingSeed.ConfirmService(db, new AllowImportAttempts());
 
         var problem = await Assert.ThrowsAsync<ApiProblemException>(() => confirmService.ConfirmAsync(
             ownerUserId,
@@ -1583,7 +1541,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             .SingleAsync() ?? throw new InvalidOperationException("The account must have an owner.");
     }
 
-    private static async Task<HttpResponseMessage> CreateReviewAsync(
+    private async Task<HttpResponseMessage> CreateReviewAsync(
         HttpClient client,
         Guid accountId,
         string csv,
@@ -1599,9 +1557,9 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
         content.Add(fileContent, "file", "transactions.csv");
         content.Add(
-            new StringContent(JsonSerializer.Serialize(mapping, new JsonSerializerOptions(
-                JsonSerializerDefaults.Web))),
-            "mapping");
+            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, mapping))
+                .ToString()),
+            "settingId");
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
@@ -1812,10 +1770,13 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
 
     private sealed record ConfirmResponse(
         int ImportedCount,
-        DateTimeOffset CompletedAtUtc,
-        bool SettingsSaved);
+        DateTimeOffset CompletedAtUtc);
 
-    private sealed record ImportSettingsResponse(ImportMapping? Mapping);
+    private sealed record ImportSettingsResponse(
+        Guid? RememberedSettingId,
+        ImportSettingResponse[] Settings);
+
+    private sealed record ImportSettingResponse(Guid Id, ImportMapping? Mapping);
 
     private sealed record TransactionPage(TransactionResponse[] Items, string? NextCursor);
 

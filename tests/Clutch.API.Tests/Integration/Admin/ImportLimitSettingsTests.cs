@@ -6,6 +6,7 @@ using Clutch.API.Application.Imports;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Tests.Integration.Accounts;
+using Clutch.API.Tests.Integration.Imports;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -179,7 +180,7 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
         return account.Id;
     }
 
-    private static async Task<HttpResponseMessage> CreateReviewAsync(
+    private async Task<HttpResponseMessage> CreateReviewAsync(
         HttpClient client,
         Guid accountId)
     {
@@ -203,10 +204,9 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
             IncomingSign: IncomingSign.Positive,
             NumberFormat: "dot-decimal-comma-grouping");
         content.Add(
-            new StringContent(JsonSerializer.Serialize(
-                mapping,
-                new JsonSerializerOptions(JsonSerializerDefaults.Web))),
-            "mapping");
+            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, mapping))
+                .ToString()),
+            "settingId");
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post,

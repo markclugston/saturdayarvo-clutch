@@ -207,6 +207,8 @@ type Mock = {
   themeLoadFails: boolean
   failWrites: boolean
   ended: boolean
+  /** The account preselects the user's own import setting. */
+  rememberedImportSetting?: boolean
   mortgages: MortgagesMode
   /** The saved Amortization Schedule view, or 'delay' to answer only after 5 s. */
   loanPayoffTimeline: 'Burndown' | 'Schedule' | 'delay'
@@ -367,7 +369,12 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.availableBalances === 'empty') return route.fulfill({ json: [] })
       return route.fulfill({ json: mock.longLists ? longAvailableBalances : availableBalances })
     }
-    if (path === `/api/accounts/${accountId}/import-settings`) return route.fulfill({ json: { mapping: null } })
+    if (path === `/api/accounts/${accountId}/import-settings`) {
+      return route.fulfill({ json: {
+        rememberedSettingId: mock.rememberedImportSetting ? userImportSetting.id : null,
+        settings: [systemImportSetting, userImportSetting],
+      } })
+    }
     if (path === `/api/accounts/${accountId}/import-status`) {
       const watching = search.get('reviewId')
       if (!watching) {
@@ -403,6 +410,36 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
 
 const limits = { maxFileSizeBytes: 1000000, maxRowsPerImport: 1000, maxImportAttemptsPerUserPerMinute: 5 }
 
+const systemImportSetting = {
+  id: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
+  name: 'Bankwest',
+  isSystem: true,
+  mapping: {
+    dateColumn: 2,
+    descriptionColumn: 3,
+    dateFormat: 'dd/MM/yyyy',
+    amountMode: 'SeparateIncomingOutgoing',
+    incomingAmountColumn: 6,
+    outgoingAmountColumn: 5,
+    numberFormat: 'dot-decimal-comma-grouping',
+    balanceColumn: 7,
+  },
+}
+const userImportSetting = {
+  id: '550e8400-e29b-41d4-a716-446655440077',
+  name: 'Everyday Bank',
+  isSystem: false,
+  mapping: {
+    dateColumn: 0,
+    descriptionColumn: 1,
+    dateFormat: 'yyyy-MM-dd',
+    amountMode: 'Signed',
+    signedAmountColumn: 2,
+    incomingSign: 'Positive',
+    numberFormat: 'dot-decimal-comma-grouping',
+  },
+}
+
 async function forceDark(page: Page) {
   await page.evaluate(() => document.documentElement.classList.add('dark'))
 }
@@ -428,16 +465,24 @@ async function openAccountDetails(page: Page) {
   await expect(balancesTable(page)).toBeVisible()
 }
 
-async function openImportMapping(page: Page) {
+async function openImportSettings(page: Page) {
   await openAccountDetails(page)
   await page.getByRole('button', { name: 'Import Transactions' }).click()
   await expect(page.getByRole('heading', { name: 'Import Transactions' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled()
   await page.locator('#csv-file').setInputFiles(csv)
+  await expect(page.getByText(/^Selected file:/)).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Everyday Bank' })).toBeAttached()
+}
+
+async function openImportMapping(page: Page) {
+  await openImportSettings(page)
+  await page.getByRole('button', { name: 'Enter New Settings' }).click()
   await expect(page.getByRole('heading', { name: 'Map CSV Columns' })).toBeVisible()
 }
 
 async function fillMapping(page: Page) {
+  await page.getByLabel('Setting Name').fill('Holiday Bank')
   await page.getByLabel('Transaction Date Column').selectOption('0')
   await page.getByLabel('Description Column').selectOption('1')
   await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
@@ -811,6 +856,41 @@ const states: StateDef[] = [
       mock.failWrites = true
       await page.getByRole('button', { name: 'Review Import' }).click()
       await expect(page.getByRole('alert')).toBeVisible()
+    },
+  },
+  {
+    name: 'import-setting-saved', mock: { ...signedIn, rememberedImportSetting: true },
+    reach: async (page) => {
+      await openImportSettings(page)
+      await expect(page.getByLabel('Import Setting')).toHaveValue(userImportSetting.id)
+      await expect(page.getByRole('button', { name: 'Delete Setting' })).toBeVisible()
+    },
+  },
+  {
+    name: 'import-setting-details', mock: signedIn,
+    reach: async (page) => {
+      await openImportSettings(page)
+      await page.getByLabel('Import Setting').selectOption(systemImportSetting.id)
+      await page.getByRole('button', { name: 'View Setting' }).click()
+      await expect(page.getByText('System Setting', { exact: true })).toBeVisible()
+      await expect(page.getByRole('alert')).toContainText('does not match this file')
+    },
+  },
+  {
+    name: 'import-setting-entry-errors', mock: signedIn,
+    reach: async (page) => {
+      await openImportMapping(page)
+      await page.getByRole('button', { name: 'Review Import' }).click()
+      await expect(page.getByLabel('Setting Name')).toBeFocused()
+      await expect(page.getByText('Enter a setting name.')).toBeVisible()
+    },
+  },
+  {
+    name: 'import-setting-delete-dialog', mock: { ...signedIn, rememberedImportSetting: true },
+    reach: async (page) => {
+      await openImportSettings(page)
+      await page.getByRole('button', { name: 'Delete Setting' }).click()
+      await expect(page.getByRole('alertdialog', { name: 'Delete Import Setting' })).toBeVisible()
     },
   },
   {

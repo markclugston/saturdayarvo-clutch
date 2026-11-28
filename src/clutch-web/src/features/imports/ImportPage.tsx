@@ -7,7 +7,7 @@ import { PageHeading } from '@/components/ui/page-heading'
 import { getAccount, getCurrencies } from '@/features/accounts/api'
 import { periodBalancesQueryKey } from '@/features/mortgages/api'
 import { ApiError } from '@/lib/api/client'
-import type { ImportReview } from '@/lib/api/schemas'
+import type { CurrencyAmountFormat, ImportReview, ImportSetting } from '@/lib/api/schemas'
 import {
   cancelActiveImportReview,
   cancelImportReview,
@@ -15,12 +15,29 @@ import {
   createImportReview,
   getAccountImportSettings,
   type ImportMapping,
+  type ImportSettingSelection,
 } from './api'
+import { DeleteImportSettingDialog } from './DeleteImportSettingDialog'
 import { ImportMappingForm } from './ImportMappingForm'
 import { ImportReviewTable } from './ImportReviewTable'
+import { ImportSettingDetails, importSettingDetailsId } from './ImportSettingDetails'
+import { ImportSettingPicker, importSettingPickerId } from './ImportSettingPicker'
+import { importSettingFieldNames, type ImportSettingErrors } from './importSettingValidation'
 import { readCsvHeaders } from './readCsvHeaders'
 import { useImportStatus } from './useImportStatus'
 import { ImportEndedDialog } from './ImportEndedDialog'
+
+const chooseFileId = 'choose-csv-file'
+
+const settingMessages = {
+  required: 'Select an import setting.',
+  gone: 'This import setting no longer exists. Select another or enter new settings.',
+  unreadable: 'This import setting cannot be read. Select another or enter new settings.',
+}
+const settingProblemCodes: Record<string, 'gone' | 'unreadable'> = {
+  ImportSettingUnavailable: 'gone',
+  ImportSettingUnreadable: 'unreadable',
+}
 
 type ImportPageProps = {
   accountId: string
@@ -30,7 +47,6 @@ type ImportPageProps = {
 export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const queryClient = useQueryClient()
   const fileInput = useRef<HTMLInputElement>(null)
-  const usedSavedSettings = useRef(false)
   const [file, setFile] = useState<File | null>(null)
   const [headers, setHeaders] = useState<string[] | null>(null)
   const [readingHeaders, setReadingHeaders] = useState(false)
@@ -38,9 +54,14 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const [review, setReview] = useState<ImportReview | null>(null)
   const [confirmDuplicates, setConfirmDuplicates] = useState(false)
   const [importedCount, setImportedCount] = useState<number | null>(null)
-  const [settingsSaved, setSettingsSaved] = useState<boolean | null>(null)
-  const [showSettings, setShowSettings] = useState(false)
-  const [savedMappingError, setSavedMappingError] = useState(false)
+  /** Null until the first load supplies the remembered setting; empty when none is selected. */
+  const [chosenSettingId, setChosenSettingId] = useState<string | null>(null)
+  /** Set while new settings are being entered, with the values the form starts from. */
+  const [entry, setEntry] = useState<{ prefill: ImportMapping | null } | null>(null)
+  const [showDetails, setShowDetails] = useState(false)
+  const [reviewAttempted, setReviewAttempted] = useState(false)
+  const [settingProblem, setSettingProblem] = useState<'gone' | 'unreadable' | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<ImportSetting | null>(null)
   const pauseStatus = () => queryClient.cancelQueries({ queryKey: ['importStatus', accountId] })
 
   const accountQuery = useQuery({
@@ -54,32 +75,45 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const importSettingsQuery = useQuery({
     queryKey: ['accountImportSettings', accountId],
     queryFn: () => getAccountImportSettings(accountId),
+    // Always read afresh, so a remembered setting is never shown from an earlier visit.
+    gcTime: 0,
   })
+  // Fixed at the first load, so a later refresh never moves the user's selection.
+  if (chosenSettingId === null && importSettingsQuery.data) {
+    setChosenSettingId(importSettingsQuery.data.rememberedSettingId ?? '')
+  }
   const createReviewMutation = useMutation({
     onMutate: pauseStatus,
-    mutationFn: (mapping: ImportMapping) => {
+    mutationFn: (selection: ImportSettingSelection) => {
       if (!file) {
         throw new Error('Choose a CSV file before creating a review.')
       }
 
-      return createImportReview(accountId, file, mapping)
+      return createImportReview(accountId, file, selection)
     },
     onSuccess: (createdReview) => {
       setReview(createdReview)
       setFile(null)
       setHeaders(null)
       setConfirmDuplicates(false)
-      usedSavedSettings.current = false
       if (fileInput.current) {
         fileInput.current.value = ''
       }
     },
-    onError: () => {
+    onError: (error, selection) => {
       void statusQuery.refetch()
-      if (usedSavedSettings.current) {
-        setSavedMappingError(true)
-        setShowSettings(true)
+      const problem = settingProblemCodes[errorCode(error) ?? '']
+      if (!('settingId' in selection) || !problem) {
+        return
       }
+
+      if (problem === 'gone') {
+        setChosenSettingId('')
+      }
+
+      setSettingProblem(problem)
+      void queryClient.invalidateQueries({ queryKey: ['accountImportSettings'] })
+      focusSoon(importSettingPickerId)
     },
   })
   const confirmMutation = useMutation({
@@ -93,11 +127,10 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     },
     onSuccess: async (result) => {
       setImportedCount(result.importedCount)
-      setSettingsSaved(result.settingsSaved)
       setReview(null)
       setConfirmDuplicates(false)
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['accountImportSettings', accountId] }),
+        queryClient.invalidateQueries({ queryKey: ['accountImportSettings'] }),
         queryClient.invalidateQueries({ queryKey: ['account', accountId] }),
         queryClient.invalidateQueries({ queryKey: ['accounts'] }),
         queryClient.invalidateQueries({ queryKey: periodBalancesQueryKey }),
@@ -201,7 +234,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     )
   }
 
-  if (accountQuery.isPending || currenciesQuery.isPending || importSettingsQuery.isPending) {
+  if (accountQuery.isPending || currenciesQuery.isPending) {
     return <p className="text-fg-secondary" role="status">Loading import details…</p>
   }
 
@@ -214,10 +247,6 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   }
 
   const account = accountQuery.data
-  const savedMapping = importSettingsQuery.data?.mapping ?? null
-  const savedMappingCompatible = headers !== null
-    && savedMapping !== null
-    && isMappingCompatible(savedMapping, headers)
   const currency = currenciesQuery.data.find(
     (supportedCurrency) => supportedCurrency.code === account.currencyCode,
   )
@@ -225,7 +254,71 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
   }
 
+  // Settings that could not be retrieved are never offered or shown as selected.
+  const settings = importSettingsQuery.isError ? [] : importSettingsQuery.data?.settings ?? []
+  const selected = settings.find((setting) => setting.id === chosenSettingId) ?? null
+  const reviewError = createReviewMutation.error
+  const reviewedSaved = createReviewMutation.variables !== undefined
+    && 'settingId' in createReviewMutation.variables
+  const fieldErrors = reviewedSaved ? undefined : settingFieldErrors(reviewError)
+  const serverMismatch = reviewedSaved && isFileMismatch(reviewError)
+  const mismatch = serverMismatch || (selected?.mapping != null && headers !== null
+    && !isMappingCompatible(selected.mapping, headers, currency.amountFormats))
+  // Errors already shown on a control, or by the mismatch message, are not repeated.
+  const showReviewError = reviewError !== null
+    && !(reviewedSaved && settingProblemCodes[errorCode(reviewError) ?? ''])
+    && !fieldErrors
+    && !(serverMismatch && !errorRow(reviewError))
+  const settingError = settingProblem === 'unreadable' || selected?.mapping === null
+    ? settingMessages.unreadable
+    : settingProblem === 'gone'
+      ? settingMessages.gone
+      : entry === null && reviewAttempted && !selected ? settingMessages.required : undefined
+  const missingFile = entry === null && reviewAttempted && !file && !readingHeaders && !fileError
+  const detailsSetting = entry === null && selected?.mapping
+    ? { ...selected, mapping: selected.mapping }
+    : null
+
+  function leaveEntryMode() {
+    setEntry(null)
+    setSettingProblem(null)
+    createReviewMutation.reset()
+  }
+
+  function selectSetting(settingId: string) {
+    setChosenSettingId(settingId)
+    leaveEntryMode()
+  }
+
+  function enterNewSettings() {
+    setEntry({ prefill: selected?.mapping ?? null })
+    setSettingProblem(null)
+    setReviewAttempted(false)
+    createReviewMutation.reset()
+  }
+
+  function reviewWithSelectedSetting() {
+    if (!canStart) return
+    setReviewAttempted(true)
+    if (!file) {
+      focusElement(chooseFileId)
+    } else if (!selected?.mapping) {
+      focusElement(importSettingPickerId)
+    } else if (mismatch) {
+      focusElement(importSettingPickerId)
+    } else {
+      createReviewMutation.mutate({ settingId: selected.id })
+    }
+  }
+
+  function handleSettingRemoved() {
+    setPendingDelete(null)
+    selectSetting('')
+    focusSoon(importSettingPickerId)
+  }
+
   function handleFileChange(selectedFile: File | undefined) {
+    createReviewMutation.reset()
     setFileError(null)
     setFile(null)
     setHeaders(null)
@@ -247,13 +340,6 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
           ? error.message
           : 'The selected CSV header could not be read.')
       })
-  }
-
-  function startReview(mapping: ImportMapping) {
-    if (file && canStart) {
-      usedSavedSettings.current = false
-      createReviewMutation.mutate(mapping)
-    }
   }
 
   return (
@@ -325,12 +411,6 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       {importedCount !== null ? (
         <Card className="space-y-4">
           <p className="text-fg-secondary" role="status">{importedCount} transactions imported successfully.</p>
-          {settingsSaved === false && (
-            <ErrorMessage>
-              The transactions were imported, but the default import settings were not saved.
-              Your previous settings remain unchanged.
-            </ErrorMessage>
-          )}
           <Button
             onClick={onBack}
             type="button"
@@ -385,34 +465,13 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
         </>
       ) : (
         <Card className="space-y-4">
-          {importSettingsQuery.isError && (
-            <ErrorMessage>
-              Saved import settings could not be retrieved. No defaults are active; enter
-              settings for this import.
-            </ErrorMessage>
-          )}
-          {savedMapping && (
-            <div className="space-y-2">
-              <p className="text-fg-secondary" role="status">Using this account’s saved import settings.</p>
-              {(!headers || savedMappingCompatible) && (
-                <Button
-                  aria-controls={showSettings ? 'import-mapping' : undefined}
-                  aria-expanded={showSettings}
-                  onClick={() => setShowSettings((current) => !current)}
-                  type="button"
-                  variant="secondary"
-                >
-                  {showSettings ? 'Use Saved Settings' : 'View or Change Settings'}
-                </Button>
-              )}
-            </div>
-          )}
           <div className="space-y-2">
             <label className="block text-sm font-medium" htmlFor="csv-file">
               CSV File
             </label>
             <Button
               disabled={!canStart}
+              id={chooseFileId}
               onClick={() => fileInput.current?.click()}
               type="button"
               variant="secondary"
@@ -437,45 +496,100 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
           </div>
           {readingHeaders && <p className="text-fg-secondary" role="status">Reading CSV headers…</p>}
           {fileError && <ErrorMessage>{fileError}</ErrorMessage>}
-          {savedMapping && headers && !savedMappingCompatible && (
-            <ErrorMessage>
-              The saved settings do not match this file’s columns. Change the settings
-              below before reviewing the import.
-            </ErrorMessage>
+          {missingFile && <ErrorMessage>Choose a CSV file to import.</ErrorMessage>}
+          <ImportSettingPicker
+            disabled={createReviewMutation.isPending}
+            error={settingError}
+            onChange={selectSetting}
+            settings={settings}
+            value={selected?.id ?? ''}
+          />
+          {importSettingsQuery.isPending && (
+            <p className="text-fg-secondary" role="status">Loading import settings…</p>
           )}
-          {savedMappingError && (
-            <ErrorMessage>
-              The saved settings could not be applied to this file. Review or change the
-              settings before trying again.
-            </ErrorMessage>
+          {importSettingsQuery.isError && (
+            <div className="space-y-2">
+              <ErrorMessage>
+                Saved import settings could not be retrieved. Retry, or enter new settings.
+              </ErrorMessage>
+              <Button type="button" variant="secondary"
+                onClick={() => void importSettingsQuery.refetch()}>
+                Retry Loading Settings
+              </Button>
+            </div>
           )}
-          {savedMapping && headers && savedMappingCompatible && !showSettings && (
+          <div className="flex flex-wrap gap-3">
+            {detailsSetting && (
+              <Button
+                aria-controls={showDetails ? importSettingDetailsId : undefined}
+                aria-expanded={showDetails}
+                onClick={() => setShowDetails((current) => !current)}
+                type="button"
+                variant="secondary"
+              >
+                {showDetails ? 'Hide Setting' : 'View Setting'}
+              </Button>
+            )}
+            {entry === null && selected && !selected.isSystem && (
+              <Button disabled={busy} onClick={() => setPendingDelete(selected)}
+                type="button" variant="secondary">
+                Delete Setting
+              </Button>
+            )}
             <Button
-              disabled={!canStart}
-              onClick={() => {
-                if (!canStart) return
-                setSavedMappingError(false)
-                usedSavedSettings.current = true
-                createReviewMutation.mutate(savedMapping)
-              }}
+              disabled={busy}
+              onClick={() => entry ? leaveEntryMode() : enterNewSettings()}
               type="button"
+              variant="secondary"
             >
-              {createReviewMutation.isPending ? 'Creating Review…' : 'Review Import with Saved Settings'}
+              {entry ? 'Use Saved Setting' : 'Enter New Settings'}
+            </Button>
+          </div>
+          {detailsSetting && showDetails && (
+            <ImportSettingDetails
+              amountFormats={currency.amountFormats}
+              headers={headers}
+              setting={detailsSetting}
+            />
+          )}
+          {entry === null && mismatch && (
+            <ErrorMessage>
+              This setting does not match this file or account currency. Select another or enter
+              new settings.
+            </ErrorMessage>
+          )}
+          {entry && (
+            <ImportMappingForm
+              amountFormats={currency.amountFormats}
+              busy={createReviewMutation.isPending}
+              disabled={!canStart}
+              existingNames={settings.map((setting) => setting.name)}
+              headers={headers}
+              initialMapping={entry.prefill}
+              onSubmit={(settingName, mapping) => {
+                if (file && canStart) {
+                  createReviewMutation.mutate({ settingName, mapping })
+                }
+              }}
+              serverErrors={fieldErrors}
+            />
+          )}
+          {showReviewError && (
+            <ErrorMessage>{getErrorMessage(reviewError)}</ErrorMessage>
+          )}
+          {entry === null && (
+            <Button disabled={!canStart} onClick={reviewWithSelectedSetting} type="button">
+              {createReviewMutation.isPending ? 'Creating Review…' : 'Review Import'}
             </Button>
           )}
-          {((headers && (!savedMapping || !savedMappingCompatible)) || (savedMapping && showSettings)) && (
-              <ImportMappingForm
-                amountFormats={currency.amountFormats}
-                disabled={!canStart}
-                headers={headers}
-                initialMapping={savedMapping}
-                onSubmit={startReview}
-              />
-          )}
-          {createReviewMutation.isError && (
-            <ErrorMessage>{getErrorMessage(createReviewMutation.error)}</ErrorMessage>
-          )}
         </Card>
+      )}
+      {pendingDelete && (
+        <DeleteImportSettingDialog
+          onClose={() => setPendingDelete(null)}
+          onRemoved={handleSettingRemoved}
+          setting={pendingDelete}
+        />
       )}
     </section>
   )
@@ -497,7 +611,47 @@ function getErrorMessage(error: Error): string {
   return location ? `${message} (${location})` : message
 }
 
-function isMappingCompatible(mapping: ImportMapping, headers: string[]): boolean {
+function focusElement(id: string) {
+  document.getElementById(id)?.focus()
+}
+
+// After the next render, and after a closing dialog has returned focus.
+function focusSoon(id: string) {
+  window.setTimeout(() => focusElement(id))
+}
+
+function errorCode(error: Error | null): string | undefined {
+  return error instanceof ApiError ? error.problem.errors?.code?.[0] : undefined
+}
+
+function errorRow(error: Error | null): string | undefined {
+  return error instanceof ApiError ? error.problem.errors?.rowNumber?.[0] : undefined
+}
+
+/** The server's failures for new settings, keyed by form field, if it reported any. */
+function settingFieldErrors(error: Error | null): ImportSettingErrors | undefined {
+  if (!(error instanceof ApiError)) {
+    return undefined
+  }
+
+  const found = importSettingFieldNames.flatMap((name) => {
+    const message = error.problem.errors?.[name]?.[0]
+    return message ? [[name, message] as const] : []
+  })
+  return found.length > 0 ? Object.fromEntries(found) : undefined
+}
+
+// The file was rejected against a saved setting's columns, formats or values.
+function isFileMismatch(error: Error | null): boolean {
+  return error instanceof ApiError && error.status === 400
+    && (errorRow(error) !== undefined || settingFieldErrors(error) !== undefined)
+}
+
+function isMappingCompatible(
+  mapping: ImportMapping,
+  headers: string[],
+  amountFormats: CurrencyAmountFormat[],
+): boolean {
   const amountColumns = mapping.amountMode === 'Signed'
     ? [mapping.signedAmountColumn]
     : mapping.amountMode === 'SeparateIncomingOutgoing'
@@ -511,4 +665,5 @@ function isMappingCompatible(mapping: ImportMapping, headers: string[]): boolean
   return columns.every((column) =>
     typeof column === 'number' && column >= 0 && column < headers.length)
     && new Set(columns).size === columns.length
+    && amountFormats.some((format) => format.id === mapping.numberFormat)
 }

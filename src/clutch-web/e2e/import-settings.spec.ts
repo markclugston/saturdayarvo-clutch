@@ -1,224 +1,206 @@
+import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
-import { test, expect } from './fixtures.js'
+import type { Browser, Page } from '@playwright/test'
+import { test, expect, enterNewImportSettings } from './fixtures.js'
 
-test.describe('account import settings', () => {
-  test('saves, reuses, edits, and exposes defaults in another browser context', async ({
-    baseURL,
-    browser,
-  }) => {
-    const storageState = process.env.PLAYWRIGHT_STORAGE_STATE
-    test.skip(
-      !storageState,
-      'Provide an authenticated owner storage state for the import-settings journey.',
-    )
+const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+const mismatch = 'This setting does not match this file or account currency. Select another or enter new settings.'
 
-    const baseUrl = baseURL!
-    const context = await browser.newContext({ storageState: storageState! })
-    const page = await context.newPage()
-    await page.goto(baseUrl)
-    await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
-    const description = `Import settings ${Date.now()}`
-    await page.getByLabel('Account Description').fill(description)
-    await page.getByLabel('Currency').selectOption('AUD')
-    const accountCreation = page.waitForResponse((response) =>
-      response.url().endsWith('/api/accounts')
-      && response.request().method() === 'POST')
-    await page.getByRole('button', { name: 'Add Account' }).click()
-    const accountResponse = await accountCreation
-    expect(accountResponse.ok()).toBeTruthy()
-    const account = await accountResponse.json() as { id: string }
-    const accountId = account.id
-    await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
+const bankwestCsv = (day: string) => [
+  'BSB,Number,Transaction Date,Narration,Cheque,Debit,Credit,Balance',
+  `x,x,${day}/01/2025,Market ${day},,12.34,,100.00`,
+].join('\n')
+const signedCsv = (day: string) => `Date,Description,Amount\n2025-01-${day},Market ${day},10.00`
 
-    await page.getByRole('button', { name: 'Import Transactions' }).click()
-    await page.locator('#csv-file').setInputFiles({
-      name: 'first-import.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('Date,Description,Amount\n2025-01-15,Market first,10.00'),
-    })
-    await page.getByLabel('Transaction Date Column').selectOption('0')
-    await page.getByLabel('Description Column').selectOption('1')
-    await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-    await page.getByLabel('Signed Amount Column').selectOption('2')
-    await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-    await page.getByLabel('Number Format Used in This File')
-      .selectOption('dot-decimal-comma-grouping')
-    await page.getByRole('button', { name: 'Review Import' }).click()
-    await expect(page.getByRole('button', { name: 'Confirm Import' })).toBeVisible()
-    await expectAccessibleAcrossThemeAndViewports(page)
-    await page.getByRole('button', { name: 'Confirm Import' }).click()
-    await expect(page.getByRole('status').filter({ hasText: '1 transactions imported successfully' })).toBeVisible()
-    await expectAccessibleAcrossThemeAndViewports(page)
-
-    await page.getByRole('button', { name: 'Return to Account' }).click()
-    await page.getByRole('button', { name: 'Import Transactions' }).click()
-    await page.locator('#csv-file').setInputFiles({
-      name: 'second-import.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('Date,Description,Amount\n2025-01-16,Market second,20.00'),
-    })
-
-    // By its text: "Checking Import Availability…" can be a second status while this one shows.
-    await expect(page.getByRole('status').filter({ hasText: 'Using this account’s saved import settings.' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Map CSV Columns' })).toHaveCount(0)
-    await page.setViewportSize({ width: 375, height: 812 })
-    await page.emulateMedia({ colorScheme: 'dark' })
-    const accessibility = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze()
-    expect(accessibility.violations).toEqual([])
-    const themeResponse = await context.request.get(
-      new URL('/api/preferences/theme', baseUrl).toString(),
-    )
-    expect(themeResponse.ok()).toBeTruthy()
-    const themePreference = await themeResponse.json() as { mode: 'Light' | 'Dark' | 'System' }
-    await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue(themePreference.mode)
-    await page.emulateMedia({ colorScheme: 'light' })
-    await expect.poll(() => page.locator('html').evaluate((element) =>
-      element.classList.contains('dark'))).toBe(themePreference.mode === 'Dark')
-
-    const reviewWithSettingsButton = page.getByRole('button', {
-      name: 'Review Import with Saved Settings',
-    })
-    await reviewWithSettingsButton.focus()
-    await page.keyboard.press('Enter')
-    const confirmSavedImport = page.getByRole('button', { name: 'Confirm Import' })
-    // Confirm stays disabled until the availability check reports the preview ready, and a
-    // disabled button cannot take focus.
-    await expect(confirmSavedImport).toBeEnabled()
-    await confirmSavedImport.focus()
-    await page.keyboard.press('Enter')
-    await expect(page.getByRole('status').filter({ hasText: '1 transactions imported successfully' })).toBeVisible()
-
-    await page.getByRole('button', { name: 'Return to Account' }).click()
-    await page.getByRole('button', { name: 'Import Transactions' }).click()
-    await page.locator('#csv-file').setInputFiles({
-      name: 'edited-import.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('Date,Description,Amount\n2025-01-17,Market third,30.00'),
-    })
-
-    const changeSettingsButton = page.getByRole('button', { name: 'View or Change Settings' })
-    await changeSettingsButton.focus()
-    await page.keyboard.press('Enter')
-    await expect(page.getByLabel('Transaction Date Column')).toHaveValue('0')
-    await expect(page.getByLabel('Description Column')).toHaveValue('1')
-    await page.getByLabel('Incoming Transactions Use').selectOption('Negative')
-    await page.getByRole('button', { name: 'Review Import' }).click()
-    const confirmButton = page.getByRole('button', { name: 'Confirm Import' })
-    await expect(confirmButton).toBeEnabled()
-    await confirmButton.focus()
-    await page.keyboard.press('Enter')
-    await expect(page.getByRole('status').filter({ hasText: '1 transactions imported successfully' })).toBeVisible()
-
-    const browserContext = await browser.newContext({
-      storageState: await page.context().storageState(),
-      viewport: { width: 375, height: 812 },
-    })
+test.describe('named import settings', () => {
+  test('imports a Bankwest file by selecting one setting and remembers it', async ({ baseURL, browser }) => {
+    const { context, page } = await ownerPage(browser, baseURL!)
     try {
-      const settingsResponse = await browserContext.request.get(
-        new URL(`/api/accounts/${accountId}/import-settings`, baseUrl).toString(),
-      )
-      expect(settingsResponse.ok()).toBeTruthy()
-      const settings = await settingsResponse.json() as {
-        mapping: {
-          dateColumn: number
-          descriptionColumn: number
-          incomingSign: 'Positive' | 'Negative' | null
-        } | null
-      }
-      expect(settings.mapping).toMatchObject({
-        dateColumn: 0,
-        descriptionColumn: 1,
-        incomingSign: 'Negative',
-      })
+      const account = `Bankwest ${randomUUID()}`
+      await createAccount(page, account)
+      await startImport(page)
+      await expect(picker(page)).toHaveValue('')
+      await expect(page.getByRole('button', { name: 'Delete Setting' })).toHaveCount(0)
 
-      const otherPage = await browserContext.newPage()
-      await otherPage.goto(baseUrl)
-      await otherPage.setViewportSize({ width: 375, height: 812 })
-      await expect(otherPage.getByRole('combobox', { name: 'Theme' }))
-        .toHaveValue(themePreference.mode)
-      await otherPage.emulateMedia({ colorScheme: 'dark' })
-      await expect.poll(() => otherPage.locator('html').evaluate((element) =>
-        element.classList.contains('dark'))).toBe(themePreference.mode !== 'Light')
-      await otherPage.emulateMedia({ colorScheme: 'light' })
-      await expect.poll(() => otherPage.locator('html').evaluate((element) =>
-        element.classList.contains('dark'))).toBe(themePreference.mode === 'Dark')
+      // Proceeding without a choice reports both and imports nothing.
+      await expect(reviewButton(page)).toBeEnabled()
+      await reviewButton(page).click()
+      await expect(picker(page)).toHaveAccessibleDescription('Select an import setting.')
+      await expect(page.getByRole('alert')).toHaveText('Choose a CSV file to import.')
+      await expect(page.getByRole('button', { name: 'Choose CSV File' })).toBeFocused()
+      await expectAccessibleAcrossThemeAndViewports(page)
+
+      await picker(page).selectOption({ label: 'Bankwest' })
+      await expect(page.getByRole('button', { name: 'Delete Setting' })).toHaveCount(0)
+
+      // Every value can be checked before proceeding (SC-005).
+      const view = page.getByRole('button', { name: 'View Setting' })
+      await view.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('button', { name: 'Hide Setting' })).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByText('System Setting', { exact: true })).toBeVisible()
+      await expectDetails(page, [
+        ['Transaction Date Column', 'Column 3'],
+        ['Description Column', 'Column 4'],
+        ['Date Format', 'Day/Month/Year (DD/MM/YYYY)'],
+        ['Amount Mapping', 'Separate Incoming and Outgoing Amounts'],
+        ['Incoming Amount Column', 'Column 7'],
+        ['Outgoing Amount Column', 'Column 6'],
+        ['Balance Column', 'Column 8'],
+        ['Number Format Used in This File', 'Decimal “.”, thousands “,”'],
+      ])
+      await chooseFile(page, 'narrow.csv', signedCsv('01'))
+      await expect(page.getByText('8: Not in This File')).toBeVisible()
+      await expect(page.getByRole('alert')).toHaveText(mismatch)
+      await chooseFile(page, 'bankwest.csv', bankwestCsv('15'))
+      await expect(page.getByText('3: Transaction Date')).toBeVisible()
+      await expect(page.getByText('8: Balance')).toBeVisible()
+      await expect(page.getByRole('alert')).toHaveCount(0)
+      await expectAccessibleAcrossThemeAndViewports(page)
+      await reviewAndConfirm(page)
+
+      // A repeat import needs no selection or entry (SC-001), on this device or another.
+      await page.getByRole('button', { name: 'Return to Account' }).click()
+      await startImport(page)
+      await expect(picker(page).locator('option:checked')).toHaveText('Bankwest')
+      await chooseFile(page, 'bankwest-2.csv', bankwestCsv('16'))
+      await reviewAndConfirm(page)
+      const device = await ownerPage(browser, baseURL!, { width: 375, height: 812 })
+      try {
+        await openAccount(device.page, account)
+        await startImport(device.page)
+        await expect(picker(device.page).locator('option:checked')).toHaveText('Bankwest')
+      } finally {
+        await device.context.close()
+      }
     } finally {
-      await browserContext.close()
+      await context.close()
     }
   })
 
-  test('imports a balance column, shows it right-most, and preselects it next time', async ({
-    baseURL,
-    browser,
-  }) => {
-    const storageState = process.env.PLAYWRIGHT_STORAGE_STATE
-    test.skip(
-      !storageState,
-      'Provide an authenticated owner storage state for the import-settings journey.',
-    )
-
-    const baseUrl = baseURL!
-    const context = await browser.newContext({ storageState: storageState! })
-    const page = await context.newPage()
+  test('saves new settings once and offers them on every account', async ({ baseURL, browser }) => {
+    const { context, page } = await ownerPage(browser, baseURL!)
     try {
-      await page.goto(baseUrl)
-      await createAccount(page, `Balance ${Date.now()}`)
-      await page.getByRole('button', { name: 'Import Transactions' }).click()
-      await page.locator('#csv-file').setInputFiles({
-        name: 'balance-import.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from('Date,Description,Amount,Balance\n2025-01-15,Market,10.00,90.00'),
-      })
-      await page.getByLabel('Transaction Date Column').selectOption('0')
-      await page.getByLabel('Description Column').selectOption('1')
-      await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-      await page.getByLabel('Signed Amount Column').selectOption('2')
-      await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-      await page.getByLabel('Balance Column (Optional)').selectOption('3')
-      await page.getByLabel('Number Format Used in This File')
-        .selectOption('dot-decimal-comma-grouping')
-      await page.getByRole('button', { name: 'Review Import' }).click()
-      await page.getByRole('button', { name: 'Confirm Import' }).click()
-      await expect(page.getByRole('status').filter({ hasText: '1 transactions imported successfully' })).toBeVisible()
+      const first = `Saver ${randomUUID()}`
+      const second = `Reuser ${randomUUID()}`
+      const name = `Credit Union ${randomUUID()}`
+      const changed = `${name} negated`
+      await createAccount(page, first)
+      await startImport(page)
+      await chooseFile(page, 'first.csv', signedCsv('01'))
+      await enterNewImportSettings(page, 'bankwest')
+      await expect(page.getByLabel('Transaction Date Column')).toHaveValue('')
+      await fillSignedMapping(page)
+      await reviewButton(page).click()
+      await expect(page.getByLabel('Setting Name'))
+        .toHaveAccessibleDescription('A setting with this name already exists. Enter a different name.')
+      await expect(page.getByLabel('Setting Name')).toBeFocused()
+      await expectAccessibleAcrossThemeAndViewports(page)
+
+      // A cancelled import saves nothing.
+      await page.getByLabel('Setting Name').fill(name)
+      await reviewButton(page).click()
+      const cancel = page.getByRole('button', { name: 'Cancel Review' })
+      await expect(cancel).toBeEnabled()
+      await cancel.click()
+      await startImport(page)
+      await expect(picker(page)).toHaveValue('')
+      await expect(page.getByRole('option', { name, exact: true })).toHaveCount(0)
+
+      await chooseFile(page, 'first.csv', signedCsv('01'))
+      await enterNewImportSettings(page, name)
+      await fillSignedMapping(page)
+      await reviewAndConfirm(page)
+
+      // Entered once, used on another account without re-entry (SC-003).
+      await createAccount(page, second)
+      await startImport(page)
+      await expect(picker(page)).toHaveValue('')
+      await picker(page).selectOption({ label: name })
+      await chooseFile(page, 'second.csv', signedCsv('02'))
+      await reviewAndConfirm(page)
+
+      // Starting from a saved setting leaves it unchanged under a new name.
+      await page.getByRole('button', { name: 'Return to Account' }).click()
+      await startImport(page)
+      await expect(picker(page).locator('option:checked')).toHaveText(name)
+      await page.getByRole('button', { name: 'Enter New Settings' }).click()
+      await expect(page.getByLabel('Setting Name')).toHaveValue('')
+      await expect(page.getByLabel('Transaction Date Column')).toHaveValue('0')
+      await expect(page.getByLabel('Incoming Transactions Use')).toHaveValue('Positive')
+      await page.getByLabel('Incoming Transactions Use').selectOption('Negative')
+      await page.getByLabel('Setting Name').fill(changed)
+      await chooseFile(page, 'third.csv', signedCsv('03'))
+      await reviewAndConfirm(page)
 
       await page.getByRole('button', { name: 'Return to Account' }).click()
-      const headers = page.getByRole('columnheader')
-      // The delete action column follows the data columns, so Balance is the right-most data column.
-      await expect(headers.nth(-2)).toHaveText('Balance')
+      await startImport(page)
+      await expect(picker(page).locator('option:checked')).toHaveText(changed)
+      await picker(page).selectOption({ label: name })
+      await page.getByRole('button', { name: 'View Setting' }).click()
+      await expect(page.getByText('Your Setting', { exact: true })).toBeVisible()
+      await expectDetails(page, [['Incoming Transactions Use', 'Positive Amounts']])
+    } finally {
+      await context.close()
+    }
+  })
 
-      await page.getByRole('button', { name: 'Import Transactions' }).click()
-      await page.locator('#csv-file').setInputFiles({
-        name: 'balance-import-2.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from('Date,Description,Amount,Balance\n2025-01-16,Market 2,5.00,85.00'),
-      })
-      await page.getByRole('button', { name: 'View or Change Settings' }).click()
-      await expect(page.getByLabel('Balance Column (Optional)')).toHaveValue('3')
-
-      await page.goto(baseUrl)
-      await createAccount(page, `No balance ${Date.now()}`)
-      await page.getByRole('button', { name: 'Import Transactions' }).click()
-      await page.locator('#csv-file').setInputFiles({
-        name: 'plain-import.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from('Date,Description,Amount\n2025-01-15,Plain,10.00'),
-      })
-      await page.getByLabel('Transaction Date Column').selectOption('0')
-      await page.getByLabel('Description Column').selectOption('1')
-      await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-      await page.getByLabel('Signed Amount Column').selectOption('2')
-      await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-      await page.getByLabel('Number Format Used in This File')
-        .selectOption('dot-decimal-comma-grouping')
-      await page.getByRole('button', { name: 'Review Import' }).click()
-      await page.getByRole('button', { name: 'Confirm Import' }).click()
-      await expect(page.getByRole('status').filter({ hasText: '1 transactions imported successfully' })).toBeVisible()
+  test('deletes a user setting from every account that remembers it', async ({ baseURL, browser }) => {
+    const { context, page } = await ownerPage(browser, baseURL!)
+    try {
+      const first = `Deleter ${randomUUID()}`
+      const second = `Sharer ${randomUUID()}`
+      const name = `Short lived ${randomUUID()}`
+      await createAccount(page, first)
+      await startImport(page)
+      await chooseFile(page, 'first.csv', signedCsv('01'))
+      await enterNewImportSettings(page, name)
+      await fillSignedMapping(page)
+      await reviewAndConfirm(page)
+      await createAccount(page, second)
+      await startImport(page)
+      await picker(page).selectOption({ label: name })
+      await chooseFile(page, 'second.csv', signedCsv('02'))
+      await reviewAndConfirm(page)
       await page.getByRole('button', { name: 'Return to Account' }).click()
-      await expect(page.getByRole('columnheader', { name: 'Amount' })).toBeVisible()
-      await expect(page.getByRole('columnheader', { name: 'Balance' })).toHaveCount(0)
+      await startImport(page)
+      await expect(picker(page).locator('option:checked')).toHaveText(name)
+
+      const trigger = page.getByRole('button', { name: 'Delete Setting' })
+      await trigger.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('alertdialog', { name: 'Delete Import Setting' })
+      await expect(dialog).toContainText(
+        `This permanently deletes “${name}”. Accounts using it will need a new selection. This cannot be undone.`)
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+      await expectNoViolations(page)
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(trigger).toBeFocused()
+      await expect(picker(page).locator('option:checked')).toHaveText(name)
+
+      await trigger.click()
+      await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+      await expect(page.getByText(`“${name}” was deleted.`)).toBeVisible()
+      await expect(picker(page)).toBeFocused()
+      await expect(picker(page)).toHaveValue('')
+      await expect(page.getByRole('option', { name, exact: true })).toHaveCount(0)
+
+      // No account offers it again, and the system setting remains (SC-006).
+      for (const account of [first, second]) {
+        await openAccount(page, account)
+        await startImport(page)
+        await expect(picker(page)).toHaveValue('')
+        await expect(page.getByRole('option', { name, exact: true })).toHaveCount(0)
+        await expect(page.getByRole('option', { name: 'Bankwest', exact: true })).toHaveCount(1)
+      }
+      const bankwest = await page.getByRole('option', { name: 'Bankwest', exact: true }).getAttribute('value')
+      const csrf = await page.context().request.get('/api/security/csrf-token')
+      const { requestToken } = await csrf.json() as { requestToken: string }
+      const refused = await page.context().request.delete(`/api/import-settings/${bankwest}`, {
+        headers: { 'X-CSRF-TOKEN': requestToken },
+      })
+      expect(refused.status()).toBe(403)
     } finally {
       await context.close()
     }
@@ -262,6 +244,7 @@ test.describe('account import settings', () => {
     }
     let accountCreated = false
     let savedMapping: typeof mapping | null = null
+    const settingId = '550e8400-e29b-41d4-a716-446655440099'
     let reviewNumber = 0
     let currentReviewId = ''
     let themeMode: 'Light' | 'Dark' | 'System' = 'Light'
@@ -292,7 +275,12 @@ test.describe('account import settings', () => {
       } else if (path === `/api/accounts/${accountId}/transactions`) {
         await route.fulfill({ json: { items: [], nextCursor: null } })
       } else if (path === `/api/accounts/${accountId}/import-settings`) {
-        await route.fulfill({ json: { mapping: savedMapping } })
+        await route.fulfill({ json: {
+          rememberedSettingId: savedMapping ? settingId : null,
+          settings: savedMapping
+            ? [{ id: settingId, name: 'Browser Bank', isSystem: false, mapping: savedMapping }]
+            : [],
+        } })
       } else if (path === `/api/accounts/${accountId}/import-status`) {
         const watchedId = new URL(request.url()).searchParams.get('reviewId')
         await route.fulfill({ json: {
@@ -336,7 +324,6 @@ test.describe('account import settings', () => {
           json: {
             importedCount: 1,
             completedAtUtc: '2025-01-15T14:00:00.000Z',
-            settingsSaved: true,
           },
         })
       } else if (path === '/api/preferences/navigation') {
@@ -382,14 +369,9 @@ test.describe('account import settings', () => {
       mimeType: 'text/csv',
       buffer: Buffer.from('Date,Description,Amount\n2025-01-15,Market,10.00'),
     })
+    await enterNewImportSettings(page, 'Browser Bank')
     await expectAccessibleAcrossThemeAndViewports(page)
-    await page.getByLabel('Transaction Date Column').selectOption('0')
-    await page.getByLabel('Description Column').selectOption('1')
-    await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-    await page.getByLabel('Signed Amount Column').selectOption('2')
-    await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-    await page.getByLabel('Number Format Used in This File')
-      .selectOption('dot-decimal-comma-grouping')
+    await fillSignedMapping(page)
     await page.getByRole('button', { name: 'Review Import' }).click()
     await page.getByRole('button', { name: 'Confirm Import' }).click()
     await expect(page.getByRole('status').filter({ hasText: '1 transactions imported successfully' })).toBeVisible()
@@ -398,9 +380,10 @@ test.describe('account import settings', () => {
     await expect(page.getByRole('button', { name: 'Back to Accounts' })).toBeFocused()
     await page.getByRole('button', { name: 'Import Transactions' }).click()
     await expect(page.getByRole('button', { name: 'Back to Account' })).toBeFocused()
-    await page.getByRole('button', { name: 'View or Change Settings' }).click()
+    await expect(picker(page)).toHaveValue(settingId)
+    await page.getByRole('button', { name: 'Enter New Settings' }).click()
     await expect(page.getByLabel('Transaction Date Column')).toHaveValue('0')
-    await expect(page.getByRole('button', { name: 'Review Import', exact: true })).toBeDisabled()
+    await expect(reviewButton(page)).toBeDisabled()
     await page.getByLabel('Incoming Transactions Use').selectOption('Negative')
     await page.locator('#csv-file').setInputFiles({
       name: 'second-import.csv',
@@ -408,8 +391,8 @@ test.describe('account import settings', () => {
       buffer: Buffer.from('Date,Description,Amount\n2025-01-16,Market second,20.00'),
     })
     await expect(page.getByLabel('Incoming Transactions Use')).toHaveValue('Negative')
-    await page.getByRole('button', { name: 'Use Saved Settings' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Using this account’s saved import settings.' })).toBeVisible()
+    await page.getByRole('button', { name: 'Use Saved Setting' }).click()
+    await expect(picker(page)).toHaveValue(settingId)
     await expect(page.getByRole('heading', { name: 'Map CSV Columns' })).toHaveCount(0)
     await expect(page.getByText('Selected file: second-import.csv')).toBeVisible()
     await expectAccessibleAcrossThemeAndViewports(page)
@@ -425,12 +408,77 @@ test.describe('account import settings', () => {
   })
 })
 
+async function ownerPage(browser: Browser, baseURL: string, viewport = { width: 1280, height: 720 }) {
+  const storageState = process.env.PLAYWRIGHT_STORAGE_STATE
+  if (!storageState) {
+    throw new Error('Provide an authenticated owner storage state for the import-settings journeys.')
+  }
+
+  const context = await browser.newContext({ baseURL, storageState, viewport })
+  const page = await context.newPage()
+  await page.goto('/')
+  return { context, page }
+}
+
+const picker = (page: Page) => page.getByLabel('Import Setting', { exact: true })
+const reviewButton = (page: Page) => page.getByRole('button', { name: 'Review Import', exact: true })
+
 async function createAccount(page: Page, description: string) {
+  await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
   await page.getByLabel('Account Description').fill(description)
   await page.getByLabel('Currency').selectOption('AUD')
   await page.getByRole('button', { name: 'Add Account' }).click()
   await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
+}
+
+async function openAccount(page: Page, description: string) {
+  await page.goto('/')
+  await page.getByRole('button', { name: new RegExp(description) }).click()
+  await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
+}
+
+async function startImport(page: Page) {
+  await page.getByRole('button', { name: 'Import Transactions' }).click()
+  await expect(page.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled()
+  await expect(page.getByText('Loading import settings…')).toHaveCount(0)
+}
+
+async function chooseFile(page: Page, name: string, contents: string) {
+  await expect(page.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled()
+  await page.locator('#csv-file').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(contents) })
+  await expect(page.getByText(`Selected file: ${name}`)).toBeVisible()
+}
+
+async function fillSignedMapping(page: Page) {
+  await page.getByLabel('Transaction Date Column').selectOption('0')
+  await page.getByLabel('Description Column').selectOption('1')
+  await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
+  await page.getByLabel('Signed Amount Column').selectOption('2')
+  await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
+  await page.getByLabel('Number Format Used in This File').selectOption('dot-decimal-comma-grouping')
+}
+
+async function reviewAndConfirm(page: Page) {
+  await expect(reviewButton(page)).toBeEnabled()
+  await reviewButton(page).click()
+  const confirm = page.getByRole('button', { name: 'Confirm Import' })
+  // Confirm stays disabled until the availability check reports the preview ready.
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+  await expect(page.getByRole('status').filter({ hasText: 'transactions imported successfully' })).toBeVisible()
+}
+
+async function expectDetails(page: Page, rows: [string, string][]) {
+  for (const [label, value] of rows) {
+    await expect(page.locator('#import-setting-details dl > div').filter({ hasText: label }).locator('dd'))
+      .toHaveText(value)
+  }
+}
+
+async function expectNoViolations(page: Page) {
+  const accessibility = await new AxeBuilder({ page }).withTags(axeTags).analyze()
+  expect(accessibility.violations).toEqual([])
 }
 
 async function expectAccessibleAcrossThemeAndViewports(page: Page) {
@@ -452,10 +500,7 @@ async function expectAccessibleAcrossThemeAndViewports(page: Page) {
         await expect.poll(() => page.locator('html').evaluate((element) =>
           element.ownerDocument.documentElement.scrollWidth
           <= element.ownerDocument.documentElement.clientWidth)).toBe(true)
-        const accessibility = await new AxeBuilder({ page })
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-          .analyze()
-        expect(accessibility.violations).toEqual([])
+        await expectNoViolations(page)
       }
     }
   }
