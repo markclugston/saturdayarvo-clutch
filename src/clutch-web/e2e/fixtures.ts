@@ -15,4 +15,10 @@ export const test = base.extend<AuthenticatedFixtures>({
   },
 })
 
+/** Opens the settings entry form and names the new settings, which must be unique to the user. */
+export async function enterNewImportSettings(page: Page, name = `Journey ${crypto.randomUUID()}`) {
+  await page.getByRole('button', { name: 'Enter New Settings' }).click()
+  await page.getByLabel('Setting Name').fill(name)
+}
+
 export { expect }

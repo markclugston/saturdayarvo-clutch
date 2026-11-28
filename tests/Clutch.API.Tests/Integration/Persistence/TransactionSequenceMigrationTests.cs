@@ -104,8 +104,10 @@ public sealed class TransactionSequenceMigrationTests(SqlServerFixture fixture)
             "Sequence migration",
             "AUD",
             out var account));
-        dbContext.Accounts.Add(account!);
         await dbContext.SaveChangesAsync();
+        // Inserted with SQL because the current model has columns this earlier schema lacks.
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO Accounts (Id, OwnerUserId, Description, CurrencyCode) VALUES ({account!.Id}, {ownerUserId}, {"Sequence migration"}, {"AUD"})");
         return account!.Id;
     }
 

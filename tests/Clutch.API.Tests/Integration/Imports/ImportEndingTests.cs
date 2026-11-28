@@ -336,6 +336,8 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
         var original = await response.Content.ReadFromJsonAsync<ReviewResponse>();
         Assert.NotNull(original);
         var ownerUserId = await GetOwnerIdAsync(account.Id);
+        // Saved before the ending transaction holds its locks.
+        var replacementSettingId = await ImportSettingSeed.ForAccountAsync(fixture, account.Id, SignedMapping());
         var endingBarrier = new EndingSaveChangesBarrier();
         await using var endingDb = CreateDbContext(endingBarrier);
         var ending = CreateReviewService(endingDb)
@@ -351,7 +353,7 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
             account.Id,
             file,
             csv.Length,
-            SignedMapping(),
+            ImportSettingSelection.Saved(replacementSettingId),
             CancellationToken.None);
         await createBarrier.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(replacementTask.IsCompleted);
@@ -390,17 +392,8 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
         return new AppDbContext(options);
     }
 
-    private ImportReviewService CreateReviewService(AppDbContext db)
-    {
-        var clock = TimeProvider.System;
-        return new ImportReviewService(
-            db,
-            new CsvImportParser(),
-            new AccountImportLease(db),
-            new ImportAuditWriter(db, clock),
-            new AllowImportAttempts(),
-            clock);
-    }
+    private static ImportReviewService CreateReviewService(AppDbContext db) =>
+        ImportSettingSeed.ReviewService(db, new AllowImportAttempts());
 
     private static ImportMapping SignedMapping() =>
         new(
@@ -412,27 +405,8 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
             IncomingSign: IncomingSign.Positive,
             NumberFormat: "dot-decimal-comma-grouping");
 
-    private ConfirmImportService CreateConfirmService(AppDbContext db)
-    {
-        var clock = TimeProvider.System;
-        var auditWriter = new ImportAuditWriter(db, clock);
-        var reviewService = CreateReviewService(db);
-        var stateService = new ImportStateService(
-            db,
-            clock,
-            fixture.Factory.Services.GetRequiredService<ILogger<ImportStateService>>());
-        var settingsService = new AccountImportSettingsService(
-            db,
-            clock,
-            fixture.Factory.Services.GetRequiredService<ILogger<AccountImportSettingsService>>());
-        return new ConfirmImportService(
-            db,
-            auditWriter,
-            reviewService,
-            stateService,
-            settingsService,
-            clock);
-    }
+    private static ConfirmImportService CreateConfirmService(AppDbContext db) =>
+        ImportSettingSeed.ConfirmService(db, new AllowImportAttempts());
 
     private async Task<ImportCoordinationOutcome<bool>> EndReviewAsync(
         string ownerUserId,
@@ -478,7 +452,7 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
         return account;
     }
 
-    private static async Task<HttpResponseMessage> CreateReviewAsync(
+    private async Task<HttpResponseMessage> CreateReviewAsync(
         HttpClient client,
         Guid accountId,
         string csv)
@@ -500,9 +474,10 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
             new ByteArrayContent(Encoding.UTF8.GetBytes(csv)),
             "file",
             "transactions.csv");
-        content.Add(new StringContent(JsonSerializer.Serialize(
-            mapping,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))), "mapping");
+        content.Add(
+            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, mapping))
+                .ToString()),
+            "settingId");
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             $"/api/accounts/{accountId}/import-reviews")

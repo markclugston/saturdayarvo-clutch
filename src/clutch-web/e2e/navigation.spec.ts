@@ -55,7 +55,7 @@ async function mockApi(page: Page, options: MockOptions = {}) {
         watchedImport: null,
       } })
     } else if (path === `/api/accounts/${accountId}/import-settings`) {
-      await route.fulfill({ json: { mapping: null } })
+      await route.fulfill({ json: { rememberedSettingId: null, settings: [] } })
     } else if (path === '/api/category-nodes') {
       await route.fulfill({ json: [
         { id: 'group-1', parentId: null, name: 'Food', depth: 0 },
@@ -283,6 +283,10 @@ test('keeps the pane and content usable across viewports and themes', async ({ p
             mimeType: 'text/csv',
             buffer: Buffer.from('Date,Description,Amount\n2025-01-15,Market,10'),
           })
+          await checkControl(page.getByLabel('Import Setting'))
+          await checkControl(page.getByRole('button', { name: 'Enter New Settings' }))
+          await activate(page.getByRole('button', { name: 'Enter New Settings' }))
+          await checkControl(page.getByLabel('Setting Name'))
           await checkControl(page.getByLabel('Transaction Date Column'))
           await page.getByLabel('Transaction Date Column').selectOption('0')
           await checkControl(page.getByLabel('Date Format'))

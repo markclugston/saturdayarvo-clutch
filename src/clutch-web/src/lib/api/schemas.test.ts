@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AccountImportSettingsSchema,
   AccountSchema,
   AssetInputSchema,
   AssetListSchema,
@@ -77,7 +78,6 @@ describe('API schemas', () => {
       expect(ConfirmImportResponseSchema.safeParse({
         importedCount: 1,
         completedAtUtc: timestamp,
-        settingsSaved: true,
       }).success).toBe(true)
     },
   )
@@ -126,10 +126,63 @@ describe('API schemas', () => {
     })
 
     it('accepts a confirmation that saved no transactions, but not a negative count', () => {
-      const confirmation = { completedAtUtc: '2025-01-15T14:00:00Z', settingsSaved: true }
+      const confirmation = { completedAtUtc: '2025-01-15T14:00:00Z' }
 
       expect(ConfirmImportResponseSchema.safeParse({ ...confirmation, importedCount: 0 }).success).toBe(true)
       expect(ConfirmImportResponseSchema.safeParse({ ...confirmation, importedCount: -1 }).success).toBe(false)
+    })
+  })
+
+  describe('import settings', () => {
+    const mapping = {
+      dateColumn: 2,
+      descriptionColumn: 3,
+      dateFormat: 'dd/MM/yyyy',
+      amountMode: 'SeparateIncomingOutgoing',
+      signedAmountColumn: null,
+      incomingAmountColumn: 6,
+      outgoingAmountColumn: 5,
+      amountColumn: null,
+      directionColumn: null,
+      incomingSign: null,
+      incomingDirectionValue: null,
+      outgoingDirectionValue: null,
+      numberFormat: 'dot-decimal-comma-grouping',
+      balanceColumn: 7,
+    }
+    const setting = {
+      id: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
+      name: 'Bankwest',
+      isSystem: true,
+      mapping,
+    }
+
+    it.each([
+      { rememberedSettingId: null, settings: [] },
+      { rememberedSettingId: setting.id, settings: [setting] },
+      { rememberedSettingId: null, settings: [{ ...setting, isSystem: false, mapping: null }] },
+    ])('accepts the settings list: %j', (response) => {
+      expect(AccountImportSettingsSchema.parse(response)).toEqual(response)
+    })
+
+    it.each([
+      { settings: [] },
+      { rememberedSettingId: null },
+      { rememberedSettingId: 'not-an-id', settings: [] },
+      { rememberedSettingId: null, settings: [{ ...setting, id: 'x' }] },
+      { rememberedSettingId: null, settings: [{ ...setting, name: '' }] },
+      { rememberedSettingId: null, settings: [{ ...setting, isSystem: undefined }] },
+      { rememberedSettingId: null, settings: [{ ...setting, mapping: { dateColumn: -1 } }] },
+      { mapping },
+    ])('rejects a malformed settings list: %j', (response) => {
+      expect(AccountImportSettingsSchema.safeParse(response).success).toBe(false)
+    })
+
+    it('reads a confirmation without a settings-saved flag', () => {
+      const confirmation = { importedCount: 1, completedAtUtc: '2025-01-15T14:00:00Z' }
+
+      expect(ConfirmImportResponseSchema.parse({ ...confirmation, settingsSaved: true }))
+        .toEqual(confirmation)
     })
   })
 

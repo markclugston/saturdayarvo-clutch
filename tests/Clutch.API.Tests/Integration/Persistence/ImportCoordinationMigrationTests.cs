@@ -1,11 +1,9 @@
-using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
-using Clutch.API.Infrastructure.Persistence.Entities;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -39,13 +37,6 @@ public sealed class ImportCoordinationMigrationTests(SqlServerFixture fixture)
                 SecurityStamp = Guid.NewGuid().ToString("N"),
                 ConcurrencyStamp = Guid.NewGuid().ToString("N"),
             });
-            Assert.True(Account.TryCreate(ownerUserId, "Coordination migration", "AUD", out var account));
-            dbContext.Accounts.Add(account!);
-            dbContext.AccountImportSettings.Add(AccountImportSettings.Create(
-                account!.Id,
-                1,
-                """{"dateColumn":0}""",
-                DateTimeOffset.UtcNow));
             var audit = new Audit(
                 ownerUserId,
                 DateTimeOffset.UtcNow,
@@ -53,13 +44,17 @@ public sealed class ImportCoordinationMigrationTests(SqlServerFixture fixture)
                 "Import migration preservation test.");
             dbContext.Audits.Add(audit);
 
-            var reviewId = Guid.NewGuid();
-            Assert.True(account.TryAcquireImport(reviewId));
             await dbContext.SaveChangesAsync();
-            // Inserted with SQL because the current model has a column the preceding schema lacks.
+            var accountId = Guid.NewGuid();
+            var reviewId = Guid.NewGuid();
+            // Inserted with SQL because the current model has columns the preceding schema lacks.
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO Accounts (Id, OwnerUserId, Description, CurrencyCode, ActiveImportId) VALUES ({accountId}, {ownerUserId}, {"Coordination migration"}, {"AUD"}, {reviewId})");
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO AccountImportSettings (AccountId, SchemaVersion, SettingsJson, SavedAtUtc) VALUES ({accountId}, {1}, {"{}"}, {DateTimeOffset.UtcNow})");
             var transactionId = Guid.NewGuid();
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO Transactions (Id, AccountId, TransactionDate, Description, Amount, Direction, Balance, CreatedAtUtc) VALUES ({transactionId}, {account.Id}, {new DateOnly(2025, 1, 15)}, {"Existing transaction"}, {42.50m}, {"Outgoing"}, {100.25m}, {DateTimeOffset.UtcNow})");
+                $"INSERT INTO Transactions (Id, AccountId, TransactionDate, Description, Amount, Direction, Balance, CreatedAtUtc) VALUES ({transactionId}, {accountId}, {new DateOnly(2025, 1, 15)}, {"Existing transaction"}, {42.50m}, {"Outgoing"}, {100.25m}, {DateTimeOffset.UtcNow})");
             var createdAt = DateTimeOffset.UtcNow.AddMinutes(-1);
             var expiresAt = createdAt.AddMinutes(5);
             const string mappingJson = """{"dateColumn":0}""";
@@ -69,7 +64,7 @@ public sealed class ImportCoordinationMigrationTests(SqlServerFixture fixture)
             const string incomingDirection = "Incoming";
             const string stagedDescription = "Staged transaction";
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO ImportReviews (Id, AccountId, ActingUserId, State, CreatedAtUtc, ExpiresAtUtc, SchemaVersion, MappingJson, DuplicateConfirmationRequired) VALUES ({reviewId}, {account.Id}, {ownerUserId}, {readyState}, {createdAt}, {expiresAt}, {1}, {mappingJson}, {false})");
+                $"INSERT INTO ImportReviews (Id, AccountId, ActingUserId, State, CreatedAtUtc, ExpiresAtUtc, SchemaVersion, MappingJson, DuplicateConfirmationRequired) VALUES ({reviewId}, {accountId}, {ownerUserId}, {readyState}, {createdAt}, {expiresAt}, {1}, {mappingJson}, {false})");
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO ImportReviewRows (ReviewId, SourceRowNumber, TransactionDate, Description, Amount, Direction, Balance, IsPossibleDuplicate) VALUES ({reviewId}, {2}, {new DateOnly(2025, 1, 16)}, {stagedDescription}, {12.34m}, {incomingDirection}, {55.55m}, {false})");
 
@@ -83,12 +78,12 @@ public sealed class ImportCoordinationMigrationTests(SqlServerFixture fixture)
             Assert.Equal(1, preservedReview.SchemaVersion);
             Assert.Single(preservedReview.Rows);
             Assert.Equal(reviewId, await dbContext.Accounts
-                .Where(candidate => candidate.Id == account.Id)
+                .Where(candidate => candidate.Id == accountId)
                 .Select(candidate => candidate.ActiveImportId)
                 .SingleAsync());
-            Assert.Equal(mappingJson, await dbContext.AccountImportSettings
-                .Where(settings => settings.AccountId == account.Id)
-                .Select(settings => settings.SettingsJson)
+            Assert.Null(await dbContext.Accounts
+                .Where(candidate => candidate.Id == accountId)
+                .Select(candidate => candidate.ImportSettingId)
                 .SingleAsync());
             var preservedTransaction = await dbContext.Transactions.SingleAsync(
                 candidate => candidate.Id == transactionId);
