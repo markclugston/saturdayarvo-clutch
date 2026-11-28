@@ -5,7 +5,7 @@ using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Application.AvailableBalances;
 
-// Request and response shapes of specs/033-account-available-balance/contracts/available-balances.md.
+// Request and response shapes of specs/034-account-available-balance/contracts/available-balances.md.
 // Values arrive as raw JSON, so a badly shaped one becomes a field error from the validator rather
 // than a generic JSON error.
 public sealed record AvailableBalanceRequest(JsonElement? BalanceDate, JsonElement? Amount);

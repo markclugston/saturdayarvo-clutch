@@ -1,6 +1,6 @@
 # Feature Specification: Account Available Balances
 
-**Feature Branch**: `033-account-available-balance`
+**Feature Branch**: `034-account-available-balance`
 
 **Created**: 2026-11-29
 

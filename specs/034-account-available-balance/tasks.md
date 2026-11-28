@@ -1,6 +1,6 @@
 # Tasks: Account Available Balances
 
-**Input**: `specs/033-account-available-balance/` (plan.md, spec.md, research.md, data-model.md, contracts/available-balances.md, quickstart.md)
+**Input**: `specs/034-account-available-balance/` (plan.md, spec.md, research.md, data-model.md, contracts/available-balances.md, quickstart.md)
 
 **Tests**: REQUIRED (ENG-001). Write tests first and confirm they fail before implementing.
 
@@ -67,8 +67,8 @@ API paths are under `src/Clutch.API/`, API test paths under `tests/Clutch.API.Te
 - [X] T030 Independent query review of list, create, delete and ownership queries (DOT-002, `clutch-data-access`)
 - [X] T031 Migration review with drop-table rollback and no backfill; confirm audit rows are append-only (OPS-001, AUD-001, `clutch-data-access`)
 - [X] T032 Independent security review of the full diff (SEC-001, SEC-003, SEC-004, `clutch-security-review`)
-- [X] T033 Validate every UI compliance checklist item in both themes; record each result in `specs/033-account-available-balance/validation.md` (WEB-001, `clutch-ui-style`)
-- [X] T034 Run the commands in `specs/033-account-available-balance/quickstart.md`, check pending feedback within 500 ms and metrics; record results in `validation.md` (ENG-001, DOT-001, ARC-001, Perf & Observability)
+- [X] T033 Validate every UI compliance checklist item in both themes; record each result in `specs/034-account-available-balance/validation.md` (WEB-001, `clutch-ui-style`)
+- [X] T034 Run the commands in `specs/034-account-available-balance/quickstart.md`, check pending feedback within 500 ms and metrics; record results in `validation.md` (ENG-001, DOT-001, ARC-001, Perf & Observability)
 
 ---
 

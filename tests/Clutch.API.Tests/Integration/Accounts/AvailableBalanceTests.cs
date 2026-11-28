@@ -18,7 +18,7 @@ using Shared = Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
 namespace Clutch.API.Tests.Integration.Accounts;
 
-// specs/033-account-available-balance/contracts/available-balances.md against SQL Server.
+// specs/034-account-available-balance/contracts/available-balances.md against SQL Server.
 [Collection(SqlServerCollection.Name)]
 public sealed class AvailableBalanceTests(SqlServerFixture fixture)
 {

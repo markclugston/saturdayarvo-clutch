@@ -1,6 +1,6 @@
 # Implementation Plan: Account Available Balances
 
-**Branch**: `033-account-available-balance` | **Date**: 2026-11-29 | **Spec**: [spec.md](spec.md)
+**Branch**: `034-account-available-balance` | **Date**: 2026-11-29 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 
@@ -56,7 +56,7 @@ N/A: SEC-002 (no secrets, configuration or integrations).
 ### Documentation (this feature)
 
 ```text
-specs/033-account-available-balance/
+specs/034-account-available-balance/
 ├── plan.md
 ├── research.md
 ├── data-model.md

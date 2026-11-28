@@ -3,7 +3,7 @@ using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Tests.Unit.Accounts;
 
-// The validation table of specs/033-account-available-balance/contracts/available-balances.md.
+// The validation table of specs/034-account-available-balance/contracts/available-balances.md.
 public sealed class AvailableBalanceValidatorTests
 {
     private const string RangeMessage = "Enter an amount between -999,999,999,999.99 and 999,999,999,999.99";
