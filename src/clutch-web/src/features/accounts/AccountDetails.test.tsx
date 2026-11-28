@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
 import { getTransactions } from '@/features/imports/api'
-import { getAccount, getCurrencies, updateAccountDescription } from './api'
+import { getAccount, getCurrencies, listAvailableBalances, updateAccountDescription } from './api'
 import { AccountDetails } from './AccountDetails'
 
 vi.mock('./api', () => ({
+  createAvailableBalance: vi.fn(),
   getAccount: vi.fn(),
   getCurrencies: vi.fn(),
+  listAvailableBalances: vi.fn(),
   updateAccountDescription: vi.fn(),
 }))
 
@@ -40,6 +42,7 @@ describe('AccountDetails', () => {
       }],
     }])
     vi.mocked(getTransactions).mockResolvedValue({ items: [], nextCursor: null })
+    vi.mocked(listAvailableBalances).mockResolvedValue([])
     vi.mocked(updateAccountDescription).mockResolvedValue({
       ...existingAccount,
       description: 'Household expenses',
@@ -62,7 +65,7 @@ describe('AccountDetails', () => {
     const descriptionInput = screen.getByLabelText('Account Description')
     await user.clear(descriptionInput)
     await user.type(descriptionInput, 'Household expenses')
-    await user.click(screen.getByRole('button', { name: 'Save Description' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>
       expect(updateAccountDescription).toHaveBeenCalledWith(
@@ -71,6 +74,42 @@ describe('AccountDetails', () => {
       ),
     )
     expect(screen.getByText('Currency: Australian dollar (AUD)')).toBeInTheDocument()
+  })
+
+  it('puts the description and available balance in one box, and the balances list in a third beside the transactions', async () => {
+    renderWithQueryClient(
+      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onImport={vi.fn()} />,
+    )
+
+    const form = await screen.findByRole('form', { name: 'Account and Available Balance' })
+    expect(form).toContainElement(screen.getByLabelText('Account Description'))
+    expect(form).toContainElement(screen.getByLabelText('Available Balance Date'))
+    expect(form).toContainElement(screen.getByRole('textbox', { name: 'Available Balance' }))
+    const transactions = await screen.findByRole('region', { name: 'Transactions' })
+    const balances = await screen.findByRole('region', { name: 'Available Balances' })
+
+    // Reading order: the box, then transactions, then available balances.
+    expect(form.compareDocumentPosition(transactions)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(transactions.compareDocumentPosition(balances)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    // A column on narrow screens; side by side from xl, the balances taking one third.
+    const row = screen.getByTestId('account-lists-row')
+    expect(row).toHaveClass('flex', 'flex-col', 'xl:flex-row', 'xl:items-start')
+    expect(row.children).toHaveLength(2)
+    expect(row.children[0]).toHaveClass('min-w-0', 'xl:flex-1')
+    expect(row.children[1]).toHaveClass('min-w-0', 'xl:w-1/3', 'xl:shrink-0')
+    expect(row.children[0]).toContainElement(transactions.closest('section'))
+    expect(row.children[1]).toContainElement(balances.closest('section'))
+  })
+
+  it('shows empty states and works as before for an account with no available balances', async () => {
+    renderWithQueryClient(
+      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onImport={vi.fn()} />,
+    )
+
+    expect(await screen.findByText('Save an available balance to see it here.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(listAvailableBalances).toHaveBeenCalledWith(existingAccount.id)
   })
 
   it('uses named buttons to return to accounts or open import for this account', async () => {

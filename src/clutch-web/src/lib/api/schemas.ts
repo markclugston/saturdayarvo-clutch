@@ -146,6 +146,13 @@ export const TransactionPageSchema = z.object({
   nextCursor: z.string().nullable().optional(),
 })
 
+export const AvailableBalanceItemSchema = z.object({
+  id: z.uuid(),
+  balanceDate: z.iso.date(),
+  /** A decimal string, sign included. */
+  amount: z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/),
+})
+
 export const SessionSchema = z.object({
   id: z.string().min(1),
   roles: z.array(z.string()).optional(),
@@ -329,6 +336,7 @@ export type AccountImportSettings = z.infer<typeof AccountImportSettingsSchema>
 export type ImportSetting = z.infer<typeof ImportSettingSchema>
 export type TransactionItem = z.infer<typeof TransactionSchema>
 export type TransactionPage = z.infer<typeof TransactionPageSchema>
+export type AvailableBalanceItem = z.infer<typeof AvailableBalanceItemSchema>
 export type UserSession = z.infer<typeof SessionSchema>
 export type ImportLimits = z.infer<typeof ImportLimitsSchema>
 export type NavigationState = z.infer<typeof NavigationStateSchema>

@@ -9,6 +9,7 @@ import {
 import { ApiError } from '@/lib/api/client'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { DeleteTransactionDialog } from './DeleteTransactionDialog'
+import { formatListDate } from './formatListDate'
 import { useTransactions } from './useTransactions'
 
 export const EMPTY_MESSAGE = 'No transactions yet. Import transactions to see them here.'
@@ -91,8 +92,7 @@ export function TransactionsTable({
           </ListHead>
           <ListBody>
             {transactions.map((transaction) => {
-              const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-                .format(new Date(`${transaction.transactionDate}T00:00:00`))
+              const date = formatListDate(transaction.transactionDate)
               return (
                 <ListRow key={transaction.id}>
                   <ListCell className="whitespace-nowrap">{date}</ListCell>

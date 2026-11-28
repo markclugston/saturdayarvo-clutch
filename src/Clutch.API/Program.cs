@@ -2,6 +2,7 @@ using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Api.Endpoints;
 using Clutch.API.Api.Security;
 using Clutch.API.Application.Assets;
+using Clutch.API.Application.AvailableBalances;
 using Clutch.API.Application.Imports;
 using Clutch.API.Application.Mortgages;
 using Clutch.API.Application.Preferences;
@@ -27,6 +28,7 @@ builder.Services.AddOpenTelemetry()
         .AddMeter(MortgageMetrics.MeterName)
         .AddMeter(PreferenceMetrics.MeterName)
         .AddMeter(AssetMetrics.MeterName)
+        .AddMeter(AvailableBalanceMetrics.MeterName)
         .AddOtlpExporter());
 builder.Services.AddHealthChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -98,6 +100,7 @@ app.MapMortgageEndpoints();
 app.MapAssetEndpoints();
 app.MapImportEndpoints();
 app.MapTransactionEndpoints();
+app.MapAvailableBalanceEndpoints();
 app.MapAdminImportLimitEndpoints();
 app.MapThemePreferenceEndpoints();
 app.MapNavigationPreferenceEndpoints();

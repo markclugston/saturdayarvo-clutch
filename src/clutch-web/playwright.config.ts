@@ -7,6 +7,7 @@ export default defineConfig({
   // The style guide has its own config. The live-backend journeys run in playwright.integration.config.ts.
   testIgnore: [
     'style-guide.spec.ts',
+    'accounts-available-balance.spec.ts',
     'accounts-import.spec.ts',
     'accounts-transaction-delete.spec.ts',
     'active-import.spec.ts',

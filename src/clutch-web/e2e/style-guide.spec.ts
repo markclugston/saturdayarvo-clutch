@@ -81,6 +81,17 @@ const laterTransactions = transactions.map((transaction, index) => ({
   id: `550e8400-e29b-41d4-a716-4466554407${String(index).padStart(2, '0')}`,
   description: `Earlier purchase ${index + 1}`,
 }))
+// 033: available balances, newest first, including a negative and the widest amounts.
+const availableBalances = [
+  { id: '550e8400-e29b-41d4-a716-446655440501', balanceDate: '2024-03-20', amount: '-999999999999.99' },
+  { id: '550e8400-e29b-41d4-a716-446655440502', balanceDate: '2024-03-19', amount: '0.00' },
+  { id: '550e8400-e29b-41d4-a716-446655440503', balanceDate: '2024-03-18', amount: '1250.50' },
+]
+const longAvailableBalances = Array.from({ length: 60 }, (_, index) => ({
+  id: `550e8400-e29b-41d4-a716-4466554409${String(index).padStart(2, '0')}`,
+  balanceDate: new Date(Date.UTC(2024, 2, 20 - index)).toISOString().slice(0, 10),
+  amount: availableBalances[index % availableBalances.length]!.amount,
+}))
 const longAssetList = {
   ...assetList,
   assets: [
@@ -211,6 +222,8 @@ type Mock = {
   longLists: boolean
   /** With `longLists`, offer a second page of transactions behind Load More (030). */
   morePages: boolean
+  /** What reading an account's available balances finds (033). */
+  availableBalances: 'ok' | 'empty' | 'error'
   /** When the mocked route received the saved-view request (ms since epoch). */
   loanPayoffTimelineRequestedAt?: number
 }
@@ -229,6 +242,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     asset: 'open',
     longLists: false,
     morePages: false,
+    availableBalances: 'ok',
     ...options,
   }
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
@@ -350,6 +364,11 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
         nextCursor: mock.morePages ? 'next-page' : null,
       } })
     }
+    if (path === `/api/accounts/${accountId}/available-balances`) {
+      if (mock.availableBalances === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
+      if (mock.availableBalances === 'empty') return route.fulfill({ json: [] })
+      return route.fulfill({ json: mock.longLists ? longAvailableBalances : availableBalances })
+    }
     if (path === `/api/accounts/${accountId}/import-settings`) {
       return route.fulfill({ json: {
         rememberedSettingId: mock.rememberedImportSetting ? userImportSetting.id : null,
@@ -429,10 +448,21 @@ async function expectTheme(page: Page, theme: Theme) {
   await expect(page.locator('html')).toHaveClass(theme === 'Dark' ? /dark/ : /^(?!.*dark)/)
 }
 
-async function openAccountDetails(page: Page) {
+const transactionsTable = (page: Page) => page.getByRole('table', { name: 'Transactions for this account' })
+const balancesTable = (page: Page) => page.getByRole('table', { name: 'Available balances for this account' })
+const balanceForm = (page: Page) => page.getByRole('form', { name: 'Account and Available Balance' })
+const balanceAmount = (page: Page) => balanceForm(page).getByRole('textbox', { name: 'Available Balance', exact: true })
+const saveAccount = (page: Page) => balanceForm(page).getByRole('button', { name: 'Save', exact: true })
+
+async function openAccountPage(page: Page) {
   await page.getByRole('button', { name: new RegExp(longName) }).click()
   await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
-  await expect(page.getByRole('table')).toBeVisible()
+  await expect(transactionsTable(page)).toBeVisible()
+}
+
+async function openAccountDetails(page: Page) {
+  await openAccountPage(page)
+  await expect(balancesTable(page)).toBeVisible()
 }
 
 async function openImportSettings(page: Page) {
@@ -529,7 +559,15 @@ const pinnedLists = [
   {
     name: 'transactions',
     open: openAccountDetails,
-    table: (page: Page) => page.getByRole('table', { name: 'Transactions for this account' }),
+    table: transactionsTable,
+    buttonsPerRow: 1,
+    deletes: true,
+    wide: true,
+  },
+  {
+    name: 'available-balances',
+    open: openAccountDetails,
+    table: balancesTable,
     buttonsPerRow: 1,
     deletes: true,
     wide: true,
@@ -747,8 +785,55 @@ const states: StateDef[] = [
       await openAccountDetails(page)
       await page.getByLabel('Account Description').fill('Renamed account')
       mock.failWrites = true
-      await page.getByRole('button', { name: 'Save Description' }).click()
+      await saveAccount(page).click()
       await expect(page.getByRole('alert')).toBeVisible()
+    },
+  },
+  {
+    name: 'account-details-no-available-balances', mock: { ...signedIn, availableBalances: 'empty' },
+    reach: async (page) => {
+      await openAccountPage(page)
+      await expect(page.getByText('Save an available balance to see it here.')).toBeVisible()
+    },
+  },
+  {
+    name: 'account-details-available-balances-failed', mock: { ...signedIn, availableBalances: 'error' },
+    reach: async (page) => {
+      await openAccountPage(page)
+      // The query retries before it reports the failure.
+      await expect(page.getByRole('alert')).toContainText('load the available balances', { timeout: 15_000 })
+      await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+    },
+  },
+  {
+    name: 'account-details-available-balance-errors', mock: signedIn,
+    reach: async (page) => {
+      await openAccountDetails(page)
+      await page.getByLabel('Account Description').fill(' ')
+      await balanceAmount(page).fill('-')
+      await saveAccount(page).click()
+      await expect(balanceForm(page).getByText('Enter an account description')).toBeVisible()
+      await expect(balanceForm(page).getByText('Enter a valid date')).toBeVisible()
+      await expect(balanceForm(page).getByText('Enter an amount', { exact: true })).toBeVisible()
+    },
+  },
+  {
+    name: 'account-details-available-balance-save-failed', mock: signedIn,
+    reach: async (page, mock) => {
+      await openAccountDetails(page)
+      await balanceForm(page).getByLabel('Available Balance Date').fill('2024-03-01')
+      await balanceAmount(page).fill('-1250.5')
+      mock.failWrites = true
+      await saveAccount(page).click()
+      await expect(balanceForm(page).getByRole('alert')).toBeVisible()
+    },
+  },
+  {
+    name: 'delete-available-balance-dialog', mock: signedIn,
+    reach: async (page) => {
+      await openAccountDetails(page)
+      await page.getByRole('button', { name: /^Delete available balance / }).first().click()
+      await expect(page.getByRole('alertdialog', { name: 'Delete Available Balance' })).toBeVisible()
     },
   },
   {
@@ -2273,6 +2358,93 @@ for (const theme of ['Light', 'Dark'] as const) {
       expect(lightness.raised).toBeLessThan(lightness.canvas)
       expect(lightness.canvas).toBeCloseTo(lightness.card, 5)
     }
+  })
+}
+
+// 033: one box holds the description and, on the line beneath, the available balance date, amount
+// and Save; the Available Balances list takes a third of the row beside the transactions. On a
+// narrow screen they stack in reading order.
+for (const theme of ['Light', 'Dark'] as const) {
+  const boxes = async (page: Page) => {
+    const [section, form, description, date, amount, save, transactions, balances] = await Promise.all([
+      page.getByRole('region', { name: 'Account Details' }),
+      balanceForm(page),
+      page.getByLabel('Account Description'),
+      balanceForm(page).getByLabel('Available Balance Date'),
+      balanceAmount(page),
+      saveAccount(page),
+      transactionsTable(page).locator('xpath=ancestor::*[@data-slot="card"]'),
+      balancesTable(page).locator('xpath=ancestor::*[@data-slot="card"]'),
+    ].map(async (locator) => (await locator.boundingBox())!))
+    return {
+      section: section!, form: form!, description: description!, date: date!, amount: amount!, save: save!,
+      transactions: transactions!, balances: balances!,
+    }
+  }
+  const expectOneBox = async (page: Page) => {
+    const { section, form, description, date, amount, save } = await boxes(page)
+    expect(Math.abs(form.width - section.width)).toBeLessThan(1)
+    // The description on top; date, amount and Save beneath it on one line, Save at the right.
+    expect(date.y).toBeGreaterThanOrEqual(description.y + description.height)
+    for (const field of [amount, save]) expect(Math.abs(field.y - date.y)).toBeLessThan(1)
+    expect(amount.x).toBeGreaterThan(date.x + date.width)
+    expect(save.x).toBeGreaterThan(amount.x + amount.width)
+  }
+  const open = async (page: Page, width: number) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockApi(page, { theme })
+    await page.goto('/')
+    await openAccountDetails(page)
+    await expectTheme(page, theme)
+    await settle(page)
+  }
+
+  test(`available balances stack under the transactions at 1024 px, so those keep their width [${theme}]`, async ({ page }) => {
+    await open(page, 1024)
+    const { section, transactions, balances } = await boxes(page)
+
+    await expectOneBox(page)
+    expect(Math.abs(transactions.width - section.width)).toBeLessThan(1)
+    expect(balances.y).toBeGreaterThanOrEqual(transactions.y + transactions.height)
+    await expectNoHorizontalScroll(page)
+  })
+
+  for (const width of [1280, 1440, 1920]) {
+    test(`one account box, and the available balances list takes a third of the row at ${width} px [${theme}]`, async ({ page }) => {
+      await open(page, width)
+      const { section, transactions, balances } = await boxes(page)
+
+      await expectOneBox(page)
+      expect(Math.abs(transactions.y - balances.y)).toBeLessThan(1)
+      expect(balances.x).toBeGreaterThan(transactions.x + transactions.width)
+      // Together they fill the row: the transactions take what the balances' third leaves.
+      expect(Math.abs(transactions.x - section.x)).toBeLessThan(1)
+      expect(Math.abs(balances.x + balances.width - section.x - section.width)).toBeLessThan(1)
+      expect(Math.abs(balances.width - section.width / 3)).toBeLessThan(1)
+      // No cell is squeezed onto a second line, and nothing scrolls sideways.
+      const rows = await balancesTable(page).locator('tbody tr').evaluateAll(
+        (elements) => elements.map((element) => element.getBoundingClientRect().height),
+      )
+      for (const height of rows) expect(height).toBeLessThan(60)
+      await expectNoHorizontalScroll(page)
+    })
+  }
+
+  test(`account box and lists stack in reading order at 320 px [${theme}]`, async ({ page }) => {
+    await open(page, 320)
+    const { form, description, date, amount, save, transactions, balances } = await boxes(page)
+
+    // The date, amount and Save wrap under each other inside the box.
+    expect(date.y).toBeGreaterThanOrEqual(description.y + description.height)
+    expect(amount.y).toBeGreaterThanOrEqual(date.y + date.height)
+    expect(save.y).toBeGreaterThanOrEqual(amount.y + amount.height)
+    for (const field of [description, date, amount, save]) {
+      expect(field.x + field.width).toBeLessThanOrEqual(form.x + form.width)
+    }
+    expect(transactions.y).toBeGreaterThanOrEqual(form.y + form.height)
+    expect(balances.y).toBeGreaterThanOrEqual(transactions.y + transactions.height)
+    await expectNoHorizontalScroll(page)
+    await expectNoViolations(page)
   })
 }
 

@@ -17,6 +17,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<Account> Accounts => Set<Account>();
+
+    public DbSet<AvailableBalance> AccountAvailableBalances => Set<AvailableBalance>();
+
     public DbSet<CategoryNode> CategoryNodes => Set<CategoryNode>();
 
     public DbSet<ImportLimitSettings> ImportLimitSettings => Set<ImportLimitSettings>();
@@ -236,6 +239,26 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithMany()
                 .HasForeignKey(account => account.OwnerUserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<AvailableBalance>(entity =>
+        {
+            entity.ToTable("AccountAvailableBalances");
+            entity.HasKey(balance => balance.Id);
+            entity.Property(balance => balance.Id).ValueGeneratedNever();
+            entity.Property(balance => balance.BalanceDate)
+                .HasColumnType("date");
+            entity.Property(balance => balance.Amount)
+                .HasColumnType("decimal(18,2)");
+            entity.HasOne<Account>()
+                .WithMany()
+                .HasForeignKey(balance => balance.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // One entry per date, and the newest-first list the account page reads.
+            entity.HasIndex(balance => new { balance.AccountId, balance.BalanceDate })
+                .IsUnique()
+                .IncludeProperties(balance => balance.Amount)
+                .HasDatabaseName("IX_AccountAvailableBalances_AccountId_BalanceDate");
         });
 
         builder.Entity<CategoryNode>(entity =>

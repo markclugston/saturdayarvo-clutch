@@ -197,7 +197,8 @@ public static class AssetEndpoints
 
     private sealed record ValuationRequest(string? Id, JsonElement? Value, string? ValuationDate);
 
-    private static decimal? ToDecimal(JsonElement? element)
+    // Shared with the available balance endpoints.
+    internal static decimal? ToDecimal(JsonElement? element)
     {
         if (element is not { ValueKind: JsonValueKind.Number } number)
         {

@@ -47,6 +47,8 @@ async function mockApi(page: Page, options: MockOptions = {}) {
       await route.fulfill({ json: account })
     } else if (path === `/api/accounts/${accountId}/transactions`) {
       await route.fulfill({ json: { items: [], nextCursor: null } })
+    } else if (path === `/api/accounts/${accountId}/available-balances`) {
+      await route.fulfill({ json: [] })
     } else if (path === `/api/accounts/${accountId}/import-status`) {
       await route.fulfill({ json: {
         accountId,
@@ -271,7 +273,7 @@ test('keeps the pane and content usable across viewports and themes', async ({ p
           await checkLayout(expanded)
           await checkControl(page.getByLabel('Account Description'))
           await page.getByLabel('Account Description').fill('Changed description')
-          await checkControl(page.getByRole('button', { name: 'Save Description' }))
+          await checkControl(page.getByRole('button', { name: 'Save', exact: true }))
           await checkAccessibility()
 
           await activate(page.getByRole('button', { name: 'Import Transactions' }))

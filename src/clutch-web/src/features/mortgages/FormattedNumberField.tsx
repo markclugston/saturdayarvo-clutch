@@ -32,21 +32,23 @@ export function formatPercent(raw: string): string {
 /**
  * Restricted entry (WEB-001): drops every character that cannot form a valid value, including pasted
  * symbols ($ , % and spaces), keeps one decimal point and at most `decimals` decimal places (no point
- * at all when 0), so the draft always holds a plain non-negative number and invalid characters never
- * render.
+ * at all when 0), so the draft always holds a plain number and invalid characters never render. A
+ * minus sign is kept only with `allowNegative`, once, and only ahead of every digit and point.
  */
-export function clean(value: string, decimals = 2): string {
-  const stripped = value.replace(/[^\d.]/g, '')
+export function clean(value: string, decimals = 2, allowNegative = false): string {
+  const kept = value.replace(/[^\d.-]/g, '')
+  const sign = allowNegative && kept.startsWith('-') ? '-' : ''
+  const stripped = kept.replace(/-/g, '')
   const dot = stripped.indexOf('.')
   if (dot === -1) {
-    return stripped
+    return `${sign}${stripped}`
   }
   const whole = stripped.slice(0, dot)
   if (decimals === 0) {
-    return whole
+    return `${sign}${whole}`
   }
   const fraction = stripped.slice(dot + 1).replace(/\./g, '').slice(0, decimals)
-  return `${whole}.${fraction}`
+  return `${sign}${whole}.${fraction}`
 }
 
 type FormattedNumberFieldProps = Omit<InputProps, 'value' | 'onChange'> & {
@@ -55,6 +57,11 @@ type FormattedNumberFieldProps = Omit<InputProps, 'value' | 'onChange'> & {
   onValueChange: (raw: string) => void
   /** Most decimal places that can be typed; 0 for currencies such as JPY. */
   decimals?: number
+  /**
+   * Lets a leading minus sign be typed, for amounts that may be below zero. Replaces `inputMode`
+   * with the text keyboard, because the iOS decimal keypad has no minus key.
+   */
+  allowNegative?: boolean
 }
 
 /** Shows the formatted value while idle and the plain number while editing. */
@@ -65,17 +72,21 @@ export function FormattedNumberField({
   onFocus,
   onBlur,
   decimals = 2,
+  allowNegative = false,
+  inputMode,
   ...rest
 }: FormattedNumberFieldProps) {
   const [focused, setFocused] = useState(false)
   return (
     <FloatingField
       {...rest}
+      inputMode={allowNegative ? 'text' : inputMode}
+      numeric={allowNegative || undefined}
       onBlur={(event) => {
         setFocused(false)
         onBlur?.(event)
       }}
-      onChange={(event) => onValueChange(clean(event.currentTarget.value, decimals))}
+      onChange={(event) => onValueChange(clean(event.currentTarget.value, decimals, allowNegative))}
       onFocus={(event) => {
         setFocused(true)
         onFocus?.(event)

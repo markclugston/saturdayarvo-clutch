@@ -4,6 +4,7 @@ import {
   AccountSchema,
   AssetInputSchema,
   AssetListSchema,
+  AvailableBalanceItemSchema,
   ConfirmImportResponseSchema,
   CurrencySchema,
   EditLeaseSchema,
@@ -307,5 +308,27 @@ describe('asset schemas', () => {
         id: 'dot', decimalSeparator: '.', groupSeparator: ',', reference: 'r', version: '1',
       }],
     }).success).toBe(false)
+  })
+
+  it.each(['1250.50', '0', '-12.50', '999999999999.99'])(
+    'reads an available balance with the decimal string amount %s',
+    (amount) => {
+      const item = { id: '550e8400-e29b-41d4-a716-446655440000', balanceDate: '2026-11-01', amount }
+
+      expect(AvailableBalanceItemSchema.parse(item)).toEqual(item)
+    },
+  )
+
+  it.each([
+    ['a number amount', { amount: 12.5 }],
+    ['a formatted amount', { amount: '1,250.50' }],
+    ['a partial amount', { amount: '-' }],
+    ['a date and time', { balanceDate: '2026-11-01T00:00:00Z' }],
+    ['an impossible date', { balanceDate: '2026-02-30' }],
+    ['an id that is not a GUID', { id: 'entry-1' }],
+  ])('rejects an available balance with %s', (_name, change) => {
+    const item = { id: '550e8400-e29b-41d4-a716-446655440000', balanceDate: '2026-11-01', amount: '1.00' }
+
+    expect(AvailableBalanceItemSchema.safeParse({ ...item, ...change }).success).toBe(false)
   })
 })
