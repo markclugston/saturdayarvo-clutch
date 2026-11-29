@@ -55,6 +55,9 @@ public sealed class NavigationPreferenceTests(SqlServerFixture fixture)
     [InlineData("[]")]
     [InlineData("")]
     [InlineData("{\"state\":")]
+    // An escaped surrogate with no partner, as a property name and as a value.
+    [InlineData("{\"\\uD800\":1,\"state\":\"Pinned\"}")]
+    [InlineData("{\"state\":\"\\uD800\"}")]
     public async Task Invalid_state_is_rejected_saves_nothing_and_records_invalid_outcome(string body)
     {
         using var client = CreateClient();
@@ -111,6 +114,30 @@ public sealed class NavigationPreferenceTests(SqlServerFixture fixture)
         var problem = await response.Content.ReadFromJsonAsync<ProblemBody>();
         Assert.NotNull(problem);
         Assert.Equal("The navigation state is invalid.", problem.Title);
+        Assert.Equal("Unpinned", await GetStateAsync(client));
+    }
+
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData("{\"?\":1,\"state\":\"Pinned\"}")]
+    [InlineData("{\"state\":\"?\"}")]
+    public async Task Bytes_that_are_not_utf8_are_rejected_as_invalid_and_save_nothing(string template)
+    {
+        using var client = CreateClient();
+        await SignInNewUserAsync(client);
+        var body = System.Text.Encoding.UTF8.GetBytes(template);
+        // 0xFF is never valid in UTF-8.
+        body[Array.IndexOf(body, (byte)'?')] = 0xFF;
+        var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new("application/json");
+
+        using var response = await SendRawAsync(client, content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemBody>();
+        Assert.NotNull(problem);
+        Assert.Equal("The navigation state is invalid.", problem.Title);
+        Assert.Equal("Choose Pinned or Unpinned.", problem.Detail);
         Assert.Equal("Unpinned", await GetStateAsync(client));
     }
 
@@ -306,12 +333,15 @@ public sealed class NavigationPreferenceTests(SqlServerFixture fixture)
         return await client.SendAsync(request);
     }
 
-    private static async Task<HttpResponseMessage> SendRawAsync(HttpClient client, string json)
+    private static Task<HttpResponseMessage> SendRawAsync(HttpClient client, string json) =>
+        SendRawAsync(client, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+    private static async Task<HttpResponseMessage> SendRawAsync(HttpClient client, HttpContent content)
     {
         var csrfToken = await GetCsrfTokenAsync(client);
         using var request = new HttpRequestMessage(HttpMethod.Put, Path)
         {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+            Content = content,
         };
         request.Headers.Add("X-CSRF-TOKEN", csrfToken);
         return await client.SendAsync(request);

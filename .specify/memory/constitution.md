@@ -1,15 +1,15 @@
 <!--
 Sync Impact Report
-- Version: 1.8.0 → 1.9.0 (MINOR: WEB-001 gains a list standard)
-- Changed: WEB-001. Rationale: every list must look and behave like the Assets list; only the
-  user may approve a difference
-- Updated: clutch-ui-style (§12, checklist), clutch-frontend, clutch-constitution-check,
-  ui-design rule, plan and tasks templates, code map, assumptions.md
-- Follow-up: none (feature 031 aligned older lists or recorded approvals, clutch-ui-style §12)
+- Version: 1.9.0 → 1.10.0 (MINOR: WEB-001 gains a whole-number entry rule)
+- Changed: WEB-001. Rationale: Import Limits shows unformatted numbers; only % and $ entry
+  controls were covered
+- Added/removed sections: none
+- Follow-up (feature 036): Import Limits and Mortgage Duration fields; clutch-ui-style,
+  clutch-frontend, code map, assumptions.md, .github
 -->
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.9.0 | **Last Amended**: 2026-11-28
+**Version**: 1.10.0 | **Last Amended**: 2026-11-29
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
@@ -77,6 +77,7 @@ Each heading names the skill holding the process for that requirement. The proce
 - Third-party UI code requires independent security review.
 - Visible labels, headings and button text must use Title Case.
 - Percentage (%) and currency ($) entry controls must never display characters that cannot form a valid value, and must show the formatted value when focus leaves the field. They reuse the established implementation (`docs/code-map.md`).
+- Whole-number entry controls must never display characters that cannot form a valid value, and when focus leaves the field must show the value formatted as currency amounts are, with no currency symbol and no decimal places. They reuse the same implementation.
 - All numbers and currency amounts must be right aligned: numeric and currency table cells and their column headers, numeric entry controls, and displayed amounts and rates. Enforced by the `clutch/numeric-align` lint rule and the `FloatingField` primitive (`docs/code-map.md`).
 - UI work must apply the style guide: the design system implemented in code and its enforcing lint rule and browser tests. Plans must identify the applicable style guide sections and name its compliance checklist as a Constitution Check gate. The completion review must record a result for every checklist item.
 - Style-guide rule changes are made in code first (tokens, primitives, lint rule, browser tests); guidance that references them is updated in the same change.

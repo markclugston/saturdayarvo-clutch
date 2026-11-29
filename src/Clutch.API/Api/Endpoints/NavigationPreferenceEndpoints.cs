@@ -76,26 +76,19 @@ public static class NavigationPreferenceEndpoints
             return null;
         }
 
+        var buffer = new byte[MaxBodyBytes + 1];
+        var length = await request.Body.ReadAtLeastAsync(
+            buffer,
+            buffer.Length,
+            throwOnEndOfStream: false,
+            cancellationToken);
+        if (length > MaxBodyBytes)
+        {
+            return null;
+        }
+
         try
         {
-            var buffer = new byte[MaxBodyBytes + 1];
-            var length = 0;
-            while (length < buffer.Length)
-            {
-                var read = await request.Body.ReadAsync(buffer.AsMemory(length), cancellationToken);
-                if (read == 0)
-                {
-                    break;
-                }
-
-                length += read;
-            }
-
-            if (length > MaxBodyBytes)
-            {
-                return null;
-            }
-
             using var document = JsonDocument.Parse(buffer.AsMemory(0, length));
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
@@ -116,7 +109,9 @@ public static class NavigationPreferenceEndpoints
 
             return state;
         }
-        catch (JsonException)
+        // Reading a name or string that is not valid text (a lone surrogate, or bad UTF-8) throws
+        // InvalidOperationException rather than JsonException.
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             return null;
         }

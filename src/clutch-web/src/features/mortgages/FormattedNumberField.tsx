@@ -19,6 +19,16 @@ export function formatCurrency(raw: string): string {
   return plainNumber.test(text) ? `$${group(text)}` : raw
 }
 
+/** `10485760` -> `10,485,760`; empty -> `0`. Anything that is not digits only is shown as typed. */
+export function formatWholeNumber(raw: string): string {
+  const text = raw.trim()
+  if (text === '') {
+    return '0'
+  }
+  // BigInt, so a very long entry is not rounded on screen.
+  return /^\d+$/.test(text) ? BigInt(text).toLocaleString('en-US') : raw
+}
+
 /** `5.5` -> `5.50%`; empty stays empty. Anything that is not a plain 2dp number is shown as typed. */
 export function formatPercent(raw: string): string {
   const text = raw.trim()
@@ -88,6 +98,16 @@ export function FormattedNumberField({
       }}
       onChange={(event) => onValueChange(clean(event.currentTarget.value, decimals, allowNegative))}
       onFocus={(event) => {
+        // Swapping in the plain value would drop the selection Tab makes, leaving typed characters
+        // appended. The swap is made here, at once, so a selection made before or after this
+        // handler covers the plain value. A click arrives without one and keeps its caret.
+        const input = event.currentTarget
+        const allSelected = input.value !== ''
+          && input.selectionStart === 0 && input.selectionEnd === input.value.length
+        input.value = value
+        if (allSelected) {
+          input.select()
+        }
         setFocused(true)
         onFocus?.(event)
       }}

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Clutch.API.Application.AvailableBalances;
 using Clutch.API.Domain.Audit;
@@ -19,6 +20,8 @@ using Shared = Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 namespace Clutch.API.Tests.Integration.Accounts;
 
 // specs/034-account-available-balance/contracts/available-balances.md against SQL Server.
+// Random account descriptions put a letter before the id: digits straight after "account" are
+// rejected as an account number.
 [Collection(SqlServerCollection.Name)]
 public sealed class AvailableBalanceTests(SqlServerFixture fixture)
 {
@@ -87,6 +90,23 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
         Assert.Empty(await AuditsAsync("Validation account"));
     }
 
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_date_that_is_not_text_is_rejected_as_invalid_and_stores_nothing(bool badByte)
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var description = $"Undecodable date account x{Guid.NewGuid():N}";
+        var accountId = await Shared.CreateAccountAsync(client, description);
+
+        using var response = await PostUndecodableDateAsync(client, accountId, badByte);
+
+        await AssertErrorsAsync(response, ("balanceDate", "Enter a valid date"));
+        Assert.Empty(await ListAsync(client, accountId));
+        Assert.Empty(await AuditsAsync(description));
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task A_second_entry_for_a_date_is_rejected_on_that_account_only()
@@ -110,7 +130,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
     public async Task Simultaneous_entries_for_one_date_store_exactly_one()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        var description = $"Race account {Guid.NewGuid():N}";
+        var description = $"Race account x{Guid.NewGuid():N}";
         var accountId = await Shared.CreateAccountAsync(client, description);
 
         for (var day = 1; day <= 5; day++)
@@ -140,7 +160,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
     public async Task Another_users_account_looks_like_an_unknown_one()
     {
         using var owner = await SignedInClientAsync(fixture.Factory);
-        var description = $"Private account {Guid.NewGuid():N}";
+        var description = $"Private account x{Guid.NewGuid():N}";
         var accountId = await Shared.CreateAccountAsync(owner, description);
         var entry = await CreateAsync(owner, accountId, "2026-01-01", 10m);
         using var intruder = await SignedInClientAsync(fixture.Factory);
@@ -189,7 +209,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
     public async Task Saving_writes_one_audit_row_for_the_acting_user()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        var description = $"Audited account {Guid.NewGuid():N}";
+        var description = $"Audited account x{Guid.NewGuid():N}";
         var accountId = await Shared.CreateAccountAsync(client, description);
 
         await CreateAsync(client, accountId, "2026-01-31", -12.5m);
@@ -277,7 +297,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
     public async Task Delete_refuses_foreign_unknown_and_mismatched_entries_alike()
     {
         using var owner = await SignedInClientAsync(fixture.Factory);
-        var description = $"Kept account {Guid.NewGuid():N}";
+        var description = $"Kept account x{Guid.NewGuid():N}";
         var accountId = await Shared.CreateAccountAsync(owner, description);
         var otherId = await Shared.CreateAccountAsync(owner, "Sibling account");
         var entry = await CreateAsync(owner, accountId, "2026-01-01", 1m);
@@ -514,6 +534,34 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
 
     private static Task<HttpResponseMessage> PostAsync(HttpClient client, Guid accountId, object body) =>
         SendAsync(client, HttpMethod.Post, Path(accountId), body);
+
+    /// <summary>
+    /// Posts a date that cannot be decoded as text: the byte 0xFF, which is never valid in UTF-8,
+    /// or else an escaped surrogate with no partner.
+    /// </summary>
+    private static async Task<HttpResponseMessage> PostUndecodableDateAsync(
+        HttpClient client,
+        Guid accountId,
+        bool badByte)
+    {
+        var body = Encoding.UTF8.GetBytes(
+            $$"""{"balanceDate":"{{(badByte ? "?" : "\\uD800")}}","amount":1}""");
+        if (badByte)
+        {
+            body[Array.IndexOf(body, (byte)'?')] = 0xFF;
+        }
+
+        using var tokenResponse = await client.GetAsync("/api/security/csrf-token");
+        tokenResponse.EnsureSuccessStatusCode();
+        var token = await tokenResponse.Content.ReadFromJsonAsync<JsonElement>();
+        using var request = new HttpRequestMessage(HttpMethod.Post, Path(accountId))
+        {
+            Content = new ByteArrayContent(body),
+        };
+        request.Content.Headers.ContentType = new("application/json");
+        request.Headers.Add("X-CSRF-TOKEN", token.GetProperty("requestToken").GetString());
+        return await client.SendAsync(request);
+    }
 
     private static Task<HttpResponseMessage> DeleteAsync(HttpClient client, Guid accountId, Guid entryId) =>
         SendAsync(client, HttpMethod.Delete, $"{Path(accountId)}/{entryId}", null);

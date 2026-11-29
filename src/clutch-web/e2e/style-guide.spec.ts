@@ -1211,10 +1211,28 @@ const states: StateDef[] = [
     name: 'import-limits-errors', mock: signedIn,
     reach: async (page, mock) => {
       await page.getByRole('button', { name: 'Import Limits' }).click()
+      // Focus first: the field swaps in its plain digits then, which would drop the selection `fill` makes.
+      await page.getByLabel('Maximum Rows per Import').focus()
       await page.getByLabel('Maximum Rows per Import').fill('2000')
       mock.failWrites = true
       await page.getByRole('button', { name: 'Save Limits' }).click()
       await expect(page.getByRole('alert')).toBeVisible()
+    },
+  },
+  {
+    name: 'import-limits-field-errors', mock: signedIn,
+    reach: async (page) => {
+      await page.getByRole('button', { name: 'Import Limits' }).click()
+      const rows = page.getByLabel('Maximum Rows per Import')
+      const attempts = page.getByLabel('Maximum Attempts per User per Minute')
+      await rows.focus()
+      await rows.fill('')
+      await attempts.focus()
+      await attempts.fill('2147483648')
+      await page.getByRole('button', { name: 'Save Limits' }).click()
+      await expect(rows).toHaveAccessibleDescription('Enter a whole number of 1 or more')
+      await expect(attempts).toHaveAccessibleDescription('Enter a whole number no larger than 2,147,483,647')
+      await expect(rows).toBeFocused()
     },
   },
   {

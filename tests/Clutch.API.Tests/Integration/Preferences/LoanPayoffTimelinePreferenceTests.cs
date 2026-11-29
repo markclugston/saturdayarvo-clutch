@@ -20,6 +20,14 @@ public sealed class LoanPayoffTimelinePreferenceTests(SqlServerFixture fixture)
     private const string InvalidTitle = "The Amortization Schedule view is invalid.";
     private const string InvalidDetail = "Choose Burndown or Schedule.";
     private const string ValidClientId = "3f2b8c1e-5d7a-4c2e-9b1f-0a6d4e8c7b21";
+    private const string AllFields = "view,clientId,clientSequence";
+
+    private static readonly Dictionary<string, string> FieldMessages = new()
+    {
+        ["view"] = "Choose Burndown or Schedule.",
+        ["clientId"] = "Provide a non-zero UUID in the 8-4-4-4-12 format.",
+        ["clientSequence"] = "Provide a whole number from 1 to 9007199254740991.",
+    };
 
     [Fact]
     [Trait("Category", "SqlServer")]
@@ -236,26 +244,34 @@ public sealed class LoanPayoffTimelinePreferenceTests(SqlServerFixture fixture)
 
     [Theory]
     [Trait("Category", "SqlServer")]
-    [InlineData("{\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":null,\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":\"schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":\"Table\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":5,\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":{},\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"not-a-guid\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":5,\"clientSequence\":1}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"00000000-0000-0000-0000-000000000000\",\"clientSequence\":1}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\"}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":0}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":-1}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":9007199254740992}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":\"1\"}")]
-    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1.5}")]
-    [InlineData("[]")]
-    [InlineData("")]
-    [InlineData("{\"view\":")]
-    public async Task Invalid_request_is_rejected_saves_nothing_and_records_invalid_outcome(string body)
+    [InlineData("{\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":null,\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":\"schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":\"Table\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":5,\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":{},\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":\"Schedule\",\"clientSequence\":1}", "clientId")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"not-a-guid\",\"clientSequence\":1}", "clientId")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":5,\"clientSequence\":1}", "clientId")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"00000000-0000-0000-0000-000000000000\",\"clientSequence\":1}", "clientId")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\"}", "clientSequence")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":0}", "clientSequence")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":-1}", "clientSequence")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":9007199254740992}", "clientSequence")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":\"1\"}", "clientSequence")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1.5}", "clientSequence")]
+    [InlineData("{\"view\":\"Table\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":0}", "view,clientSequence")]
+    [InlineData("{}", AllFields)]
+    [InlineData("[]", AllFields)]
+    [InlineData("", AllFields)]
+    [InlineData("{\"view\":", AllFields)]
+    // An escaped surrogate with no partner, as a property name and as each text value.
+    [InlineData("{\"\\uD800\":1,\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", AllFields)]
+    [InlineData("{\"view\":\"\\uD800\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"\\uD800\",\"clientSequence\":1}", "clientId")]
+    public async Task Invalid_request_is_rejected_saves_nothing_and_records_invalid_outcome(
+        string body,
+        string failingFields)
     {
         using var client = CreateClient();
         await SignInNewUserAsync(client);
@@ -263,9 +279,32 @@ public sealed class LoanPayoffTimelinePreferenceTests(SqlServerFixture fixture)
 
         using var response = await SendRawAsync(client, body);
 
-        await AssertInvalidAsync(response);
+        await AssertInvalidAsync(response, failingFields);
         Assert.Equal("Burndown", await GetViewAsync(client));
         Assert.Contains("invalid", outcomes.Snapshot());
+    }
+
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData("{\"?\":1,\"view\":\"Schedule\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", AllFields)]
+    [InlineData("{\"view\":\"?\",\"clientId\":\"" + ValidClientId + "\",\"clientSequence\":1}", "view")]
+    [InlineData("{\"view\":\"Schedule\",\"clientId\":\"?\",\"clientSequence\":1}", "clientId")]
+    public async Task Bytes_that_are_not_utf8_are_rejected_as_invalid_and_save_nothing(
+        string template,
+        string failingFields)
+    {
+        using var client = CreateClient();
+        await SignInNewUserAsync(client);
+        var body = System.Text.Encoding.UTF8.GetBytes(template);
+        // 0xFF is never valid in UTF-8.
+        body[Array.IndexOf(body, (byte)'?')] = 0xFF;
+        var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new("application/json");
+
+        using var response = await SendRawAsync(client, content);
+
+        await AssertInvalidAsync(response, failingFields);
+        Assert.Equal("Burndown", await GetViewAsync(client));
     }
 
     [Fact]
@@ -294,17 +333,24 @@ public sealed class LoanPayoffTimelinePreferenceTests(SqlServerFixture fixture)
 
         using var response = await SendRawAsync(client, body);
 
-        await AssertInvalidAsync(response);
+        await AssertInvalidAsync(response, AllFields);
         Assert.Equal("Burndown", await GetViewAsync(client));
     }
 
-    private static async Task AssertInvalidAsync(HttpResponseMessage response)
+    /// <summary>Asserts the contract 400, naming exactly the comma-separated failing fields.</summary>
+    private static async Task AssertInvalidAsync(HttpResponseMessage response, string failingFields)
     {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemBody>();
         Assert.NotNull(problem);
         Assert.Equal(InvalidTitle, problem.Title);
         Assert.Equal(InvalidDetail, problem.Detail);
+        Assert.NotNull(problem.Errors);
+        Assert.Equal(
+            failingFields.Split(',').Select(field => $"{field}: {FieldMessages[field]}").Order(StringComparer.Ordinal),
+            problem.Errors
+                .Select(error => $"{error.Key}: {string.Join('|', error.Value)}")
+                .Order(StringComparer.Ordinal));
     }
 
     private static Task<int> CountTableAsync(AppDbContext dbContext) =>
@@ -387,12 +433,15 @@ public sealed class LoanPayoffTimelinePreferenceTests(SqlServerFixture fixture)
         return await client.SendAsync(request);
     }
 
-    private static async Task<HttpResponseMessage> SendRawAsync(HttpClient client, string json)
+    private static Task<HttpResponseMessage> SendRawAsync(HttpClient client, string json) =>
+        SendRawAsync(client, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+    private static async Task<HttpResponseMessage> SendRawAsync(HttpClient client, HttpContent content)
     {
         var csrfToken = await GetCsrfTokenAsync(client);
         using var request = new HttpRequestMessage(HttpMethod.Put, Path)
         {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+            Content = content,
         };
         request.Headers.Add("X-CSRF-TOKEN", csrfToken);
         return await client.SendAsync(request);
@@ -453,5 +502,5 @@ public sealed class LoanPayoffTimelinePreferenceTests(SqlServerFixture fixture)
 
     private sealed record PreferenceResponse(string View);
 
-    private sealed record ProblemBody(string? Title, string? Detail);
+    private sealed record ProblemBody(string? Title, string? Detail, Dictionary<string, string[]>? Errors);
 }

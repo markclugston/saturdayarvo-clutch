@@ -17,7 +17,7 @@ import {
   updateMortgage,
 } from './api'
 import { DeleteMortgageControl } from './DeleteMortgageControl'
-import { FormattedNumberField, formatCurrency } from './FormattedNumberField'
+import { FormattedNumberField, formatCurrency, formatWholeNumber } from './FormattedNumberField'
 import { CurrentInterestRate } from './CurrentInterestRate'
 import {
   canEditDisbursalDate,
@@ -274,15 +274,17 @@ export function LoanDetailsForm({
           type="date"
           value={draft.disbursalDate}
         />
-        <FloatingField
+        <FormattedNumberField
           autoComplete="off"
           className="w-full sm:w-44"
+          decimals={0}
           disabled={saving}
           error={errors.duration}
+          format={formatWholeNumber}
           id={`${idPrefix}-duration`}
           inputMode="numeric"
           label="Duration"
-          onChange={(event) => change({ duration: event.currentTarget.value })}
+          onValueChange={(duration) => change({ duration })}
           value={draft.duration}
         />
         <FloatingField

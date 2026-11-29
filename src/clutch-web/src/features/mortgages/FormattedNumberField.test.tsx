@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
-import { clean, formatCurrency, formatPercent, FormattedNumberField } from './FormattedNumberField'
+import { clean, formatCurrency, formatPercent, formatWholeNumber, FormattedNumberField } from './FormattedNumberField'
 
 function Field({ decimals }: { decimals?: number }) {
   const [value, setValue] = useState('')
@@ -132,6 +132,83 @@ describe('allowNegative', () => {
   })
 })
 
+describe('focus selection', () => {
+  function Between({ format, initial }: { format: (raw: string) => string; initial: string }) {
+    const [value, setValue] = useState(initial)
+    return (
+      <>
+        <button type="button">Before</button>
+        <FormattedNumberField
+          format={format}
+          id="amount"
+          inputMode="decimal"
+          label="Amount"
+          onValueChange={setValue}
+          value={value}
+        />
+        <button type="button">After</button>
+      </>
+    )
+  }
+
+  const kinds = [
+    ['currency', formatCurrency, '1000', '$1,000.00'],
+    ['percentage', formatPercent, '5.5', '5.50%'],
+    ['whole-number', formatWholeNumber, '10000', '10,000'],
+  ] as const
+
+  const field = () => screen.getByLabelText<HTMLInputElement>('Amount')
+  const selection = () => [field().selectionStart, field().selectionEnd]
+
+  it.each(kinds)('Tab selects the whole plain %s value, so typing replaces it', async (_kind, format, initial, idle) => {
+    const user = userEvent.setup()
+    render(<Between format={format} initial={initial} />)
+    expect(field()).toHaveValue(idle)
+
+    await user.tab()
+    await user.tab()
+
+    expect(field()).toHaveValue(initial)
+    expect(selection()).toEqual([0, initial.length])
+    await user.keyboard('7')
+    expect(field()).toHaveValue('7')
+  })
+
+  it.each(kinds)('Shift+Tab selects the whole plain %s value', async (_kind, format, initial) => {
+    const user = userEvent.setup()
+    render(<Between format={format} initial={initial} />)
+    screen.getByRole('button', { name: 'After' }).focus()
+
+    await user.tab({ shift: true })
+
+    expect(field()).toHaveValue(initial)
+    expect(selection()).toEqual([0, initial.length])
+  })
+
+  // The order a real browser can use for Tab, which user-event does not: select, then focus.
+  it.each(kinds)('keeps a %s value that was already fully selected on arrival', (_kind, format, initial, idle) => {
+    render(<Between format={format} initial={initial} />)
+
+    act(() => {
+      field().setSelectionRange(0, idle.length)
+      field().focus()
+    })
+
+    expect(field()).toHaveValue(initial)
+    expect(selection()).toEqual([0, initial.length])
+  })
+
+  it.each(kinds)('a click leaves the %s value unselected', async (_kind, format, initial) => {
+    const user = userEvent.setup()
+    render(<Between format={format} initial={initial} />)
+
+    await user.click(field())
+
+    expect(field()).toHaveValue(initial)
+    expect(field().selectionStart).toBe(field().selectionEnd)
+  })
+})
+
 describe('formatCurrency', () => {
   it('defaults to $0 when empty', () => expect(formatCurrency('')).toBe('$0'))
   it('groups thousands and shows two decimals', () => {
@@ -139,6 +216,68 @@ describe('formatCurrency', () => {
     expect(formatCurrency('1000')).toBe('$1,000.00')
   })
   it('leaves invalid input as typed', () => expect(formatCurrency('12.345')).toBe('12.345'))
+})
+
+describe('formatWholeNumber', () => {
+  it('shows 0 when empty', () => {
+    expect(formatWholeNumber('')).toBe('0')
+    expect(formatWholeNumber('   ')).toBe('0')
+  })
+  it('groups thousands with no symbol or decimals', () => expect(formatWholeNumber('10485760')).toBe('10,485,760'))
+  it('drops leading zeros', () => expect(formatWholeNumber('007')).toBe('7'))
+  // An over-long entry is rejected by validation, but must still be shown as the digits entered.
+  it('keeps every digit of a very long number', () => {
+    expect(formatWholeNumber('12345678901234567891')).toBe('12,345,678,901,234,567,891')
+  })
+  it('keeps anything that is not digits only as typed', () => {
+    expect(formatWholeNumber('12.50')).toBe('12.50')
+    expect(formatWholeNumber('-5')).toBe('-5')
+    expect(formatWholeNumber('1,000')).toBe('1,000')
+    expect(formatWholeNumber('abc')).toBe('abc')
+  })
+})
+
+describe('whole-number entry', () => {
+  function WholeNumberField() {
+    const [value, setValue] = useState('')
+    return (
+      <FormattedNumberField
+        decimals={0}
+        format={formatWholeNumber}
+        id="amount"
+        inputMode="numeric"
+        label="Amount"
+        onValueChange={setValue}
+        value={value}
+      />
+    )
+  }
+
+  it('never displays typed or pasted non-digits, and groups the digits on blur', async () => {
+    const user = userEvent.setup()
+    render(<WholeNumberField />)
+    const input = screen.getByLabelText('Amount')
+
+    await user.type(input, '-a$ 1,2%+0 00')
+    expect(input).toHaveValue('12000')
+    await user.tab()
+    expect(input).toHaveValue('12,000')
+
+    await user.click(input)
+    expect(input).toHaveValue('12000')
+    await user.clear(input)
+    await user.paste('$12,500')
+    expect(input).toHaveValue('12500')
+
+    await user.clear(input)
+    await user.paste('12.50')
+    expect(input).toHaveValue('12')
+
+    await user.clear(input)
+    await user.tab()
+    expect(input).toHaveValue('0')
+    expect(input).toHaveClass('text-right', 'tabular-nums')
+  })
 })
 
 describe('formatPercent', () => {

@@ -24,7 +24,7 @@ in `docs/code-map.md`.
 | Data fetching and server state, API client, response validation, ProblemDetails handling | `src/clutch-web/src/lib/api/` and a sibling feature's `api.ts` and hooks | Component tests |
 | Feature structure (components, `api.ts`, hooks, tests) | a sibling folder in `src/clutch-web/src/features/` | Review |
 | UI primitives and variants | `src/clutch-web/src/components/ui/` | Component tests |
-| % and $ entry fields | `src/clutch-web/src/features/mortgages/FormattedNumberField.tsx` and its tests | Component tests |
+| %, $ and whole-number entry fields | `src/clutch-web/src/features/mortgages/FormattedNumberField.tsx` and its tests | Component tests |
 
 Follow the nearest sibling's pattern. If the code and this skill disagree, raise it; do not pick a side.
 
@@ -41,7 +41,7 @@ The lint config has no React plugin, so review these:
 - Data entry enforces every field rule in the UI and shows field errors, including those the server returns. It never replaces server validation (SEC-004).
 - Navigation and file-selection controls are accessible buttons.
 - New primitives come from shadcn/ui on Base UI, remapped to the tokens. Third-party UI registries require an independent security review (`clutch-security-review`).
-- % and $ entry controls reuse `FormattedNumberField` (WEB-001). Their component tests type and paste invalid characters, assert the field excludes them, then blur and assert the formatted text.
+- %, $ and whole-number entry controls reuse `FormattedNumberField` (WEB-001). Their component tests type and paste invalid characters, assert the field excludes them, then blur and assert the formatted text.
 - Lists and tables follow `clutch-ui-style` §12 (`references/lists.md`), which names the reference implementation and the tests to add; it replaces the nearest-sibling pattern for lists. Any difference needs the user's explicit approval first (WEB-001).
 
 ## Testing

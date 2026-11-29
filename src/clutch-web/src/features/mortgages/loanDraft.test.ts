@@ -45,6 +45,13 @@ describe('currentInterestRate', () => {
   })
 })
 
+describe('Duration validation', () => {
+  // The form cannot type these (WEB-001), so the rule is checked here.
+  it.each(['', '0', '1.5', '-1', 'abc'])('refuses %j', (duration) => {
+    expect(validateDraft({ ...emptyDraft(), duration }, today).duration).toBe('Enter a whole number of 1 or more')
+  })
+})
+
 describe('formatDisplayDate', () => {
   it('formats as day, short month and year without a UTC day shift', () => {
     expect(formatDisplayDate('2025-01-01')).toBe('1 Jan 2025')

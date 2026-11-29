@@ -9,6 +9,7 @@ existing usage as the pattern.
 - Text inputs, selects and textareas use `FloatingField` (in-field floating label). An external label needs documented justification in the plan.
 - Every field has `id`/`htmlFor`, plus `aria-invalid` and `aria-describedby` when in error. Errors use `ErrorMessage`.
 - **Percentage (%) and currency ($) fields (WEB-001):** build them on `FormattedNumberField` and its `formatCurrency` / `formatPercent` helpers (`src/features/mortgages/FormattedNumberField.tsx`). Do not hand-roll filtering or formatting. Each field's decimal places and range come from its spec. A value outside the allowed range shows the standard error state. Display-only amounts use `src/lib/formatCurrencyAmount.ts`.
+- **Whole-number fields (WEB-001):** the same component with its `formatWholeNumber` helper, no decimal places and a numeric keypad; no `type="number"` input. Nearest usage: `src/features/admin/ImportLimitsPage.tsx`.
 
 ## 5. Components
 

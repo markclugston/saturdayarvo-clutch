@@ -493,6 +493,8 @@ test('calculated bank schedule: values, rate change, invalid edit and burndown l
     await expect(timeline(page).getByRole('row').nth(8)).not.toHaveText(before ?? '')
 
     // An invalid edit shows "Not yet calculated" (no saved fallback).
+    // Focus first: the field swaps in its plain digits then, which would drop the selection `fill` makes.
+    await page.getByLabel('Duration').focus()
     await page.getByLabel('Duration').fill('')
     await expect(timeline(page).getByRole('cell', { name: 'Not yet calculated' }).first()).toBeVisible()
 

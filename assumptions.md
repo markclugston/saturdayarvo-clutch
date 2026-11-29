@@ -67,3 +67,10 @@ Traceability preserved through relocation of implementation requirements into pa
 - Existing lists that differ are listed in §12. They are neither approved nor changed.
 - The `presets/clutch/` commands are unchanged: specify and clarify already read the code map's settled decisions, and plan loads the constitution check.
 - Same day, feature 031 added the shared list parts and aligned the older lists or recorded the user's approvals. This replaces the two points above about a shared primitive and unapproved lists. The numeric alignment lint rule now covers the list cells; the rest of §12 is still enforced by tests and review.
+
+## Constitution 1.10.0 (2026-11-29): whole-number entry
+
+- Rationale: Import Limits showed unformatted numbers, and only % and $ entry controls were covered. The user asked for the rule if none existed. MINOR bump.
+- Whole-number entry controls follow the currency behaviour with no symbol or decimals, on the same shared field (feature 036).
+- Interpretation: a whole-number entry control is a field whose value can only be an integer. Fields with decimal places, dates and identifiers are not.
+- Applied to the three import limits and Mortgage Duration. No lint rule enforces it; component tests and review do.

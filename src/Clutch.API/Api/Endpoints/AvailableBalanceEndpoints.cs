@@ -67,7 +67,26 @@ public static class AvailableBalanceEndpoints
     }
 
     private static AvailableBalanceCandidate ToCandidate(AvailableBalanceRequest request) =>
-        new(
-            request.BalanceDate is { ValueKind: JsonValueKind.String } date ? date.GetString() : null,
-            AssetEndpoints.ToDecimal(request.Amount));
+        new(ReadText(request.BalanceDate), AssetEndpoints.ToDecimal(request.Amount));
+
+    /// <summary>
+    /// Null when the value is not a string, or cannot be decoded as text (a lone surrogate, or bad
+    /// UTF-8), so the validator reports it against its field.
+    /// </summary>
+    private static string? ReadText(JsonElement? element)
+    {
+        if (element is not { ValueKind: JsonValueKind.String } text)
+        {
+            return null;
+        }
+
+        try
+        {
+            return text.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
 }

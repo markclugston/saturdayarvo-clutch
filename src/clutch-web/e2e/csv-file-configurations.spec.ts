@@ -486,9 +486,11 @@ test.describe('CSV file configurations', () => {
     await page.getByRole('button', { name: 'Import Limits' }).click()
     await expect(page.getByRole('button', { name: 'Back to the Application' })).toBeFocused()
     await expectAccessibleAcrossThemeAndViewports(page)
+    // Focus first: the field swaps in its plain digits then, which would drop the selection `fill` makes.
+    await page.getByLabel('Maximum Rows per Import').focus()
     await page.getByLabel('Maximum Rows per Import').fill('12000')
     await page.getByRole('button', { name: 'Save Limits' }).click()
-    await expect(page.getByLabel('Maximum Rows per Import')).toHaveValue('12000')
+    await expect(page.getByLabel('Maximum Rows per Import')).toHaveValue('12,000')
     await page.getByRole('button', { name: 'Back to the Application' }).click()
     await expect(page.getByRole('button', { name: 'Back to Account' })).toBeFocused()
   })

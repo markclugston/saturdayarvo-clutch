@@ -178,9 +178,7 @@ describe('LoanDetailsForm (new mortgage)', () => {
       ['name too long', { name: 'a'.repeat(101) }, 'Name', 'Enter a name of up to 100 characters'],
       ['balance zero', { balance: '0' }, 'Opening Balance', 'Enter a opening balance greater than 0'],
       ['balance too large', { balance: '1000000000000' }, 'Opening Balance', 'Enter a opening balance up to 999,999,999,999.99'],
-      ['periods fractional', { periods: '1.5' }, 'Duration', 'Enter a whole number of 1 or more'],
       ['periods zero', { periods: '0' }, 'Duration', 'Enter a whole number of 1 or more'],
-      ['periods negative', { periods: '-1' }, 'Duration', 'Enter a whole number of 1 or more'],
       ['periods past 9999', { periods: '3000000000' }, 'Duration', 'The final repayment date would be later than 31 Dec 9999'],
       ['frequency not chosen', { frequency: '' }, 'Payment Frequency', 'Choose Weekly, Fortnightly or Monthly'],
     ]
@@ -330,6 +328,84 @@ describe('LoanDetailsForm (new mortgage)', () => {
       expect(screen.getByLabelText('Name')).toHaveValue('')
       expect(screen.queryByLabelText('New Interest Rate')).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('LoanDetailsForm Duration entry', () => {
+  let server: FakeServer
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    server = installFakeApi([])
+  })
+
+  const duration = () => screen.getByLabelText('Duration')
+
+  it('strips a pasted value to digits, groups it on blur and shows plain digits on focus', async () => {
+    const user = setupUser()
+    renderForm()
+
+    await user.click(duration())
+    await user.paste('1,300 weeks')
+    expect(duration()).toHaveValue('1300')
+
+    await user.tab()
+    expect(duration()).toHaveValue('1,300')
+    expect(duration()).toHaveClass('text-right', 'tabular-nums')
+    expect(duration()).toHaveAttribute('inputmode', 'numeric')
+
+    await user.click(duration())
+    expect(duration()).toHaveValue('1300')
+  })
+
+  it('never displays typed characters other than digits, and drops a pasted fraction', async () => {
+    const user = setupUser()
+    renderForm()
+
+    await user.type(duration(), '-a$ 1,2%+0')
+    expect(duration()).toHaveValue('120')
+
+    await user.clear(duration())
+    await user.paste('12.50')
+    expect(duration()).toHaveValue('12')
+
+    await user.clear(duration())
+    await user.type(duration(), '007')
+    await user.tab()
+    expect(duration()).toHaveValue('7')
+  })
+
+  it('saves the number behind the formatted text', async () => {
+    const user = setupUser()
+    renderForm()
+    await fillForm(user, { ...validValues, periods: '1300' })
+    expect(duration()).toHaveValue('1,300')
+
+    await submit(user)
+
+    await waitFor(() => expect(server.requests.find((request) => request.method === 'POST')?.body)
+      .toMatchObject({ duration: 1300 }))
+  })
+
+  it('shows a saved Duration grouped', () => {
+    renderForm({ mortgage: makeMortgage({ duration: 1560 }) })
+
+    expect(duration()).toHaveValue('1,560')
+  })
+
+  it('shows 0 and the existing error when emptied', async () => {
+    const user = setupUser()
+    renderForm()
+    await fillForm(user, validValues)
+    await user.clear(duration())
+    await user.tab()
+    expect(duration()).toHaveValue('0')
+
+    await submit(user)
+
+    expect(duration()).toHaveAccessibleDescription('Enter a whole number of 1 or more')
+    expect(duration()).toHaveAttribute('aria-invalid', 'true')
+    expect(server.requests.filter((request) => request.method === 'POST')).toHaveLength(0)
   })
 })
 

@@ -19,6 +19,14 @@ public sealed class ImportLimitSettingsService(
                 settings.MaxImportAttemptsPerUserPerMinute))
             .SingleOrDefaultAsync(cancellationToken) ?? ImportLimits.Default;
 
+    /// <summary>The rejection of an update, with one entry in <paramref name="errors"/> per failing field.</summary>
+    public static ApiProblemException Invalid(IReadOnlyDictionary<string, string[]> errors) =>
+        new(
+            StatusCodes.Status400BadRequest,
+            "The import limits are invalid.",
+            "Provide positive values for all import limits.",
+            errors);
+
     public async Task<ImportLimits> UpdateAsync(
         ImportLimits limits,
         string administratorUserId,
@@ -27,11 +35,7 @@ public sealed class ImportLimitSettingsService(
         var errors = limits.Validate();
         if (errors.Count > 0)
         {
-            throw new ApiProblemException(
-                StatusCodes.Status400BadRequest,
-                "The import limits are invalid.",
-                "Provide positive values for all import limits.",
-                errors);
+            throw Invalid(errors);
         }
 
         var settings = await dbContext.ImportLimitSettings

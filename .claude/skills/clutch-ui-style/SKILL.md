@@ -22,7 +22,7 @@ read them from the code. MUST / MUST NOT / SHOULD are used in the RFC 2119 sense
 | Theme runtime | `src/clutch-web/src/components/theme/` | Theme component and browser tests |
 | Contrast, focus outline, surface lightness, no pure-white text, transition timing, toast and tab-strip layout | — | `src/clutch-web/e2e/style-guide.spec.ts` (axe WCAG 2.2 AA tags, both themes) |
 | Right alignment of numbers and currency (cells, headers, numeric inputs, displayed amounts) | `src/clutch-web/eslint-rules/clutch-numeric-align.js`; numeric inputs in `components/ui/floating-field.tsx` | `npm run lint` (`clutch-numeric-align.test.js`); `floating-field.test.tsx` |
-| % and $ entry fields | `src/clutch-web/src/features/mortgages/FormattedNumberField.tsx` | Its component tests |
+| %, $ and whole-number entry fields | `src/clutch-web/src/features/mortgages/FormattedNumberField.tsx` | Its component tests |
 | Lists: header, row lines, scrolling, row actions, states (§12) | `src/clutch-web/src/components/ui/list.tsx`, `delete-dialog.tsx`; `src/lib/usePinnedList.ts`; reference list `features/assets/AssetsPage.tsx` | `list.test.tsx`, `delete-dialog.test.tsx`, `usePinnedList.test.ts`; pinned-list tests in `e2e/style-guide.spec.ts`; review |
 
 If guidance here disagrees with the code, raise the conflict (constitution Governance). Do not
@@ -60,7 +60,7 @@ pick a side.
 - A primitive re-implemented or restyled instead of reused or given a new variant.
 - An external field label without documented justification.
 - Labels, headings or button text not in Title Case.
-- A % or $ field not built on the shared formatted field.
+- A %, $ or whole-number field not built on the shared formatted field.
 - A number, rate or currency amount that is not right aligned, including its column header. The lint rule catches formatter calls in `td`/`th` and raw numeric inputs; review the rest (div-based grids, standalone values, headers).
 - A list that differs from §12 without the user's explicit approval recorded in the plan.
 

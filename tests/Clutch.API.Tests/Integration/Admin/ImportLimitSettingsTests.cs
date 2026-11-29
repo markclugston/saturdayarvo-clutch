@@ -120,6 +120,208 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, updateResponse.StatusCode);
     }
 
+    private const string NotAWholeNumber = "Value must be a whole number from 1 to 2147483647.";
+    private const string NotPositive = "Value must be positive.";
+
+    private static readonly string[] ErrorKeys =
+    [
+        "MaxFileSizeBytes",
+        "MaxRowsPerImport",
+        "MaxImportAttemptsPerUserPerMinute",
+    ];
+
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData("0", NotPositive)]
+    [InlineData("-1", NotPositive)]
+    [InlineData("-2147483648", NotPositive)]
+    [InlineData(null, NotAWholeNumber)]
+    [InlineData("null", NotAWholeNumber)]
+    [InlineData("\"5\"", NotAWholeNumber)]
+    [InlineData("\"abc\"", NotAWholeNumber)]
+    [InlineData("true", NotAWholeNumber)]
+    [InlineData("[5]", NotAWholeNumber)]
+    [InlineData("{}", NotAWholeNumber)]
+    [InlineData("12.5", NotAWholeNumber)]
+    [InlineData("1.0", NotAWholeNumber)]
+    [InlineData("2147483648", NotAWholeNumber)]
+    [InlineData("-2147483649", NotAWholeNumber)]
+    [InlineData("1e400", NotAWholeNumber)]
+    public async Task Each_invalid_value_is_rejected_by_field_name_and_nothing_is_saved(
+        string? value,
+        string message)
+    {
+        using var client = await CreateAdministratorClientAsync();
+        var before = await GetLimitsAsync(client);
+
+        foreach (var invalidKey in ErrorKeys)
+        {
+            // A null `value` leaves the property out of the body altogether.
+            var properties = ErrorKeys
+                .Where(key => key != invalidKey || value is not null)
+                .Select(key => $"\"{JsonNamingPolicy.CamelCase.ConvertName(key)}\":" +
+                    (key == invalidKey ? value : "7"));
+
+            using var response = await PutRawAsync(client, $"{{{string.Join(',', properties)}}}");
+
+            var errors = await ReadErrorsAsync(response);
+            var error = Assert.Single(errors);
+            Assert.Equal(invalidKey, error.Key);
+            Assert.Equal([message], error.Value);
+        }
+
+        Assert.Equal(before, await GetLimitsAsync(client));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Every_failing_field_is_named_in_one_response()
+    {
+        using var client = await CreateAdministratorClientAsync();
+        var before = await GetLimitsAsync(client);
+
+        using var response = await PutRawAsync(
+            client,
+            """{"maxFileSizeBytes":0,"maxRowsPerImport":"many","maxImportAttemptsPerUserPerMinute":7}""");
+
+        var errors = await ReadErrorsAsync(response);
+        Assert.Equal(2, errors.Count);
+        Assert.Equal([NotPositive], errors["MaxFileSizeBytes"]);
+        Assert.Equal([NotAWholeNumber], errors["MaxRowsPerImport"]);
+        Assert.Equal(before, await GetLimitsAsync(client));
+    }
+
+    public static TheoryData<string, string> UnreadableBodies()
+    {
+        const string valid =
+            """{"maxFileSizeBytes":7,"maxRowsPerImport":7,"maxImportAttemptsPerUserPerMinute":7}""";
+        return new TheoryData<string, string>
+        {
+            { "", "application/json" },
+            { "{", "application/json" },
+            { "not json", "application/json" },
+            { "[7,7,7]", "application/json" },
+            { "7", "application/json" },
+            { "null", "application/json" },
+            { valid, "text/plain" },
+            // Valid JSON, but past the 1 KiB the endpoint reads.
+            { valid + new string(' ', 1025 - valid.Length), "application/json" },
+        };
+    }
+
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [MemberData(nameof(UnreadableBodies))]
+    public async Task An_unreadable_body_fails_every_field_and_nothing_is_saved(
+        string body,
+        string contentType)
+    {
+        using var client = await CreateAdministratorClientAsync();
+        var before = await GetLimitsAsync(client);
+
+        using var response = await PutRawAsync(client, body, contentType);
+
+        var errors = await ReadErrorsAsync(response);
+        Assert.Equal(ErrorKeys.Order(), errors.Keys.Order());
+        Assert.All(errors.Values, messages => Assert.Equal([NotAWholeNumber], messages));
+        Assert.Equal(before, await GetLimitsAsync(client));
+    }
+
+    public static TheoryData<byte[]> UndecodableNames()
+    {
+        const string rest =
+            "\":1,\"maxFileSizeBytes\":7,\"maxRowsPerImport\":7,\"maxImportAttemptsPerUserPerMinute\":7}";
+        // An escaped surrogate with no partner, and a byte that is never valid in UTF-8.
+        var loneSurrogate = Encoding.UTF8.GetBytes("{\"\\uD800" + rest);
+        byte[] invalidByte = [.. "{\""u8, 0xFF, .. Encoding.UTF8.GetBytes(rest)];
+        return new TheoryData<byte[]> { loneSurrogate, invalidByte };
+    }
+
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [MemberData(nameof(UndecodableNames))]
+    public async Task A_property_name_that_is_not_text_makes_the_body_unreadable(byte[] body)
+    {
+        using var client = await CreateAdministratorClientAsync();
+        var before = await GetLimitsAsync(client);
+        var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new("application/json");
+
+        using var response = await SendAsync(client, HttpMethod.Put, "/api/admin/import-limits", content);
+
+        var errors = await ReadErrorsAsync(response);
+        Assert.Equal(ErrorKeys.Order(), errors.Keys.Order());
+        Assert.All(errors.Values, messages => Assert.Equal([NotAWholeNumber], messages));
+        Assert.Equal(before, await GetLimitsAsync(client));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_valid_update_matches_property_names_in_any_case_up_to_the_size_limit()
+    {
+        using var client = await CreateAdministratorClientAsync();
+        const string body =
+            """{"MAXFILESIZEBYTES":2147483647,"MaxRowsPerImport":2,"maximportattemptsperuserperminute":3}""";
+
+        try
+        {
+            using var response = await PutRawAsync(client, body + new string(' ', 1024 - body.Length));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var expected = new ImportLimits(int.MaxValue, 2, 3);
+            Assert.Equal(expected, await response.Content.ReadFromJsonAsync<ImportLimits>());
+            Assert.Equal(expected, await GetLimitsAsync(client));
+        }
+        finally
+        {
+            using var restoreResponse = await SendJsonAsync(
+                client,
+                HttpMethod.Put,
+                "/api/admin/import-limits",
+                ImportLimits.Default);
+            Assert.Equal(HttpStatusCode.OK, restoreResponse.StatusCode);
+        }
+    }
+
+    private async Task<HttpClient> CreateAdministratorClientAsync()
+    {
+        var client = CreateClient();
+        var email = await RegisterAsync(client);
+        await GrantAdministratorRoleAsync(email);
+        await SignInAsync(client, email);
+        return client;
+    }
+
+    private static async Task<ImportLimits?> GetLimitsAsync(HttpClient client) =>
+        await client.GetFromJsonAsync<ImportLimits>("/api/admin/import-limits");
+
+    private static Task<HttpResponseMessage> PutRawAsync(
+        HttpClient client,
+        string body,
+        string contentType = "application/json") =>
+        SendAsync(
+            client,
+            HttpMethod.Put,
+            "/api/admin/import-limits",
+            new StringContent(body, Encoding.UTF8, contentType));
+
+    /// <summary>Asserts the contract 400 and returns its field errors.</summary>
+    private static async Task<Dictionary<string, string[]>> ReadErrorsAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        // No parser or type detail leaks out (SEC-004).
+        Assert.DoesNotContain("Exception", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("System.", text, StringComparison.Ordinal);
+
+        using var problem = JsonDocument.Parse(text);
+        Assert.Equal("The import limits are invalid.", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal(
+            "Provide positive values for all import limits.",
+            problem.RootElement.GetProperty("detail").GetString());
+        return problem.RootElement.GetProperty("errors").Deserialize<Dictionary<string, string[]>>()!;
+    }
+
     private HttpClient CreateClient() =>
         fixture.Factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -218,11 +420,18 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
         return await client.SendAsync(request);
     }
 
-    private static async Task<HttpResponseMessage> SendJsonAsync(
+    private static Task<HttpResponseMessage> SendJsonAsync(
         HttpClient client,
         HttpMethod method,
         string path,
-        object? content)
+        object? content) =>
+        SendAsync(client, method, path, content is null ? null : JsonContent.Create(content));
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client,
+        HttpMethod method,
+        string path,
+        HttpContent? content)
     {
         using var tokenResponse = await client.GetAsync("/api/security/csrf-token");
         tokenResponse.EnsureSuccessStatusCode();
@@ -231,7 +440,7 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
 
         using var request = new HttpRequestMessage(method, path)
         {
-            Content = content is null ? null : JsonContent.Create(content),
+            Content = content,
         };
         request.Headers.Add("X-CSRF-TOKEN", csrfToken.RequestToken);
         return await client.SendAsync(request);
