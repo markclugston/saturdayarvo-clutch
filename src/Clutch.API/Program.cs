@@ -6,6 +6,7 @@ using Clutch.API.Application.AvailableBalances;
 using Clutch.API.Application.Imports;
 using Clutch.API.Application.Mortgages;
 using Clutch.API.Application.Preferences;
+using Clutch.API.Application.Security;
 using Clutch.API.Application.Transactions;
 using Clutch.API.Infrastructure;
 using Clutch.API.Infrastructure.Identity;
@@ -29,12 +30,14 @@ builder.Services.AddOpenTelemetry()
         .AddMeter(PreferenceMetrics.MeterName)
         .AddMeter(AssetMetrics.MeterName)
         .AddMeter(AvailableBalanceMetrics.MeterName)
+        .AddMeter(SecurityMetrics.MeterName)
         .AddOtlpExporter());
 builder.Services.AddHealthChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddSecurityRateLimits(builder.Configuration);
 builder.Services.AddAntiforgery(options =>
 {
-    options.HeaderName = "X-CSRF-TOKEN";
+    options.HeaderName = AntiforgeryHeaderName;
     options.Cookie.Name = "__Host-Clutch.Antiforgery";
     options.Cookie.HttpOnly = true;
     options.Cookie.Path = "/";
@@ -61,8 +64,8 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthentication();
-app.UseRequestBodyLimit("/api/mortgages", MortgageEndpoints.MaximumRequestBytes);
-app.UseRequestBodyLimit("/api/assets", AssetEndpoints.MaximumRequestBytes);
+app.UseRateLimiter();
+app.UseRequestBodyLimits();
 app.Use(async (context, next) =>
 {
     var method = context.Request.Method;
@@ -73,8 +76,11 @@ app.Use(async (context, next) =>
 
     if (context.Request.Path.StartsWithSegments("/api") && isMutation)
     {
+        // Without the header, the token store would read a form body in full looking for a form
+        // token, before authorization runs. The web client always sends the header.
         var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
-        if (!await antiforgery.IsRequestValidAsync(context))
+        if (!context.Request.Headers.ContainsKey(AntiforgeryHeaderName)
+            || !await antiforgery.IsRequestValidAsync(context))
         {
             await Results.Problem(
                 title: "A valid anti-forgery token is required.",
@@ -125,4 +131,7 @@ if (builder.Configuration["AdminBootstrap:Email"] is not null
 
 app.Run();
 
-public partial class Program;
+public partial class Program
+{
+    private const string AntiforgeryHeaderName = "X-CSRF-TOKEN";
+}

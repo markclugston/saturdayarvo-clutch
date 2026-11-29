@@ -136,11 +136,20 @@ public static class ImportEndpoints
                     return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
                 }
 
+                // Ownership, the attempt limit and the declared size are checked before any of the
+                // body is received; a body without a declared size is cut off at the same limit.
+                var admission = await importReviewService.AdmitAsync(
+                    ownerUserId,
+                    accountId,
+                    request.ContentLength,
+                    cancellationToken);
+
                 if (!request.HasFormContentType)
                 {
                     throw InvalidMultipartRequest(NoFileMessage);
                 }
 
+                request.Body = new LengthLimitedStream(request.Body, admission.MaximumUploadBytes);
                 IFormCollection form;
                 try
                 {
@@ -149,8 +158,8 @@ public static class ImportEndpoints
                 catch (BadHttpRequestException exception)
                     when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
                 {
-                    // The server's own body limit, met before the file can be measured.
-                    throw UploadTooLarge();
+                    // The upload limit or the server's own body limit, met before the file can be measured.
+                    throw ImportReviewService.FileSizeLimitExceeded();
                 }
                 catch (Exception exception) when (exception is InvalidDataException or IOException)
                 {
@@ -176,7 +185,7 @@ public static class ImportEndpoints
                 await using var stream = file.OpenReadStream();
                 var response = await importReviewService.CreateAsync(
                     ownerUserId,
-                    accountId,
+                    admission,
                     stream,
                     file.Length,
                     selection,
@@ -229,7 +238,8 @@ public static class ImportEndpoints
                 return Results.Ok(response);
             })
             .WithTags("Imports")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithRequestBodyLimit(RequestBodyLimit.SmallJsonRequestBytes);
 
         return endpoints;
     }
@@ -246,16 +256,6 @@ public static class ImportEndpoints
             "The import request is invalid.",
             "Provide a CSV file and its configuration.",
             new Dictionary<string, string[]> { ["file"] = [fileError] });
-
-    private static ApiProblemException UploadTooLarge()
-    {
-        const string message = "The file exceeds the configured size limit.";
-        return new(
-            StatusCodes.Status413PayloadTooLarge,
-            "The import could not be started.",
-            message,
-            new Dictionary<string, string[]> { ["code"] = ["FileSizeLimitExceeded"], ["file"] = [message] });
-    }
 
     private static ApiProblemException CoordinationProblem(ImportCoordinationError error) =>
         error switch

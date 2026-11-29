@@ -15,7 +15,8 @@ public static class AdminImportLimitEndpoints
         var group = endpoints.MapGroup("/api/admin/import-limits")
             .WithTags("Administration")
             .RequireAuthorization(policy =>
-                policy.RequireRole(AdminBootstrapper.AdministratorRole));
+                policy.RequireRole(AdminBootstrapper.AdministratorRole))
+            .WithRequestBodyLimit(RequestBodyLimit.SmallJsonRequestBytes);
 
         group.MapGet("", async (
             ImportLimitSettingsService settingsService,

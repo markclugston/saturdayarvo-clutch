@@ -24,6 +24,9 @@ public sealed class ImportReviewService(
         "Select a CSV file configuration or enter a new one.";
     private static readonly TimeSpan ReviewLifetime = TimeSpan.FromMinutes(5);
 
+    /// <summary>Room for the upload's form fields and multipart framing beside the file.</summary>
+    public const long UploadFormAllowanceBytes = 64 * 1024;
+
     public async Task<ImportReviewResponse> CreateAsync(
         string ownerUserId,
         Guid accountId,
@@ -32,21 +35,22 @@ public sealed class ImportReviewService(
         CsvFileConfigurationSelection selection,
         CancellationToken cancellationToken)
     {
-        var account = await OwnedAccounts(ownerUserId)
-            .AsNoTracking()
-            .Where(candidate => candidate.Id == accountId)
-            .Select(candidate => new AccountImportInfo(
-                candidate.Id,
-                candidate.CurrencyCode,
-                candidate.ActiveImportId,
-                candidate.Description))
-            .SingleOrDefaultAsync(cancellationToken);
-        if (account is null)
-        {
-            throw AccountNotFound();
-        }
+        var admission = await AdmitAsync(ownerUserId, accountId, declaredUploadBytes: null, cancellationToken);
+        return await CreateAsync(ownerUserId, admission, file, fileSize, selection, cancellationToken);
+    }
 
-        var requested = ReadSelection(selection);
+    /// <summary>
+    /// Checks an upload before its body is read: account ownership, then the attempt limit (one
+    /// attempt is counted), then the declared upload size. Each refusal is the response a full
+    /// upload would get.
+    /// </summary>
+    public async Task<ImportAdmission> AdmitAsync(
+        string ownerUserId,
+        Guid accountId,
+        long? declaredUploadBytes,
+        CancellationToken cancellationToken)
+    {
+        var account = await FindAccountAsync(ownerUserId, accountId, cancellationToken);
         var limits = await GetLimitsAsync(cancellationToken);
         if (!await attemptLimiter.TryConsumeAsync(
             ownerUserId,
@@ -64,19 +68,35 @@ public sealed class ImportReviewService(
                 "RateLimitExceeded");
         }
 
+        var admission = new ImportAdmission(
+            accountId,
+            limits,
+            limits.MaxFileSizeBytes + UploadFormAllowanceBytes);
+        if (declaredUploadBytes > admission.MaximumUploadBytes)
+        {
+            await RejectFileSizeAsync(account.Description, ownerUserId, cancellationToken);
+        }
+
+        return admission;
+    }
+
+    /// <summary>Creates a review for an upload that <see cref="AdmitAsync"/> admitted.</summary>
+    public async Task<ImportReviewResponse> CreateAsync(
+        string ownerUserId,
+        ImportAdmission admission,
+        Stream file,
+        long fileSize,
+        CsvFileConfigurationSelection selection,
+        CancellationToken cancellationToken)
+    {
+        // Read again: the upload arrived after admission, and the active import may have changed.
+        var accountId = admission.AccountId;
+        var account = await FindAccountAsync(ownerUserId, accountId, cancellationToken);
+        var requested = ReadSelection(selection);
+        var limits = admission.Limits;
         if (fileSize > limits.MaxFileSizeBytes)
         {
-            await auditWriter.WriteAsync(
-                account.Description,
-                ownerUserId,
-                "FileSizeLimitExceeded",
-                cancellationToken);
-            const string tooLarge = "The file exceeds the configured size limit.";
-            throw new ApiProblemException(
-                StatusCodes.Status413PayloadTooLarge,
-                "The import could not be started.",
-                tooLarge,
-                new Dictionary<string, string[]> { ["code"] = ["FileSizeLimitExceeded"], ["file"] = [tooLarge] });
+            await RejectFileSizeAsync(account.Description, ownerUserId, cancellationToken);
         }
 
         var validationStartedAt = ImportMetrics.StartConfigurationOperation();
@@ -1039,6 +1059,44 @@ public sealed class ImportReviewService(
 
     private IQueryable<Account> OwnedAccounts(string ownerUserId) =>
         dbContext.Accounts.Where(account => account.OwnerUserId == ownerUserId);
+
+    private async Task<AccountImportInfo> FindAccountAsync(
+        string ownerUserId,
+        Guid accountId,
+        CancellationToken cancellationToken) =>
+        await OwnedAccounts(ownerUserId)
+            .AsNoTracking()
+            .Where(candidate => candidate.Id == accountId)
+            .Select(candidate => new AccountImportInfo(
+                candidate.Id,
+                candidate.CurrencyCode,
+                candidate.ActiveImportId,
+                candidate.Description))
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw AccountNotFound();
+
+    private async Task RejectFileSizeAsync(
+        string accountDescription,
+        string ownerUserId,
+        CancellationToken cancellationToken)
+    {
+        await auditWriter.WriteAsync(
+            accountDescription,
+            ownerUserId,
+            "FileSizeLimitExceeded",
+            cancellationToken);
+        throw FileSizeLimitExceeded();
+    }
+
+    public static ApiProblemException FileSizeLimitExceeded()
+    {
+        const string tooLarge = "The file exceeds the configured size limit.";
+        return new ApiProblemException(
+            StatusCodes.Status413PayloadTooLarge,
+            "The import could not be started.",
+            tooLarge,
+            new Dictionary<string, string[]> { ["code"] = ["FileSizeLimitExceeded"], ["file"] = [tooLarge] });
+    }
 
     private IQueryable<ImportReview> OwnedReviews(string ownerUserId) =>
         dbContext.ImportReviews.Where(review =>

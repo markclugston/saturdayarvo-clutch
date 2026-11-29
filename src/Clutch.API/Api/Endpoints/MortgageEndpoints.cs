@@ -15,7 +15,8 @@ public static class MortgageEndpoints
     {
         var group = endpoints.MapGroup("/api/mortgages")
             .WithTags("Mortgages")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithRequestBodyLimit(MaximumRequestBytes);
 
         group.MapGet("", async (
             ClaimsPrincipal principal,
@@ -72,7 +73,7 @@ public static class MortgageEndpoints
 
             var mortgage = await service.CreateAsync(ownerUserId, request.ToCandidate(), cancellationToken);
             return Results.Created($"/api/mortgages/{mortgage.Id}", MortgageResponse.From(mortgage));
-        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaximumRequestBytes));
+        });
 
         group.MapPut("/{id:guid}", async (
             Guid id,
@@ -98,7 +99,7 @@ public static class MortgageEndpoints
                 request.ToCandidate(),
                 cancellationToken);
             return Results.Ok(MortgageResponse.From(mortgage));
-        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaximumRequestBytes));
+        });
 
         group.MapDelete("/{id:guid}", async (
             Guid id,

@@ -15,7 +15,7 @@ public static class AssetEndpoints
         var group = endpoints.MapGroup("/api/assets")
             .WithTags("Assets")
             .RequireAuthorization()
-            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaximumRequestBytes));
+            .WithRequestBodyLimit(MaximumRequestBytes);
 
         group.MapGet("", async (
             ClaimsPrincipal principal,

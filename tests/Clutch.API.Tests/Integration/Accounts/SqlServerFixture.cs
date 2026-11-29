@@ -44,6 +44,10 @@ public sealed class SqlServerFixture : IAsyncLifetime
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:Clutch"] = connectionString,
+                    // Every test request shares one address, so the sign-in and registration
+                    // limits are raised here; AuthRateLimitTests sets its own.
+                    ["Security:RateLimits:SignInPermitLimit"] = "100000",
+                    ["Security:RateLimits:RegistrationPermitLimit"] = "100000",
                 }));
         }
     }

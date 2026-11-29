@@ -9,7 +9,8 @@ public static class CategoryNodeEndpoints
     {
         var group = endpoints.MapGroup("/api/category-nodes")
             .WithTags("Categories")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithRequestBodyLimit(RequestBodyLimit.SmallJsonRequestBytes);
 
         group.MapGet("", async (
             ClaimsPrincipal principal,

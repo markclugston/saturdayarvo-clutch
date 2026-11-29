@@ -44,6 +44,9 @@ try {
     ASPNETCORE_Kestrel__Certificates__Default__Path: certificatePath,
     ASPNETCORE_Kestrel__Certificates__Default__Password: certificatePassword,
     'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command': 'Warning',
+    // Every journey signs in from one address, so the per-address limits are raised.
+    Security__RateLimits__SignInPermitLimit: '100000',
+    Security__RateLimits__RegistrationPermitLimit: '100000',
     ...(process.env.CLUTCH_E2E_ADMIN_EMAIL && process.env.CLUTCH_E2E_ADMIN_PASSWORD
       ? {
         AdminBootstrap__Email: process.env.CLUTCH_E2E_ADMIN_EMAIL,

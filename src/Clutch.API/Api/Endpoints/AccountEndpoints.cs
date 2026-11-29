@@ -16,7 +16,8 @@ public static class AccountEndpoints
 
         var group = endpoints.MapGroup("/api/accounts")
             .WithTags("Accounts")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithRequestBodyLimit(RequestBodyLimit.SmallJsonRequestBytes);
 
         group.MapGet("", async (
             ClaimsPrincipal principal,

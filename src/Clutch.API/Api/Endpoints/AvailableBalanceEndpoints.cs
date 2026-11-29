@@ -11,7 +11,8 @@ public static class AvailableBalanceEndpoints
     {
         var group = endpoints.MapGroup("/api/accounts/{accountId:guid}/available-balances")
             .WithTags("Available Balances")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithRequestBodyLimit(RequestBodyLimit.SmallJsonRequestBytes);
 
         group.MapGet("", async (
             Guid accountId,
