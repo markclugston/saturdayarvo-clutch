@@ -18,14 +18,18 @@ public static class ImportMetrics
         Meter.CreateHistogram<double>("clutch.import.duration", "ms");
     private static readonly Histogram<double> ImportRate =
         Meter.CreateHistogram<double>("clutch.import.transactions_per_minute", "transaction/min");
-    private static readonly Counter<long> SettingCreateOutcomes =
-        Meter.CreateCounter<long>("clutch.import.setting_create.outcomes", "{setting}");
-    private static readonly Histogram<double> SettingCreateDuration =
-        Meter.CreateHistogram<double>("clutch.import.setting_create.duration", "ms");
-    private static readonly Counter<long> SettingDeleteOutcomes =
-        Meter.CreateCounter<long>("clutch.import.setting_delete.outcomes", "{setting}");
-    private static readonly Histogram<double> SettingDeleteDuration =
-        Meter.CreateHistogram<double>("clutch.import.setting_delete.duration", "ms");
+    private static readonly Counter<long> ConfigurationCreateOutcomes =
+        Meter.CreateCounter<long>("clutch.import.configuration_create.outcomes", "{configuration}");
+    private static readonly Histogram<double> ConfigurationCreateDuration =
+        Meter.CreateHistogram<double>("clutch.import.configuration_create.duration", "ms");
+    private static readonly Counter<long> ConfigurationUpdateOutcomes =
+        Meter.CreateCounter<long>("clutch.import.configuration_update.outcomes", "{configuration}");
+    private static readonly Histogram<double> ConfigurationUpdateDuration =
+        Meter.CreateHistogram<double>("clutch.import.configuration_update.duration", "ms");
+    private static readonly Counter<long> ConfigurationDeleteOutcomes =
+        Meter.CreateCounter<long>("clutch.import.configuration_delete.outcomes", "{configuration}");
+    private static readonly Histogram<double> ConfigurationDeleteDuration =
+        Meter.CreateHistogram<double>("clutch.import.configuration_delete.duration", "ms");
     private static readonly Counter<long> CoordinationOutcomes =
         Meter.CreateCounter<long>("clutch.import.coordination.outcomes", "{operation}");
     private static readonly Counter<long> CoordinationFailures =
@@ -35,18 +39,36 @@ public static class ImportMetrics
 
     public static ImportMeasurement StartImport() => new();
 
-    public static long StartSettingOperation() => Stopwatch.GetTimestamp();
+    public static long StartConfigurationOperation() => Stopwatch.GetTimestamp();
 
     public static CoordinationMeasurement StartCoordination(ImportCoordinationOperation operation) =>
         new(operation);
 
-    public static void RecordSettingCreate(string outcome, long startedAtTimestamp) =>
-        RecordSetting("setting_create", SettingCreateOutcomes, SettingCreateDuration, outcome, startedAtTimestamp);
+    public static void RecordConfigurationCreate(string outcome, long startedAtTimestamp) =>
+        RecordConfiguration(
+            "configuration_create",
+            ConfigurationCreateOutcomes,
+            ConfigurationCreateDuration,
+            outcome,
+            startedAtTimestamp);
 
-    public static void RecordSettingDelete(string outcome, long startedAtTimestamp) =>
-        RecordSetting("setting_delete", SettingDeleteOutcomes, SettingDeleteDuration, outcome, startedAtTimestamp);
+    public static void RecordConfigurationUpdate(string outcome, long startedAtTimestamp) =>
+        RecordConfiguration(
+            "configuration_update",
+            ConfigurationUpdateOutcomes,
+            ConfigurationUpdateDuration,
+            outcome,
+            startedAtTimestamp);
 
-    private static void RecordSetting(
+    public static void RecordConfigurationDelete(string outcome, long startedAtTimestamp) =>
+        RecordConfiguration(
+            "configuration_delete",
+            ConfigurationDeleteOutcomes,
+            ConfigurationDeleteDuration,
+            outcome,
+            startedAtTimestamp);
+
+    private static void RecordConfiguration(
         string operation,
         Counter<long> outcomes,
         Histogram<double> duration,

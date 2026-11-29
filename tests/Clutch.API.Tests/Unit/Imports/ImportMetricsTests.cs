@@ -49,13 +49,13 @@ public sealed class ImportMetricsTests
     [InlineData("success", false)]
     [InlineData("name_taken", false)]
     [InlineData("failed", true)]
-    public void Setting_created_metrics_emit_outcome_and_duration(string outcome, bool isFailure)
+    public void Configuration_create_metrics_emit_outcome_and_duration(string outcome, bool isFailure)
     {
-        var measurements = Capture(() => ImportMetrics.RecordSettingCreate(
+        var measurements = Capture(() => ImportMetrics.RecordConfigurationCreate(
             outcome,
-            ImportMetrics.StartSettingOperation()));
+            ImportMetrics.StartConfigurationOperation()));
 
-        AssertSettingOperation(measurements, "setting_create", outcome, isFailure);
+        AssertConfigurationOperation(measurements, "configuration_create", outcome, isFailure);
     }
 
     [Theory]
@@ -63,16 +63,33 @@ public sealed class ImportMetricsTests
     [InlineData("not_found", false)]
     [InlineData("system", false)]
     [InlineData("failed", true)]
-    public void Setting_delete_metrics_emit_outcome_and_duration(string outcome, bool isFailure)
+    public void Configuration_delete_metrics_emit_outcome_and_duration(string outcome, bool isFailure)
     {
-        var measurements = Capture(() => ImportMetrics.RecordSettingDelete(
+        var measurements = Capture(() => ImportMetrics.RecordConfigurationDelete(
             outcome,
-            ImportMetrics.StartSettingOperation()));
+            ImportMetrics.StartConfigurationOperation()));
 
-        AssertSettingOperation(measurements, "setting_delete", outcome, isFailure);
+        AssertConfigurationOperation(measurements, "configuration_delete", outcome, isFailure);
     }
 
-    private static void AssertSettingOperation(
+    [Theory]
+    [InlineData("success", false)]
+    [InlineData("unchanged", false)]
+    [InlineData("name_taken", false)]
+    [InlineData("changed", false)]
+    [InlineData("not_found", false)]
+    [InlineData("rolled_back", false)]
+    [InlineData("failed", true)]
+    public void Configuration_update_metrics_emit_outcome_and_duration(string outcome, bool isFailure)
+    {
+        var measurements = Capture(() => ImportMetrics.RecordConfigurationUpdate(
+            outcome,
+            ImportMetrics.StartConfigurationOperation()));
+
+        AssertConfigurationOperation(measurements, "configuration_update", outcome, isFailure);
+    }
+
+    private static void AssertConfigurationOperation(
         List<(string Name, string? Operation, string? Outcome, string[] TagKeys)> measurements,
         string operation,
         string outcome,

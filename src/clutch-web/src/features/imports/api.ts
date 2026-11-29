@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { ApiError, apiRequest } from '@/lib/api/client'
 import {
   ConfirmImportResponseSchema,
-  AccountImportSettingsSchema,
+  AccountCsvFileConfigurationsSchema,
   ImportReviewSchema,
   ImportStatusSchema,
   TransactionPageSchema,
@@ -27,10 +27,19 @@ export type ImportMapping = {
   balanceColumn?: number | null
 }
 
-/** A saved setting is sent by ID only; the server loads its values. */
-export type ImportSettingSelection =
-  | { settingId: string }
-  | { settingName: string; mapping: ImportMapping }
+/**
+ * An unchanged saved configuration is sent by ID only; the server loads its values. A name with
+ * values asks the server to save them: as a new configuration, or, with a user configuration's ID
+ * and the version they were changed from, as an update of it.
+ */
+export type CsvFileConfigurationSelection =
+  | { configurationId: string }
+  | {
+    configurationName: string
+    mapping: ImportMapping
+    configurationId?: string
+    configurationVersion?: number
+  }
 
 const EmptyResponseSchema = z.undefined()
 
@@ -48,14 +57,18 @@ export function getImportStatus(accountId: string, reviewId?: string, signal?: A
 export async function createImportReview(
   accountId: string,
   file: File,
-  selection: ImportSettingSelection,
+  selection: CsvFileConfigurationSelection,
 ): Promise<ImportReview> {
   const formData = new FormData()
   formData.append('file', file)
-  if ('settingId' in selection) {
-    formData.append('settingId', selection.settingId)
-  } else {
-    formData.append('settingName', selection.settingName)
+  if (selection.configurationId !== undefined) {
+    formData.append('configurationId', selection.configurationId)
+  }
+  if ('configurationName' in selection) {
+    if (selection.configurationVersion !== undefined) {
+      formData.append('configurationVersion', String(selection.configurationVersion))
+    }
+    formData.append('configurationName', selection.configurationName)
     formData.append('mapping', JSON.stringify(selection.mapping))
   }
   try {
@@ -86,16 +99,16 @@ export async function createImportReview(
   }
 }
 
-export function getAccountImportSettings(accountId: string) {
+export function getAccountCsvFileConfigurations(accountId: string) {
   return apiRequest(
-    `/api/accounts/${encodeURIComponent(accountId)}/import-settings`,
-    AccountImportSettingsSchema,
+    `/api/accounts/${encodeURIComponent(accountId)}/csv-file-configurations`,
+    AccountCsvFileConfigurationsSchema,
   )
 }
 
-export function deleteImportSetting(settingId: string): Promise<void> {
+export function deleteCsvFileConfiguration(configurationId: string): Promise<void> {
   return apiRequest(
-    `/api/import-settings/${encodeURIComponent(settingId)}`,
+    `/api/csv-file-configurations/${encodeURIComponent(configurationId)}`,
     EmptyResponseSchema,
     { method: 'DELETE' },
   )

@@ -6,14 +6,16 @@ namespace Clutch.API.Api.Endpoints;
 
 public static class ImportEndpoints
 {
+    private const string NoFileMessage = "Choose a CSV file.";
+
     public static IEndpointRouteBuilder MapImportEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet(
-            "/api/accounts/{accountId:guid}/import-settings",
+            "/api/accounts/{accountId:guid}/csv-file-configurations",
             async (
                 Guid accountId,
                 ClaimsPrincipal principal,
-                ImportSettingService importSettingService,
+                CsvFileConfigurationService configurationService,
                 CancellationToken cancellationToken) =>
             {
                 var ownerUserId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -22,21 +24,21 @@ public static class ImportEndpoints
                     return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
                 }
 
-                var settings = await importSettingService.ListAsync(
+                var configurations = await configurationService.ListAsync(
                     ownerUserId,
                     accountId,
                     cancellationToken);
-                return Results.Ok(settings);
+                return Results.Ok(configurations);
             })
             .WithTags("Imports")
             .RequireAuthorization();
 
         endpoints.MapDelete(
-            "/api/import-settings/{settingId:guid}",
+            "/api/csv-file-configurations/{configurationId:guid}",
             async (
-                Guid settingId,
+                Guid configurationId,
                 ClaimsPrincipal principal,
-                ImportSettingService importSettingService,
+                CsvFileConfigurationService configurationService,
                 CancellationToken cancellationToken) =>
             {
                 var ownerUserId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -45,7 +47,7 @@ public static class ImportEndpoints
                     return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
                 }
 
-                await importSettingService.DeleteAsync(ownerUserId, settingId, cancellationToken);
+                await configurationService.DeleteAsync(ownerUserId, configurationId, cancellationToken);
                 return Results.NoContent();
             })
             .WithTags("Imports")
@@ -125,6 +127,7 @@ public static class ImportEndpoints
                 HttpRequest request,
                 ClaimsPrincipal principal,
                 ImportReviewService importReviewService,
+                ILoggerFactory loggerFactory,
                 CancellationToken cancellationToken) =>
             {
                 var ownerUserId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -135,7 +138,7 @@ public static class ImportEndpoints
 
                 if (!request.HasFormContentType)
                 {
-                    throw InvalidMultipartRequest();
+                    throw InvalidMultipartRequest(NoFileMessage);
                 }
 
                 IFormCollection form;
@@ -143,21 +146,32 @@ public static class ImportEndpoints
                 {
                     form = await request.ReadFormAsync(cancellationToken);
                 }
-                catch (InvalidDataException)
+                catch (BadHttpRequestException exception)
+                    when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
                 {
-                    throw InvalidMultipartRequest();
+                    // The server's own body limit, met before the file can be measured.
+                    throw UploadTooLarge();
+                }
+                catch (Exception exception) when (exception is InvalidDataException or IOException)
+                {
+                    // A malformed or cut off body. Logged, as an I/O failure can also be the server's.
+                    loggerFactory.CreateLogger(typeof(ImportEndpoints)).LogWarning(
+                        "An import upload could not be read because of {ExceptionType}.",
+                        exception.GetType().Name);
+                    throw InvalidMultipartRequest("The uploaded file could not be read.");
                 }
 
                 var file = form.Files.GetFile("file");
                 if (file is null)
                 {
-                    throw InvalidMultipartRequest();
+                    throw InvalidMultipartRequest(NoFileMessage);
                 }
 
-                var selection = new ImportSettingSelection(
-                    FormValue(form, "settingId"),
-                    FormValue(form, "settingName"),
-                    FormValue(form, "mapping"));
+                var selection = new CsvFileConfigurationSelection(
+                    FormValue(form, "configurationId"),
+                    FormValue(form, "configurationName"),
+                    FormValue(form, "mapping"),
+                    FormValue(form, "configurationVersion"));
 
                 await using var stream = file.OpenReadStream();
                 var response = await importReviewService.CreateAsync(
@@ -226,11 +240,22 @@ public static class ImportEndpoints
     private static string? FormValue(IFormCollection form, string name) =>
         form.TryGetValue(name, out var value) ? value.ToString() : null;
 
-    private static ApiProblemException InvalidMultipartRequest() =>
+    private static ApiProblemException InvalidMultipartRequest(string fileError) =>
         new(
             StatusCodes.Status400BadRequest,
             "The import request is invalid.",
-            "Provide a CSV file and import settings.");
+            "Provide a CSV file and its configuration.",
+            new Dictionary<string, string[]> { ["file"] = [fileError] });
+
+    private static ApiProblemException UploadTooLarge()
+    {
+        const string message = "The file exceeds the configured size limit.";
+        return new(
+            StatusCodes.Status413PayloadTooLarge,
+            "The import could not be started.",
+            message,
+            new Dictionary<string, string[]> { ["code"] = ["FileSizeLimitExceeded"], ["file"] = [message] });
+    }
 
     private static ApiProblemException CoordinationProblem(ImportCoordinationError error) =>
         error switch

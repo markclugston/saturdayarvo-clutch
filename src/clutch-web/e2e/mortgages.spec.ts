@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
-import { test, expect, enterNewImportSettings } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 
@@ -369,15 +369,9 @@ async function importBalanceStatement(page: Page) {
       ['Date,Description,Amount,Balance', '2000-01-15,First,10.00,1000.00', '2000-02-15,Second,20.00,900.00'].join('\n'),
     ),
   })
-  await enterNewImportSettings(page)
-  await page.getByLabel('Transaction Date Column').selectOption('0')
-  await page.getByLabel('Description Column').selectOption('1')
-  await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-  await page.getByLabel('Signed Amount Column').selectOption('2')
-  await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-  await page.getByLabel('Number Format Used in This File').selectOption('dot-decimal-comma-grouping')
+  await enterSignedConfiguration(page)
   await page.getByLabel('Balance Column (Optional)').selectOption('3')
-  await page.getByRole('button', { name: 'Review Import' }).click()
+  await saveAndReviewButton(page).click()
   await page.getByRole('button', { name: 'Confirm Import' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'transactions imported successfully' })).toBeVisible()
   await page.getByRole('button', { name: 'Return to Account' }).click()

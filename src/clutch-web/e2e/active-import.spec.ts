@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
-import { enterNewImportSettings } from './fixtures.js'
+import { enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
 import AxeBuilder from '@axe-core/playwright'
 
 test.skip(!process.env.CLUTCH_E2E_RESOURCE_NAME, 'Run with playwright.active-import.config.ts for isolated API/SQL Server.')
@@ -35,7 +35,7 @@ async function createPreview(context: BrowserContext, accountId: string) {
   const response = await context.request.post(`/api/accounts/${accountId}/import-reviews`, {
     headers: await csrf(context),
     multipart: {
-      settingName: `Preview ${randomUUID()}`,
+      configurationName: `Preview ${randomUUID()}`,
       mapping: JSON.stringify(mapping),
       file: { name: 'transactions.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Description,Amount\n2026-01-15,Market,12.50') },
     },
@@ -76,14 +76,8 @@ for (const restored of [false, true]) {
         name: 'transactions.csv', mimeType: 'text/csv',
         buffer: Buffer.from('Date,Description,Amount\n2026-01-15,Market,12.50'),
       })
-      await enterNewImportSettings(affected)
-      await affected.getByLabel('Transaction Date Column').selectOption('0')
-      await affected.getByLabel('Description Column').selectOption('1')
-      await affected.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-      await affected.getByLabel('Signed Amount Column').selectOption('2')
-      await affected.getByLabel('Incoming Transactions Use').selectOption('Positive')
-      await affected.getByLabel('Number Format Used in This File').selectOption('dot-decimal-comma-grouping')
-      await affected.getByRole('button', { name: 'Review Import', exact: true }).click()
+      await enterSignedConfiguration(affected)
+      await saveAndReviewButton(affected).click()
       await expect(affected.getByRole('button', { name: 'Confirm Import' })).toBeEnabled()
       if (restored) {
         await owner.setOffline(true)

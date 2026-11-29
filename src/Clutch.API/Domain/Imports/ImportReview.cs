@@ -25,8 +25,8 @@ public sealed class ImportReview
         DateTimeOffset expiresAtUtc,
         int schemaVersion,
         string mappingJson,
-        Guid? importSettingId,
-        string? newImportSettingName)
+        Guid? csvFileConfigurationId,
+        string? newCsvFileConfigurationName)
     {
         if (id == Guid.Empty
             || accountId == Guid.Empty
@@ -34,12 +34,12 @@ public sealed class ImportReview
             || expiresAtUtc <= createdAtUtc
             || schemaVersion <= 0
             || string.IsNullOrWhiteSpace(mappingJson)
-            // Exactly one setting source: a saved setting, or the name of new settings.
-            || (importSettingId is null) == (newImportSettingName is null)
-            || importSettingId == Guid.Empty
-            || (newImportSettingName is not null
-                && (ImportSettingName.Validate(newImportSettingName) is not null
-                    || newImportSettingName != newImportSettingName.Trim())))
+            // Exactly one source: a saved configuration, or the name of one to create on confirmation.
+            || (csvFileConfigurationId is null) == (newCsvFileConfigurationName is null)
+            || csvFileConfigurationId == Guid.Empty
+            || (newCsvFileConfigurationName is not null
+                && (CsvFileConfigurationName.Validate(newCsvFileConfigurationName) is not null
+                    || newCsvFileConfigurationName != newCsvFileConfigurationName.Trim())))
         {
             throw new ArgumentException("The import review is invalid.");
         }
@@ -52,8 +52,8 @@ public sealed class ImportReview
         ExpiresAtUtc = expiresAtUtc;
         SchemaVersion = schemaVersion;
         MappingJson = mappingJson;
-        ImportSettingId = importSettingId;
-        NewImportSettingName = newImportSettingName;
+        CsvFileConfigurationId = csvFileConfigurationId;
+        NewCsvFileConfigurationName = newCsvFileConfigurationName;
     }
 
     public Guid Id { get; private set; }
@@ -72,11 +72,14 @@ public sealed class ImportReview
 
     public string? MappingJson { get; private set; }
 
-    /// <summary>The saved setting reviewed; it may since have been deleted.</summary>
-    public Guid? ImportSettingId { get; private set; }
+    /// <summary>The configuration used or saved for this review; it may since have changed or been deleted.</summary>
+    public Guid? CsvFileConfigurationId { get; private set; }
 
-    /// <summary>The name of the settings to create when the import is confirmed.</summary>
-    public string? NewImportSettingName { get; private set; }
+    /// <summary>
+    /// The name of the configuration to create on confirmation. Only reviews staged before
+    /// configurations were saved at review creation have one.
+    /// </summary>
+    public string? NewCsvFileConfigurationName { get; private set; }
 
     public bool DuplicateConfirmationRequired { get; private set; }
 
@@ -171,8 +174,8 @@ public sealed class ImportReview
         EndedAtUtc = endedAtUtc;
         SchemaVersion = null;
         MappingJson = null;
-        ImportSettingId = null;
-        NewImportSettingName = null;
+        CsvFileConfigurationId = null;
+        NewCsvFileConfigurationName = null;
         DuplicateConfirmationRequired = false;
         rows.Clear();
         return true;

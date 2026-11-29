@@ -91,7 +91,7 @@ public static class DependencyInjection
         services.AddScoped<ImportStateService>();
         services.AddScoped<ImportReviewService>();
         services.AddScoped<ConfirmImportService>();
-        services.AddScoped<ImportSettingService>();
+        services.AddScoped<CsvFileConfigurationService>();
         services.AddScoped<ImportLimitSettingsService>();
         services.AddScoped<ThemePreferenceService>();
         services.AddScoped<NavigationPreferenceService>();

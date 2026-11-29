@@ -1,4 +1,4 @@
-// Labels shared by the settings entry form and the settings details view.
+// Labels and options of the CSV file configuration panel.
 import type { CurrencyAmountFormat } from '@/lib/api/schemas'
 
 export const importMappingLabels = {

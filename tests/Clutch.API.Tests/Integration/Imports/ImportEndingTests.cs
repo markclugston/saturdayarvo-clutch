@@ -337,7 +337,8 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
         Assert.NotNull(original);
         var ownerUserId = await GetOwnerIdAsync(account.Id);
         // Saved before the ending transaction holds its locks.
-        var replacementSettingId = await ImportSettingSeed.ForAccountAsync(fixture, account.Id, SignedMapping());
+        var replacementConfigurationId =
+            await CsvFileConfigurationSeed.ForAccountAsync(fixture, account.Id, SignedMapping());
         var endingBarrier = new EndingSaveChangesBarrier();
         await using var endingDb = CreateDbContext(endingBarrier);
         var ending = CreateReviewService(endingDb)
@@ -353,7 +354,7 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
             account.Id,
             file,
             csv.Length,
-            ImportSettingSelection.Saved(replacementSettingId),
+            CsvFileConfigurationSelection.Saved(replacementConfigurationId),
             CancellationToken.None);
         await createBarrier.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(replacementTask.IsCompleted);
@@ -393,7 +394,7 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
     }
 
     private static ImportReviewService CreateReviewService(AppDbContext db) =>
-        ImportSettingSeed.ReviewService(db, new AllowImportAttempts());
+        CsvFileConfigurationSeed.ReviewService(db, new AllowImportAttempts());
 
     private static ImportMapping SignedMapping() =>
         new(
@@ -406,7 +407,7 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
             NumberFormat: "dot-decimal-comma-grouping");
 
     private static ConfirmImportService CreateConfirmService(AppDbContext db) =>
-        ImportSettingSeed.ConfirmService(db, new AllowImportAttempts());
+        CsvFileConfigurationSeed.ConfirmService(db, new AllowImportAttempts());
 
     private async Task<ImportCoordinationOutcome<bool>> EndReviewAsync(
         string ownerUserId,
@@ -475,9 +476,9 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
             "file",
             "transactions.csv");
         content.Add(
-            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, mapping))
+            new StringContent((await CsvFileConfigurationSeed.ForAccountAsync(fixture, accountId, mapping))
                 .ToString()),
-            "settingId");
+            "configurationId");
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             $"/api/accounts/{accountId}/import-reviews")

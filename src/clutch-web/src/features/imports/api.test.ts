@@ -4,15 +4,15 @@ import {
   confirmImportReview,
   cancelActiveImportReview,
   createImportReview,
-  deleteImportSetting,
-  getAccountImportSettings,
+  deleteCsvFileConfiguration,
+  getAccountCsvFileConfigurations,
   getImportStatus,
   type ImportMapping,
 } from './api'
 
 const reviewId = '550e8400-e29b-41d4-a716-446655440002'
 const accountId = '550e8400-e29b-41d4-a716-446655440000'
-const settingId = '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11'
+const configurationId = '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11'
 const mapping: ImportMapping = {
   dateColumn: 0,
   descriptionColumn: 1,
@@ -140,7 +140,7 @@ it.each([204, 500])('cancels the specific review after an invalid 201 response (
     throw new Error(`Unexpected request: ${path}`)
   }))
 
-  await expect(createImportReview(accountId, new File(['csv'], 'file.csv'), { settingId }))
+  await expect(createImportReview(accountId, new File(['csv'], 'file.csv'), { configurationId }))
     .rejects.toThrow(cleanupStatus === 204 ? 'invalid response' : 'could not be cancelled')
   expect(requests).toContain(`DELETE /api/import-reviews/${reviewId}`)
 })
@@ -156,41 +156,44 @@ it('does not cancel an arbitrary location from an invalid response', async () =>
     return Response.json({}, { status: 201, headers: { Location: '/api/import-reviews/not-a-guid' } })
   }))
 
-  await expect(createImportReview(accountId, new File(['csv'], 'file.csv'), { settingId }))
+  await expect(createImportReview(accountId, new File(['csv'], 'file.csv'), { configurationId }))
     .rejects.toThrow('invalid response')
   expect(requests).toHaveLength(2)
 })
 
 it.each([
-  { rememberedSettingId: null, settings: [] },
-  { rememberedSettingId: settingId, settings: [{ id: settingId, name: 'Bankwest', isSystem: true, mapping }] },
-])('retrieves a validated account settings response: %j', async (settings) => {
-  const fetchMock = vi.fn(async () => Response.json(settings))
+  { rememberedConfigurationId: null, configurations: [] },
+  {
+    rememberedConfigurationId: configurationId,
+    configurations: [{ id: configurationId, name: 'Bankwest', isSystem: true, version: 1, mapping }],
+  },
+])('retrieves a validated list of the account’s configurations: %j', async (list) => {
+  const fetchMock = vi.fn(async () => Response.json(list))
   vi.stubGlobal('fetch', fetchMock)
 
-  await expect(getAccountImportSettings(accountId)).resolves.toEqual(settings)
+  await expect(getAccountCsvFileConfigurations(accountId)).resolves.toEqual(list)
   expect(fetchMock).toHaveBeenCalledWith(
-    `/api/accounts/${accountId}/import-settings`,
+    `/api/accounts/${accountId}/csv-file-configurations`,
     expect.objectContaining({ method: 'GET' }),
   )
 })
 
-it('preserves a settings retrieval problem as an ApiError', async () => {
+it('preserves a configuration retrieval problem as an ApiError', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({
     status: 500,
     title: 'An unexpected error occurred.',
   }, { status: 500, headers: { 'Content-Type': 'application/problem+json' } })))
 
-  await expect(getAccountImportSettings(accountId)).rejects.toMatchObject({
+  await expect(getAccountCsvFileConfigurations(accountId)).rejects.toMatchObject({
     name: 'ApiError',
     status: 500,
   })
 })
 
-it('rejects malformed saved settings instead of treating them as empty', async () => {
+it('rejects malformed saved configurations instead of treating them as empty', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ mapping: { dateColumn: -1 } })))
 
-  await expect(getAccountImportSettings(accountId)).rejects.toThrow('invalid response')
+  await expect(getAccountCsvFileConfigurations(accountId)).rejects.toThrow('invalid response')
 })
 
 async function postedReviewForm(selection: Parameters<typeof createImportReview>[2]) {
@@ -207,47 +210,95 @@ async function postedReviewForm(selection: Parameters<typeof createImportReview>
   return body!
 }
 
-it('sends only the ID of a saved setting with the file', async () => {
-  const form = await postedReviewForm({ settingId })
+it('sends only the ID of a saved configuration with the file', async () => {
+  const form = await postedReviewForm({ configurationId })
 
   expect(form.has('file')).toBe(true)
-  expect(form.get('settingId')).toBe(settingId)
-  expect(form.has('settingName')).toBe(false)
+  expect(form.get('configurationId')).toBe(configurationId)
+  expect(form.has('configurationName')).toBe(false)
   expect(form.has('mapping')).toBe(false)
 })
 
-it('sends the name and values of new settings with the file', async () => {
-  const form = await postedReviewForm({ settingName: 'My Bank', mapping })
+it.each([
+  ['a new configuration', {}, ['configurationName', 'file', 'mapping']],
+  [
+    'changes from a system configuration',
+    { configurationId },
+    ['configurationId', 'configurationName', 'file', 'mapping'],
+  ],
+  [
+    'changes from a user configuration',
+    { configurationId, configurationVersion: 3 },
+    ['configurationId', 'configurationName', 'configurationVersion', 'file', 'mapping'],
+  ],
+])('sends the name and values of %s with the file', async (_case, source, fields) => {
+  const form = await postedReviewForm({ ...source, configurationName: 'My Bank', mapping })
 
-  expect(form.has('file')).toBe(true)
-  expect(form.has('settingId')).toBe(false)
-  expect(form.get('settingName')).toBe('My Bank')
+  const sent: string[] = []
+  form.forEach((_value, key) => sent.push(key))
+  expect(sent.sort()).toEqual(fields)
+  expect(form.get('configurationName')).toBe('My Bank')
   expect(JSON.parse(String(form.get('mapping')))).toEqual(mapping)
+  if ('configurationId' in source) {
+    expect(form.get('configurationId')).toBe(configurationId)
+  }
+  if ('configurationVersion' in source) {
+    expect(form.get('configurationVersion')).toBe('3')
+  }
 })
 
-it('deletes one setting by its ID', async () => {
+it('reads the ID of the configuration the review used or saved', async () => {
+  const review = {
+    id: reviewId,
+    accountId,
+    currencyCode: 'AUD',
+    rowCount: 1,
+    importRowCount: 1,
+    duplicateConfirmationRequired: false,
+    expiresAtUtc,
+    configurationId,
+    rows: [{
+      sourceRowNumber: 2,
+      transactionDate: '2025-01-15',
+      description: 'Market',
+      amount: '10',
+      direction: 'Outgoing',
+      isPossibleDuplicate: false,
+      isExcluded: false,
+    }],
+  }
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === '/api/security/csrf-token'
+      ? Response.json({ requestToken: 'token' })
+      : Response.json(review, { status: 201 })))
+
+  await expect(createImportReview(accountId, new File(['csv'], 'file.csv'), { configurationId }))
+    .resolves.toMatchObject({ configurationId })
+})
+
+it('deletes one configuration by its ID', async () => {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
     String(input) === '/api/security/csrf-token'
       ? Response.json({ requestToken: 'token' })
       : new Response(null, { status: 204 }))
   vi.stubGlobal('fetch', fetchMock)
 
-  await expect(deleteImportSetting(settingId)).resolves.toBeUndefined()
+  await expect(deleteCsvFileConfiguration(configurationId)).resolves.toBeUndefined()
   expect(fetchMock).toHaveBeenCalledWith(
-    `/api/import-settings/${settingId}`,
+    `/api/csv-file-configurations/${configurationId}`,
     expect.objectContaining({ method: 'DELETE' }),
   )
 })
 
-it('preserves why a setting could not be deleted', async () => {
+it('preserves why a configuration could not be deleted', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
     String(input) === '/api/security/csrf-token'
       ? Response.json({ requestToken: 'token' })
-      : Response.json({ errors: { code: ['ImportSettingUnavailable'] } }, { status: 404 })))
+      : Response.json({ errors: { code: ['CsvFileConfigurationUnavailable'] } }, { status: 404 })))
 
-  await expect(deleteImportSetting(settingId)).rejects.toMatchObject({
+  await expect(deleteCsvFileConfiguration(configurationId)).rejects.toMatchObject({
     status: 404,
-    problem: { errors: { code: ['ImportSettingUnavailable'] } },
+    problem: { errors: { code: ['CsvFileConfigurationUnavailable'] } },
   })
 })
 

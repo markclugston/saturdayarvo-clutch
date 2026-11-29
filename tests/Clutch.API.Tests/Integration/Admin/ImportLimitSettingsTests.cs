@@ -204,9 +204,9 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
             IncomingSign: IncomingSign.Positive,
             NumberFormat: "dot-decimal-comma-grouping");
         content.Add(
-            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, mapping))
+            new StringContent((await CsvFileConfigurationSeed.ForAccountAsync(fixture, accountId, mapping))
                 .ToString()),
-            "settingId");
+            "configurationId");
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post,

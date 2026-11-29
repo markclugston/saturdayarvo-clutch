@@ -51,6 +51,8 @@ export const ImportReviewSchema = z.object({
   importRowCount: z.number().int().nonnegative(),
   duplicateConfirmationRequired: z.boolean(),
   expiresAtUtc: z.iso.datetime({ offset: true }),
+  /** The configuration used or saved for this review. */
+  configurationId: z.uuid(),
   rows: z.array(ImportReviewRowSchema),
 })
 
@@ -119,17 +121,19 @@ export const ImportMappingSchema = z.object({
   balanceColumn: z.number().int().nonnegative().nullable().optional(),
 }).strict()
 
-export const ImportSettingSchema = z.object({
+export const CsvFileConfigurationSchema = z.object({
   id: z.uuid(),
   name: z.string().min(1).max(100),
   isSystem: z.boolean(),
+  /** Sent back with a change, so one made from older values is refused. */
+  version: z.number().int().positive(),
   /** Null when the stored values cannot be read. */
   mapping: ImportMappingSchema.nullable(),
 })
 
-export const AccountImportSettingsSchema = z.object({
-  rememberedSettingId: z.uuid().nullable(),
-  settings: z.array(ImportSettingSchema),
+export const AccountCsvFileConfigurationsSchema = z.object({
+  rememberedConfigurationId: z.uuid().nullable(),
+  configurations: z.array(CsvFileConfigurationSchema),
 })
 
 export const TransactionSchema = z.object({
@@ -332,8 +336,8 @@ export type CurrencyAmountFormat = z.infer<typeof CurrencyAmountFormatSchema>
 export type Account = z.infer<typeof AccountSchema>
 export type ImportReview = z.infer<typeof ImportReviewSchema>
 export type ImportReviewRow = z.infer<typeof ImportReviewRowSchema>
-export type AccountImportSettings = z.infer<typeof AccountImportSettingsSchema>
-export type ImportSetting = z.infer<typeof ImportSettingSchema>
+export type AccountCsvFileConfigurations = z.infer<typeof AccountCsvFileConfigurationsSchema>
+export type CsvFileConfiguration = z.infer<typeof CsvFileConfigurationSchema>
 export type TransactionItem = z.infer<typeof TransactionSchema>
 export type TransactionPage = z.infer<typeof TransactionPageSchema>
 export type AvailableBalanceItem = z.infer<typeof AvailableBalanceItemSchema>

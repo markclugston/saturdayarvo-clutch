@@ -17,12 +17,10 @@ public sealed class ConfirmImportService(
     ImportAuditWriter auditWriter,
     ImportReviewService importReviewService,
     ImportStateService importStateService,
-    ImportSettingService importSettingService,
+    CsvFileConfigurationService configurationService,
     TimeProvider timeProvider,
     ILogger<ConfirmImportService> logger)
 {
-    private const string NameIndexName = "IX_ImportSettings_OwnerUserId_Name";
-
     public async Task<ConfirmImportResponse> ConfirmAsync(
         string ownerUserId,
         Guid reviewId,
@@ -232,13 +230,14 @@ public sealed class ConfirmImportService(
 
         if (review.SchemaVersion is null
             || review.MappingJson is null
-            // A review has exactly one setting source; one staged before named settings has none.
-            || (review.ImportSettingId is null) == (review.NewImportSettingName is null))
+            // A review has exactly one configuration source; one staged before named configurations
+            // has none.
+            || (review.CsvFileConfigurationId is null) == (review.NewCsvFileConfigurationName is null))
         {
             return await RollbackOutcomeAsync(transaction, InvalidStagedData());
         }
 
-        var mapping = ImportMappingSettingsSerializer.Deserialize(
+        var mapping = ImportMappingSerializer.Deserialize(
             review.SchemaVersion.Value,
             review.MappingJson);
         if (mapping is null)
@@ -301,36 +300,37 @@ public sealed class ConfirmImportService(
             }
         }
 
-        // The setting row is written or locked before the account row is saved. Deletion takes
-        // the locks in the same order, which avoids deadlock.
-        long? settingCreationStartedAt = null;
-        Guid? rememberedSettingId;
-        if (review.NewImportSettingName is { } newSettingName)
+        // The configuration row is written or locked before the account row is saved. Deletion and
+        // review creation take the locks in the same order, which avoids deadlock.
+        long? configurationCreationStartedAt = null;
+        Guid? rememberedConfigurationId;
+        // Only a review staged before configurations were saved at review creation has a new name.
+        if (review.NewCsvFileConfigurationName is { } newConfigurationName)
         {
-            settingCreationStartedAt = ImportMetrics.StartSettingOperation();
-            rememberedSettingId = await TryCreateSettingAsync(
+            configurationCreationStartedAt = ImportMetrics.StartConfigurationOperation();
+            rememberedConfigurationId = await TryCreateConfigurationAsync(
                 ownerUserId,
-                newSettingName,
+                newConfigurationName,
                 mapping,
                 now,
-                settingCreationStartedAt.Value,
+                configurationCreationStartedAt.Value,
                 cancellationToken);
-            if (rememberedSettingId is null)
+            if (rememberedConfigurationId is null)
             {
-                ImportMetrics.RecordSettingCreate("name_taken", settingCreationStartedAt.Value);
-                return await RollbackOutcomeAsync(transaction, ImportSettingNameTaken());
+                ImportMetrics.RecordConfigurationCreate("name_taken", configurationCreationStartedAt.Value);
+                return await RollbackOutcomeAsync(transaction, ConfigurationNameTaken());
             }
         }
         else
         {
-            rememberedSettingId = await LockSavedSettingAsync(
+            rememberedConfigurationId = await LockSavedConfigurationAsync(
                 ownerUserId,
-                review.ImportSettingId!.Value,
+                review.CsvFileConfigurationId!.Value,
                 cancellationToken);
         }
 
         dbContext.Transactions.AddRange(transactions);
-        account.RememberImportSetting(rememberedSettingId);
+        account.RememberCsvFileConfiguration(rememberedConfigurationId);
         account.MarkSuccessfulImport(now);
         if (!account.TryReleaseImport(review.Id))
         {
@@ -345,9 +345,9 @@ public sealed class ConfirmImportService(
             now);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        if (settingCreationStartedAt is { } startedAt)
+        if (configurationCreationStartedAt is { } startedAt)
         {
-            ImportMetrics.RecordSettingCreate("success", startedAt);
+            ImportMetrics.RecordConfigurationCreate("success", startedAt);
         }
 
         return ConfirmOutcome.Succeeded(
@@ -355,7 +355,7 @@ public sealed class ConfirmImportService(
     }
 
     // Returns null when the name is already visible to the user.
-    private async Task<Guid?> TryCreateSettingAsync(
+    private async Task<Guid?> TryCreateConfigurationAsync(
         string ownerUserId,
         string name,
         ImportMapping mapping,
@@ -363,65 +363,69 @@ public sealed class ConfirmImportService(
         long startedAtTimestamp,
         CancellationToken cancellationToken)
     {
-        var setting = ImportSetting.CreateUserSetting(
+        var configuration = CsvFileConfiguration.CreateUserConfiguration(
             ownerUserId,
             name,
-            ImportMappingSettingsSerializer.CurrentSchemaVersion,
-            ImportMappingSettingsSerializer.Serialize(mapping),
+            ImportMappingSerializer.CurrentSchemaVersion,
+            ImportMappingSerializer.Serialize(mapping),
             now);
         try
         {
-            if (await importSettingService.NameExistsAsync(ownerUserId, setting.Name, cancellationToken))
+            if (await configurationService.NameExistsAsync(
+                ownerUserId, configuration.Name, null, cancellationToken))
             {
                 return null;
             }
 
-            dbContext.ImportSettings.Add(setting);
+            dbContext.CsvFileConfigurations.Add(configuration);
             dbContext.Audits.Add(new Audit(
                 ownerUserId,
                 now,
-                Audit.ImportSettingCreated,
-                $"Import setting {setting.Id} named {setting.Name} was created."));
+                Audit.CsvFileConfigurationCreated,
+                $"CSV file configuration {configuration.Id} named {configuration.Name} was created."));
             await dbContext.SaveChangesAsync(cancellationToken);
-            return setting.Id;
+            return configuration.Id;
         }
-        catch (DbUpdateException exception)
-            when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql
-                && sql.Message.Contains(NameIndexName, StringComparison.Ordinal))
+        catch (DbUpdateException exception) when (CsvFileConfigurationService.IsNameTaken(exception))
         {
             // Another confirmation saved the name after the check above.
             return null;
         }
         catch (Exception exception) when (exception is DbUpdateException or SqlException)
         {
-            logger.LogWarning("Import settings could not be saved as part of the import transaction.");
-            ImportMetrics.RecordSettingCreate("failed", startedAtTimestamp);
+            logger.LogWarning("A CSV file configuration could not be saved as part of the import transaction.");
+            ImportMetrics.RecordConfigurationCreate("failed", startedAtTimestamp);
             throw;
         }
     }
 
-    // Returns the ID to remember, or null when the setting has been deleted since the review.
-    private async Task<Guid?> LockSavedSettingAsync(
+    // Returns the ID to remember, or null when the configuration has been deleted since the review.
+    private async Task<Guid?> LockSavedConfigurationAsync(
         string ownerUserId,
-        Guid settingId,
+        Guid configurationId,
         CancellationToken cancellationToken)
     {
-        // A no-op update holds the user's setting until commit, so it cannot be deleted
+        // A no-op update holds the user's configuration until commit, so it cannot be deleted
         // between this check and the account update.
-        var locked = await dbContext.ImportSettings
-            .Where(setting => setting.Id == settingId && setting.OwnerUserId == ownerUserId)
+        var locked = await dbContext.CsvFileConfigurations
+            .Where(configuration =>
+                configuration.Id == configurationId && configuration.OwnerUserId == ownerUserId)
             .ExecuteUpdateAsync(
-                setters => setters.SetProperty(setting => setting.Name, setting => setting.Name),
+                setters => setters.SetProperty(
+                    configuration => configuration.Name,
+                    configuration => configuration.Name),
                 cancellationToken);
         if (locked == 1)
         {
-            return settingId;
+            return configurationId;
         }
 
-        var isSystem = await dbContext.ImportSettings
+        var isSystem = await dbContext.CsvFileConfigurations
             .AsNoTracking()
-            .AnyAsync(setting => setting.Id == settingId && setting.OwnerUserId == null, cancellationToken);
-        return isSystem ? settingId : null;
+            .AnyAsync(
+                configuration => configuration.Id == configurationId && configuration.OwnerUserId == null,
+                cancellationToken);
+        return isSystem ? configurationId : null;
     }
 
     private async Task<ConfirmOutcome> RollbackOutcomeAsync(
@@ -507,15 +511,15 @@ public sealed class ConfirmImportService(
                     .ToArray(),
             });
 
-    private static ApiProblemException ImportSettingNameTaken() =>
+    private static ApiProblemException ConfigurationNameTaken() =>
         new(
             StatusCodes.Status409Conflict,
             "The import was not saved.",
-            "A setting with this name already exists. Start the import again and enter a different name.",
+            "A configuration with this name already exists. Start the import again and enter a different name.",
             new Dictionary<string, string[]>
             {
-                ["code"] = ["ImportSettingNameTaken"],
-                ["settingName"] = [ImportSettingName.DuplicateMessage],
+                ["code"] = [CsvFileConfigurationService.NameTakenCode],
+                ["configurationName"] = [CsvFileConfigurationName.DuplicateMessage],
             });
 
     private static ApiProblemException InvalidStagedData() =>

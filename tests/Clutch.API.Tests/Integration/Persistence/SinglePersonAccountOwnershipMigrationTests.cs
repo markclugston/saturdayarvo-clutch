@@ -67,7 +67,7 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
             Assert.Equal(firstUserId, ownersByAccountId[firstAccountId]);
             Assert.Equal(secondUserId, ownersByAccountId[secondAccountId]);
             Assert.Equal(2, await dbContext.Transactions.CountAsync());
-            Assert.Equal(0, await dbContext.Accounts.CountAsync(account => account.ImportSettingId != null));
+            Assert.Equal(0, await dbContext.Accounts.CountAsync(account => account.CsvFileConfigurationId != null));
             Assert.Equal(2, await dbContext.ImportReviews.CountAsync());
             Assert.Equal(2, await dbContext.ImportReviewRows.CountAsync());
             Assert.Equal(0, await dbContext.Database.SqlQuery<int>(
@@ -144,9 +144,9 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                     reviewId,
                     legacyOwnerUserId);
 
-                var importSettings = ImportSettingSeed.SettingService(dbContext);
+                var configurations = CsvFileConfigurationSeed.ConfigurationService(dbContext);
                 await Assert.ThrowsAsync<ApiProblemException>(
-                    () => importSettings.ListAsync(
+                    () => configurations.ListAsync(
                         ownerUserId,
                         accountId,
                         CancellationToken.None));
@@ -187,14 +187,14 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                     ownerUserId,
                     accountId,
                     CancellationToken.None));
-                var settingsService = ImportSettingSeed.SettingService(dbContext);
-                Assert.Null((await settingsService.ListAsync(
+                var configurationService = CsvFileConfigurationSeed.ConfigurationService(dbContext);
+                Assert.Null((await configurationService.ListAsync(
                     ownerUserId,
                     accountId,
-                    CancellationToken.None)).RememberedSettingId);
+                    CancellationToken.None)).RememberedConfigurationId);
                 var otherUserId = Guid.NewGuid().ToString("N");
                 await Assert.ThrowsAsync<ApiProblemException>(
-                    () => settingsService.ListAsync(
+                    () => configurationService.ListAsync(
                         otherUserId,
                         accountId,
                         CancellationToken.None));
@@ -249,7 +249,7 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
             .Options);
 
     private static ImportReviewService CreateImportReviewService(AppDbContext dbContext) =>
-        ImportSettingSeed.ReviewService(dbContext, Substitute.For<IImportAttemptLimiter>());
+        CsvFileConfigurationSeed.ReviewService(dbContext, Substitute.For<IImportAttemptLimiter>());
 
     private static async Task AssertImportRecordsPreservedAsync(
         AppDbContext dbContext,
@@ -266,8 +266,8 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
         Assert.Single(review.Rows);
         Assert.Equal("Legacy imported row", review.Rows.Single().Description);
         Assert.NotNull(review.MappingJson);
-        Assert.Equal(ImportMappingSettingsSerializer.CurrentSchemaVersion, review.SchemaVersion);
-        var mapping = ImportMappingSettingsSerializer.Deserialize(review.SchemaVersion!.Value, review.MappingJson);
+        Assert.Equal(ImportMappingSerializer.CurrentSchemaVersion, review.SchemaVersion);
+        var mapping = ImportMappingSerializer.Deserialize(review.SchemaVersion!.Value, review.MappingJson);
         Assert.NotNull(mapping);
         Assert.Equal(2, mapping.SignedAmountColumn);
         Assert.Equal("yyyy-MM-dd", mapping.DateFormat);
@@ -328,14 +328,14 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO ImportReviews (Id, AccountId, ActingUserId, State, CreatedAtUtc, ExpiresAtUtc, DuplicateConfirmationRequired) VALUES ({reviewId}, {accountId}, {familyOwnerUserId}, {"Ready"}, {now}, {now.AddMinutes(15)}, {false})");
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO ImportReviewMappingSnapshots (ReviewId, SchemaVersion, MappingJson) VALUES ({reviewId}, {ImportMappingSettingsSerializer.CurrentSchemaVersion}, {ImportMappingSettingsSerializer.Serialize(mapping)})");
+            $"INSERT INTO ImportReviewMappingSnapshots (ReviewId, SchemaVersion, MappingJson) VALUES ({reviewId}, {ImportMappingSerializer.CurrentSchemaVersion}, {ImportMappingSerializer.Serialize(mapping)})");
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO ImportAuditEvents (Id, ReviewId, AccountId, ActingUserId, EventCode, OccurredAtUtc) VALUES ({Guid.NewGuid()}, {reviewId}, {accountId}, {familyOwnerUserId}, {"ReviewCreated"}, {now})");
         // Raw SQL keeps this seed valid against the pre-Balance legacy schema.
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO ImportReviewRows (ReviewId, SourceRowNumber, TransactionDate, Description, Amount, Direction, IsPossibleDuplicate) VALUES ({reviewId}, {2}, {new DateOnly(2026, 1, 2)}, {"Legacy imported row"}, {12.34m}, {"Outgoing"}, {false})");
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO AccountImportSettings (AccountId, SchemaVersion, SettingsJson, SourceImportReviewId, SavedAtUtc) VALUES ({accountId}, {ImportMappingSettingsSerializer.CurrentSchemaVersion}, {ImportMappingSettingsSerializer.Serialize(mapping)}, {reviewId}, {DateTimeOffset.UtcNow})");
+            $"INSERT INTO AccountImportSettings (AccountId, SchemaVersion, SettingsJson, SourceImportReviewId, SavedAtUtc) VALUES ({accountId}, {ImportMappingSerializer.CurrentSchemaVersion}, {ImportMappingSerializer.Serialize(mapping)}, {reviewId}, {DateTimeOffset.UtcNow})");
         return reviewId;
     }
 

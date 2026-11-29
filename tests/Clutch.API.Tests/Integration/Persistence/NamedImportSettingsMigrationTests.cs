@@ -1,4 +1,3 @@
-using Clutch.API.Domain.Imports;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
@@ -11,6 +10,7 @@ namespace Clutch.API.Tests.Integration.Persistence;
 public sealed class NamedImportSettingsMigrationTests(SqlServerFixture fixture)
 {
     private const string PrecedingMigration = "20261128024833_ExcludePendingAuthorisations";
+    private const string Migration = "20261128192630_NamedImportSettings";
     private const string BankwestJson = """{"dateColumn":2,"descriptionColumn":3,"dateFormat":"dd/MM/yyyy","amountMode":"SeparateIncomingOutgoing","signedAmountColumn":null,"incomingAmountColumn":6,"outgoingAmountColumn":5,"amountColumn":null,"directionColumn":null,"incomingSign":null,"incomingDirectionValue":null,"outgoingDirectionValue":null,"numberFormat":"dot-decimal-comma-grouping","balanceColumn":7}""";
     private static readonly Guid BankwestId = new("6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11");
 
@@ -24,24 +24,19 @@ public sealed class NamedImportSettingsMigrationTests(SqlServerFixture fixture)
             await dbContext.Database.MigrateAsync(PrecedingMigration);
             var (ownerUserId, accountId, reviewId) = await SeedPrecedingSchemaAsync(dbContext);
 
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(Migration);
 
-            var setting = Assert.Single(await dbContext.ImportSettings.AsNoTracking().ToListAsync());
-            Assert.Equal(BankwestId, setting.Id);
-            Assert.Null(setting.OwnerUserId);
-            Assert.Equal("Bankwest", setting.Name);
-            Assert.Equal(1, setting.SchemaVersion);
-            Assert.Equal(BankwestJson, setting.SettingsJson);
-            Assert.Equal(new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero), setting.CreatedAtUtc);
-
-            var account = await dbContext.Accounts.AsNoTracking().SingleAsync(item => item.Id == accountId);
-            Assert.Equal(ownerUserId, account.OwnerUserId);
-            Assert.Null(account.ImportSettingId);
-
-            var review = await dbContext.ImportReviews.AsNoTracking().SingleAsync(item => item.Id == reviewId);
-            Assert.Null(review.ImportSettingId);
-            Assert.Null(review.NewImportSettingName);
-            Assert.NotNull(review.MappingJson);
+            var createdAt = new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero);
+            Assert.Equal(1, await CountAsync(dbContext, $"SELECT COUNT(*) AS [Value] FROM ImportSettings"));
+            Assert.Equal(1, await CountAsync(
+                dbContext,
+                $"SELECT COUNT(*) AS [Value] FROM ImportSettings WHERE Id = {BankwestId} AND OwnerUserId IS NULL AND Name = {"Bankwest"} AND SchemaVersion = {1} AND SettingsJson = {BankwestJson} AND CreatedAtUtc = {createdAt}"));
+            Assert.Equal(1, await CountAsync(
+                dbContext,
+                $"SELECT COUNT(*) AS [Value] FROM Accounts WHERE Id = {accountId} AND OwnerUserId = {ownerUserId} AND ImportSettingId IS NULL"));
+            Assert.Equal(1, await CountAsync(
+                dbContext,
+                $"SELECT COUNT(*) AS [Value] FROM ImportReviews WHERE Id = {reviewId} AND ImportSettingId IS NULL AND NewImportSettingName IS NULL AND MappingJson IS NOT NULL"));
 
             Assert.False(await TableExistsAsync(dbContext, "AccountImportSettings"));
         });
@@ -56,7 +51,7 @@ public sealed class NamedImportSettingsMigrationTests(SqlServerFixture fixture)
             await using var dbContext = CreateDbContext(connectionString);
             await dbContext.Database.MigrateAsync(PrecedingMigration);
             var (ownerUserId, accountId, reviewId) = await SeedPrecedingSchemaAsync(dbContext);
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(Migration);
             var otherUserId = await AddUserAsync(dbContext);
             var settingId = Guid.NewGuid();
             await InsertSettingAsync(dbContext, settingId, ownerUserId, "My Bank");
@@ -87,13 +82,12 @@ public sealed class NamedImportSettingsMigrationTests(SqlServerFixture fixture)
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"DELETE FROM ImportSettings WHERE Id = {settingId}");
 
-            Assert.Null(await dbContext.Accounts.AsNoTracking()
-                .Where(item => item.Id == accountId)
-                .Select(item => item.ImportSettingId)
-                .SingleAsync());
-            var review = await dbContext.ImportReviews.AsNoTracking().SingleAsync(item => item.Id == reviewId);
-            Assert.Equal(settingId, review.ImportSettingId);
-            Assert.Equal(ImportReviewState.Ready, review.State);
+            Assert.Equal(1, await CountAsync(
+                dbContext,
+                $"SELECT COUNT(*) AS [Value] FROM Accounts WHERE Id = {accountId} AND ImportSettingId IS NULL"));
+            Assert.Equal(1, await CountAsync(
+                dbContext,
+                $"SELECT COUNT(*) AS [Value] FROM ImportReviews WHERE Id = {reviewId} AND ImportSettingId = {settingId} AND State = {"Ready"}"));
         });
     }
 
@@ -106,7 +100,7 @@ public sealed class NamedImportSettingsMigrationTests(SqlServerFixture fixture)
             await using var dbContext = CreateDbContext(connectionString);
             await dbContext.Database.MigrateAsync(PrecedingMigration);
             var (ownerUserId, accountId, reviewId) = await SeedPrecedingSchemaAsync(dbContext);
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(Migration);
             var settingId = Guid.NewGuid();
             await InsertSettingAsync(dbContext, settingId, ownerUserId, "My Bank");
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
@@ -128,7 +122,7 @@ public sealed class NamedImportSettingsMigrationTests(SqlServerFixture fixture)
                 $"SELECT COUNT(*) AS [Value] FROM ImportReviews WHERE Id = {reviewId}"));
 
             await dbContext.Database.MigrateAsync();
-            Assert.Equal(1, await dbContext.ImportSettings.CountAsync());
+            Assert.Equal(1, await dbContext.CsvFileConfigurations.CountAsync());
         });
     }
 

@@ -44,8 +44,8 @@ public sealed class ImportStateTests
         Assert.Empty(review.Rows);
         Assert.Null(review.SchemaVersion);
         Assert.Null(review.MappingJson);
-        Assert.Null(review.ImportSettingId);
-        Assert.Null(review.NewImportSettingName);
+        Assert.Null(review.CsvFileConfigurationId);
+        Assert.Null(review.NewCsvFileConfigurationName);
         Assert.Null(review.ConfirmationAttemptId);
         Assert.Null(review.ProcessingStartedAtUtc);
         Assert.False(review.TryEndElsewhere("another-owner", endedAt.AddSeconds(1)));
@@ -122,27 +122,28 @@ public sealed class ImportStateTests
     }
 
     [Fact]
-    public void Review_of_a_saved_setting_records_only_its_id()
+    public void Review_of_a_saved_configuration_records_only_its_id()
     {
-        var settingId = Guid.NewGuid();
+        var configurationId = Guid.NewGuid();
 
-        var review = NewReview(settingId, null);
+        var review = NewReview(configurationId, null);
 
-        Assert.Equal(settingId, review.ImportSettingId);
-        Assert.Null(review.NewImportSettingName);
+        Assert.Equal(configurationId, review.CsvFileConfigurationId);
+        Assert.Null(review.NewCsvFileConfigurationName);
     }
 
+    // Only reviews staged before deployment hold a name; they are still read this way.
     [Fact]
-    public void Review_of_new_settings_records_only_their_name()
+    public void Review_of_a_new_configuration_records_only_its_name()
     {
         var review = NewReview(null, "My Bank");
 
-        Assert.Null(review.ImportSettingId);
-        Assert.Equal("My Bank", review.NewImportSettingName);
+        Assert.Null(review.CsvFileConfigurationId);
+        Assert.Equal("My Bank", review.NewCsvFileConfigurationName);
     }
 
     [Fact]
-    public void Review_requires_exactly_one_setting_source()
+    public void Review_requires_exactly_one_configuration_source()
     {
         Assert.Throws<ArgumentException>(() => NewReview(null, null));
         Assert.Throws<ArgumentException>(() => NewReview(Guid.NewGuid(), "My Bank"));
@@ -152,13 +153,13 @@ public sealed class ImportStateTests
     }
 
     [Fact]
-    public void Ending_a_review_of_new_settings_clears_their_name()
+    public void Ending_a_review_of_a_new_configuration_clears_its_name()
     {
         var review = NewReview(null, "My Bank");
 
         Assert.True(review.TryEndElsewhere("owner-id", DateTimeOffset.UtcNow));
 
-        Assert.Null(review.NewImportSettingName);
+        Assert.Null(review.NewCsvFileConfigurationName);
     }
 
     private static ImportReview CreateReview()
@@ -170,7 +171,7 @@ public sealed class ImportStateTests
 
     private static ImportReview NewReview() => NewReview(Guid.NewGuid(), null);
 
-    private static ImportReview NewReview(Guid? settingId, string? newSettingName) =>
+    private static ImportReview NewReview(Guid? configurationId, string? newConfigurationName) =>
         new(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -179,8 +180,8 @@ public sealed class ImportStateTests
             DateTimeOffset.UtcNow.AddMinutes(5),
             1,
             """{"dateColumn":0}""",
-            settingId,
-            newSettingName);
+            configurationId,
+            newConfigurationName);
 
     private static ImportReviewRow Row(
         Guid reviewId,

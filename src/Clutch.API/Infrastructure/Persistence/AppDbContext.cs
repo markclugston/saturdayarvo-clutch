@@ -24,7 +24,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ImportLimitSettings> ImportLimitSettings => Set<ImportLimitSettings>();
 
-    public DbSet<ImportSetting> ImportSettings => Set<ImportSetting>();
+    public DbSet<CsvFileConfiguration> CsvFileConfigurations => Set<CsvFileConfiguration>();
 
     public DbSet<ImportRateWindow> ImportRateWindows => Set<ImportRateWindow>();
 
@@ -223,11 +223,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(account => account.LastSuccessfulImportAtUtc)
                 .HasColumnType("datetimeoffset");
             entity.Property(account => account.ActiveImportId);
-            entity.HasIndex(account => account.ImportSettingId);
-            // Deleting a setting blanks every account that remembers it, in the same operation.
-            entity.HasOne<ImportSetting>()
+            entity.HasIndex(account => account.CsvFileConfigurationId);
+            // Deleting a configuration blanks every account that remembers it, in the same operation.
+            entity.HasOne<CsvFileConfiguration>()
                 .WithMany()
-                .HasForeignKey(account => account.ImportSettingId)
+                .HasForeignKey(account => account.CsvFileConfigurationId)
                 .OnDelete(DeleteBehavior.SetNull);
             entity.Property(account => account.OwnerUserId)
                 .HasMaxLength(450);
@@ -310,41 +310,45 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(settings => settings.UpdatedAtUtc).IsRequired();
         });
 
-        builder.Entity<ImportSetting>(entity =>
+        builder.Entity<CsvFileConfiguration>(entity =>
         {
-            entity.ToTable("ImportSettings", table =>
+            entity.ToTable("CsvFileConfigurations", table =>
             {
                 table.HasCheckConstraint(
-                    "CK_ImportSettings_NonBlankName",
+                    "CK_CsvFileConfigurations_NonBlankName",
                     "LEN(LTRIM(RTRIM([Name]))) > 0");
                 table.HasCheckConstraint(
-                    "CK_ImportSettings_SchemaVersion",
+                    "CK_CsvFileConfigurations_SchemaVersion",
                     "[SchemaVersion] > 0");
             });
-            entity.HasKey(setting => setting.Id);
-            entity.Property(setting => setting.Id).ValueGeneratedNever();
-            entity.Property(setting => setting.OwnerUserId)
+            entity.HasKey(configuration => configuration.Id);
+            entity.Property(configuration => configuration.Id).ValueGeneratedNever();
+            entity.Property(configuration => configuration.OwnerUserId)
                 .HasMaxLength(450);
-            entity.Property(setting => setting.Name)
-                .HasMaxLength(ImportSettingName.MaximumLength)
+            entity.Property(configuration => configuration.Name)
+                .HasMaxLength(CsvFileConfigurationName.MaximumLength)
                 .UseCollation("Latin1_General_100_CI_AS")
                 .IsRequired();
-            entity.Property(setting => setting.SchemaVersion).IsRequired();
-            entity.Property(setting => setting.SettingsJson).IsRequired();
-            entity.Property(setting => setting.CreatedAtUtc)
+            entity.Property(configuration => configuration.SchemaVersion).IsRequired();
+            entity.Property(configuration => configuration.MappingJson).IsRequired();
+            entity.Property(configuration => configuration.CreatedAtUtc)
                 .HasColumnType("datetimeoffset")
                 .IsRequired();
-            entity.Ignore(setting => setting.IsSystem);
+            entity.Property(configuration => configuration.Version)
+                .HasDefaultValue(1)
+                .IsConcurrencyToken()
+                .ValueGeneratedNever();
+            entity.Ignore(configuration => configuration.IsSystem);
             // Unfiltered, so system names (null owner) are unique too.
-            entity.HasIndex(setting => new { setting.OwnerUserId, setting.Name })
+            entity.HasIndex(configuration => new { configuration.OwnerUserId, configuration.Name })
                 .IsUnique()
                 .HasFilter(null);
             entity.HasOne<ApplicationUser>()
                 .WithMany()
-                .HasForeignKey(setting => setting.OwnerUserId)
+                .HasForeignKey(configuration => configuration.OwnerUserId)
                 .OnDelete(DeleteBehavior.Restrict);
-            // A later system setting must handle users who already use its name.
-            entity.HasData(ImportSetting.CreateSystemSetting(
+            // A later system configuration must handle users who already use its name.
+            entity.HasData(CsvFileConfiguration.CreateSystemConfiguration(
                 new Guid("6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11"),
                 "Bankwest",
                 1,
@@ -511,8 +515,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     "CK_ImportReviews_Mapping",
                     "([SchemaVersion] IS NULL AND [MappingJson] IS NULL) OR ([SchemaVersion] IS NOT NULL AND [SchemaVersion] > 0 AND [MappingJson] IS NOT NULL)");
                 table.HasCheckConstraint(
-                    "CK_ImportReviews_ImportSettingSource",
-                    "[ImportSettingId] IS NULL OR [NewImportSettingName] IS NULL");
+                    "CK_ImportReviews_CsvFileConfigurationSource",
+                    "[CsvFileConfigurationId] IS NULL OR [NewCsvFileConfigurationName] IS NULL");
                 table.HasCheckConstraint(
                     "CK_ImportReviews_ProcessingMetadata",
                     "(([State] = 'Processing' AND [ConfirmationAttemptId] IS NOT NULL AND [ProcessingStartedAtUtc] IS NOT NULL AND [EndedByUserId] IS NULL AND [EndedAtUtc] IS NULL) OR ([State] <> 'Processing' AND [ConfirmationAttemptId] IS NULL AND [ProcessingStartedAtUtc] IS NULL))");
@@ -521,10 +525,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     "(([EndedByUserId] IS NULL AND [EndedAtUtc] IS NULL) OR ([State] = 'Cancelled' AND [EndedByUserId] IS NOT NULL AND LEN(LTRIM(RTRIM([EndedByUserId]))) > 0 AND [EndedAtUtc] IS NOT NULL AND [ConfirmationAttemptId] IS NULL AND [ProcessingStartedAtUtc] IS NULL))");
             });
             entity.Property(review => review.MappingJson);
-            // Not a foreign key, so deleting a setting does not touch reviews that used it.
-            entity.Property(review => review.ImportSettingId);
-            entity.Property(review => review.NewImportSettingName)
-                .HasMaxLength(ImportSettingName.MaximumLength);
+            // Not a foreign key, so deleting a configuration does not touch reviews that used it.
+            entity.Property(review => review.CsvFileConfigurationId);
+            entity.Property(review => review.NewCsvFileConfigurationName)
+                .HasMaxLength(CsvFileConfigurationName.MaximumLength);
             entity.HasKey(review => review.Id);
             entity.Property(review => review.ActingUserId)
                 .HasMaxLength(450)

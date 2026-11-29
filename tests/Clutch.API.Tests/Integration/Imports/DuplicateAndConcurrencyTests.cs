@@ -313,9 +313,9 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
         fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
         content.Add(fileContent, "file", "transactions.csv");
         content.Add(
-            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, SignedMapping()))
+            new StringContent((await CsvFileConfigurationSeed.ForAccountAsync(fixture, accountId, SignedMapping()))
                 .ToString()),
-            "settingId");
+            "configurationId");
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post,

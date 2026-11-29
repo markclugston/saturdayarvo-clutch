@@ -14,7 +14,7 @@ export default defineConfig({
     'admin-import-limits.spec.ts',
     'asset-edit-lease.spec.ts',
     'categories-groups.spec.ts',
-    'import-settings.spec.ts',
+    'csv-file-configurations.spec.ts',
     'mortgages.spec.ts',
     'theme-selector.spec.ts',
   ],

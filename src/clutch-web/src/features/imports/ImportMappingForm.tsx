@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
-import { CardTitle } from '@/components/ui/card'
+import type { ReactNode } from 'react'
 import { FloatingField } from '@/components/ui/floating-field'
+import { StatusChip } from '@/components/ui/status-chip'
 import type { CurrencyAmountFormat } from '@/lib/api/schemas'
-import type { ImportMapping } from './api'
+import type {
+  CsvFileConfigurationErrors,
+  CsvFileConfigurationFields,
+} from './csvFileConfigurationValidation'
 import {
   amountModes,
   columnLabel,
@@ -12,31 +14,24 @@ import {
   incomingSigns,
   numberFormatLabel,
 } from './importMappingLabels'
-import {
-  fieldsFromMapping,
-  importSettingFieldNames,
-  toImportMapping,
-  validateImportSetting,
-  type ImportSettingErrors,
-  type ImportSettingFields,
-} from './importSettingValidation'
 
 type ImportMappingFormProps = {
+  /** The values on screen, held by the page. */
+  fields: CsvFileConfigurationFields
+  onChange: (fields: CsvFileConfigurationFields) => void
+  /** Whose the selected configuration is, or null when nothing is selected. */
+  kind: 'system' | 'user' | null
+  /** The selected configuration's own values, whose columns stay listed after a change. */
+  savedFields?: CsvFileConfigurationFields
+  /** The chosen file's column names, or null without a file. */
   headers: string[] | null
   amountFormats: CurrencyAmountFormat[]
-  /** Names of every setting the user can see, which a new name must differ from. */
-  existingNames: string[]
-  onSubmit: (settingName: string, mapping: ImportMapping) => void
-  /** The selected setting's values to start from. */
-  initialMapping?: ImportMapping | null
-  /** Why the server rejected the last submission, by field. */
-  serverErrors?: ImportSettingErrors
+  errors?: CsvFileConfigurationErrors
   disabled?: boolean
-  busy?: boolean
 }
 
-const fieldIds: Record<keyof ImportSettingFields, string> = {
-  settingName: 'import-setting-name',
+export const csvFileConfigurationFieldIds: Record<keyof CsvFileConfigurationFields, string> = {
+  configurationName: 'configuration-name',
   dateColumn: 'import-date-column',
   descriptionColumn: 'import-description-column',
   dateFormat: 'import-date-format',
@@ -52,84 +47,42 @@ const fieldIds: Record<keyof ImportSettingFields, string> = {
   balanceColumn: 'import-balance-column',
   numberFormat: 'number-format',
 }
+const fieldIds = csvFileConfigurationFieldIds
 
 const columnFields = [
   'dateColumn', 'descriptionColumn', 'signedAmountColumn', 'incomingAmountColumn',
   'outgoingAmountColumn', 'amountColumn', 'directionColumn', 'balanceColumn',
 ] as const
 
+/** The CSV file configuration panel: its name and every value, in the controls that edit them. */
 export function ImportMappingForm({
+  fields,
+  onChange,
+  kind,
+  savedFields,
   headers,
   amountFormats,
-  existingNames,
-  onSubmit,
-  initialMapping = null,
-  serverErrors,
+  errors = {},
   disabled = false,
-  busy = false,
 }: ImportMappingFormProps) {
-  const form = useRef<HTMLFormElement>(null)
-  const numberFormats = amountFormats.map((format) => format.id)
-  const [initialFields] = useState(() => fieldsFromMapping(initialMapping, numberFormats))
-  const [fields, setFields] = useState(initialFields)
-  /** The values last submitted: rules are shown from then on. */
-  const [submitted, setSubmitted] = useState<ImportSettingFields | null>(null)
-
-  const validate = (values: ImportSettingFields) => validateImportSetting(values, {
-    headerCount: headers?.length ?? null,
-    numberFormats,
-    existingNames,
-  })
-  // A server error stays until its field changes from what was sent.
-  const outstanding = Object.fromEntries(Object.entries(serverErrors ?? {}).filter(([field]) => {
-    const name = field as keyof ImportSettingFields
-    return submitted !== null && fields[name] === submitted[name]
-  })) as ImportSettingErrors
-  const errors: ImportSettingErrors = submitted
-    ? { ...outstanding, ...validate(fields) }
-    : {}
-
-  function focusFirstInvalid(invalid: ImportSettingErrors) {
-    const first = importSettingFieldNames.find((name) => invalid[name])
-    if (first) {
-      form.current?.querySelector<HTMLElement>(`#${fieldIds[first]}`)?.focus()
-    }
+  function set<Name extends keyof CsvFileConfigurationFields>(
+    name: Name,
+    value: CsvFileConfigurationFields[Name],
+  ) {
+    onChange({ ...fields, [name]: value })
   }
 
-  // Compared by content, so focus moves once for each new server response.
-  const serverErrorKey = JSON.stringify(serverErrors ?? {})
-  useEffect(() => {
-    focusFirstInvalid(JSON.parse(serverErrorKey) as ImportSettingErrors)
-  }, [serverErrorKey])
-
-  function set<Name extends keyof ImportSettingFields>(name: Name, value: ImportSettingFields[Name]) {
-    setFields((current) => ({ ...current, [name]: value }))
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!headers || disabled || busy) {
-      return
-    }
-
-    setSubmitted(fields)
-    const invalid = validate(fields)
-    if (Object.keys(invalid).length > 0) {
-      focusFirstInvalid(invalid)
-      return
-    }
-
-    onSubmit(fields.settingName.trim(), toImportMapping(fields))
-  }
-
-  // Prefilled and chosen columns stay listed, before a file is read and when it lacks them.
+  // Saved and chosen columns stay listed, before a file is read and when it lacks them.
   const referenced = columnFields.flatMap((name) =>
-    [initialFields[name], fields[name]].filter((value) => value !== '').map(Number))
+    [savedFields?.[name] ?? '', fields[name]].filter((value) => value !== '').map(Number))
   const columns = [...new Set([...(headers?.map((_header, index) => index) ?? []), ...referenced])]
     .sort((a, b) => a - b)
   const columnOptions = columns.map((column) => (
     <option key={column} value={column}>{columnLabel(column, headers)}</option>
   ))
+  // A stored format the list does not offer is still shown.
+  const otherDateFormats = [...new Set([savedFields?.dateFormat ?? '', fields.dateFormat])]
+    .filter((value) => value !== '' && !dateFormats.some((format) => format.value === value))
 
   function columnSelect(name: typeof columnFields[number]) {
     return (
@@ -147,6 +100,7 @@ export function ImportMappingForm({
   function directionValue(name: 'incomingDirectionValue' | 'outgoingDirectionValue') {
     return (
       <FloatingField
+        dimWhenDisabled
         error={errors[name]}
         id={fieldIds[name]}
         label={labels[name]}
@@ -159,25 +113,31 @@ export function ImportMappingForm({
   }
 
   return (
-    <form id="import-mapping" className="space-y-5" noValidate onSubmit={submit} ref={form}>
-      <CardTitle as="h2">Map CSV Columns</CardTitle>
-      {!headers && (
-        <p>Choose a CSV file to see its column names and review the import.</p>
-      )}
-      <FloatingField
-        autoComplete="off"
-        error={errors.settingName}
-        id={fieldIds.settingName}
-        label="Setting Name"
-        required
-        value={fields.settingName}
-        onChange={(event) => set('settingName', event.currentTarget.value)}
-      />
+    <fieldset className="min-w-0 space-y-5" disabled={disabled}>
+      <div className="flex flex-wrap items-start gap-3">
+        <FloatingField
+          autoComplete="off"
+          className="grow basis-60"
+          dimWhenDisabled
+          error={errors.configurationName}
+          id={fieldIds.configurationName}
+          label="Configuration Name"
+          required
+          value={fields.configurationName}
+          onChange={(event) => set('configurationName', event.currentTarget.value)}
+        />
+        {kind && (
+          <StatusChip className="mt-2.5" status={kind === 'system' ? 'info' : 'neutral'}>
+            {kind === 'system' ? 'System Configuration' : 'Your Configuration'}
+          </StatusChip>
+        )}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {columnSelect('dateColumn')}
         {columnSelect('descriptionColumn')}
         <FloatingField
           as="select"
+          dimWhenDisabled
           error={errors.dateFormat}
           id={fieldIds.dateFormat}
           label={labels.dateFormat}
@@ -189,20 +149,21 @@ export function ImportMappingForm({
           {dateFormats.map((format) => (
             <option key={format.value} value={format.value}>{format.label}</option>
           ))}
-          {initialFields.dateFormat !== ''
-            && !dateFormats.some((format) => format.value === initialFields.dateFormat)
-            && <option value={initialFields.dateFormat}>{initialFields.dateFormat}</option>}
+          {otherDateFormats.map((format) => <option key={format} value={format}>{format}</option>)}
         </FloatingField>
         <FloatingField
           as="select"
+          dimWhenDisabled
           error={errors.amountMode}
           id={fieldIds.amountMode}
           label={labels.amountMode}
+          required
           value={fields.amountMode}
           onChange={(event) =>
-            set('amountMode', event.currentTarget.value as ImportMapping['amountMode'])
+            set('amountMode', event.currentTarget.value as CsvFileConfigurationFields['amountMode'])
           }
         >
+          <option value="">Select an amount mapping</option>
           {amountModes.map((mode) => (
             <option key={mode.value} value={mode.value}>{mode.label}</option>
           ))}
@@ -214,13 +175,14 @@ export function ImportMappingForm({
           {columnSelect('signedAmountColumn')}
           <FloatingField
             as="select"
+            dimWhenDisabled
             error={errors.incomingSign}
             id={fieldIds.incomingSign}
             label={labels.incomingSign}
             required
             value={fields.incomingSign}
             onChange={(event) =>
-              set('incomingSign', event.currentTarget.value as ImportSettingFields['incomingSign'])
+              set('incomingSign', event.currentTarget.value as CsvFileConfigurationFields['incomingSign'])
             }
           >
             <option value="">Confirm the incoming sign</option>
@@ -263,6 +225,7 @@ export function ImportMappingForm({
           id: 'import-balance-column-help',
           text: 'The balance is read from the file as supplied and is not calculated.',
         }}
+        dimWhenDisabled
         error={errors.balanceColumn}
         id={fieldIds.balanceColumn}
         label="Balance Column (Optional)"
@@ -279,6 +242,7 @@ export function ImportMappingForm({
           id: 'number-format-help',
           text: `Format registry: ${amountFormats[0]?.reference} ${amountFormats[0]?.version}.`,
         }}
+        dimWhenDisabled
         error={errors.numberFormat}
         id={fieldIds.numberFormat}
         label={labels.numberFormat}
@@ -291,11 +255,7 @@ export function ImportMappingForm({
           <option key={format.id} value={format.id}>{numberFormatLabel(format)}</option>
         ))}
       </FloatingField>
-
-      <Button disabled={disabled || busy || !headers} type="submit">
-        {busy ? 'Creating Review…' : 'Review Import'}
-      </Button>
-    </form>
+    </fieldset>
   )
 }
 
@@ -312,6 +272,7 @@ function ColumnSelect({ id, label, value, error, onChange, options }: ColumnSele
   return (
     <FloatingField
       as="select"
+      dimWhenDisabled
       error={error}
       id={id}
       label={label}

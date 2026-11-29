@@ -116,6 +116,7 @@ const importReview = {
   importRowCount: 2,
   duplicateConfirmationRequired: true,
   expiresAtUtc: '2099-01-01T00:00:00Z',
+  configurationId: '550e8400-e29b-41d4-a716-446655440077',
   rows: [
     {
       sourceRowNumber: 2, transactionDate: '2024-01-02', description: 'Coffee', amount: '4.50',
@@ -207,8 +208,8 @@ type Mock = {
   themeLoadFails: boolean
   failWrites: boolean
   ended: boolean
-  /** The account preselects the user's own import setting. */
-  rememberedImportSetting?: boolean
+  /** The account preselects the user's own CSV file configuration. */
+  rememberedConfiguration?: boolean
   mortgages: MortgagesMode
   /** The saved Amortization Schedule view, or 'delay' to answer only after 5 s. */
   loanPayoffTimeline: 'Burndown' | 'Schedule' | 'delay'
@@ -369,10 +370,10 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.availableBalances === 'empty') return route.fulfill({ json: [] })
       return route.fulfill({ json: mock.longLists ? longAvailableBalances : availableBalances })
     }
-    if (path === `/api/accounts/${accountId}/import-settings`) {
+    if (path === `/api/accounts/${accountId}/csv-file-configurations`) {
       return route.fulfill({ json: {
-        rememberedSettingId: mock.rememberedImportSetting ? userImportSetting.id : null,
-        settings: [systemImportSetting, userImportSetting],
+        rememberedConfigurationId: mock.rememberedConfiguration ? userConfiguration.id : null,
+        configurations: [systemConfiguration, userConfiguration],
       } })
     }
     if (path === `/api/accounts/${accountId}/import-status`) {
@@ -410,10 +411,11 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
 
 const limits = { maxFileSizeBytes: 1000000, maxRowsPerImport: 1000, maxImportAttemptsPerUserPerMinute: 5 }
 
-const systemImportSetting = {
+const systemConfiguration = {
   id: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
   name: 'Bankwest',
   isSystem: true,
+  version: 1,
   mapping: {
     dateColumn: 2,
     descriptionColumn: 3,
@@ -425,10 +427,11 @@ const systemImportSetting = {
     balanceColumn: 7,
   },
 }
-const userImportSetting = {
+const userConfiguration = {
   id: '550e8400-e29b-41d4-a716-446655440077',
   name: 'Everyday Bank',
   isSystem: false,
+  version: 2,
   mapping: {
     dateColumn: 0,
     descriptionColumn: 1,
@@ -465,36 +468,40 @@ async function openAccountDetails(page: Page) {
   await expect(balancesTable(page)).toBeVisible()
 }
 
-async function openImportSettings(page: Page) {
+const configurationPicker = (page: Page) => page.getByLabel('CSV File Configuration', { exact: true })
+const saveAndReview = (page: Page) =>
+  page.getByRole('button', { name: 'Save Configuration & Review Import', exact: true })
+
+async function openImportScreen(page: Page) {
   await openAccountDetails(page)
   await page.getByRole('button', { name: 'Import Transactions' }).click()
   await expect(page.getByRole('heading', { name: 'Import Transactions' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled()
-  await page.locator('#csv-file').setInputFiles(csv)
-  await expect(page.getByText(/^Selected file:/)).toBeVisible()
   await expect(page.getByRole('option', { name: 'Everyday Bank' })).toBeAttached()
 }
 
-async function openImportMapping(page: Page) {
-  await openImportSettings(page)
-  await page.getByRole('button', { name: 'Enter New Settings' }).click()
-  await expect(page.getByRole('heading', { name: 'Map CSV Columns' })).toBeVisible()
+async function openImportWithFile(page: Page) {
+  await openImportScreen(page)
+  await page.locator('#csv-file').setInputFiles(csv)
+  await expect(page.getByText(/^Selected file:/)).toBeVisible()
+  await expect(configurationPicker(page)).toBeEnabled()
 }
 
-async function fillMapping(page: Page) {
-  await page.getByLabel('Setting Name').fill('Holiday Bank')
+async function fillConfiguration(page: Page, name = 'Holiday Bank') {
+  await page.getByLabel('Configuration Name').fill(name)
   await page.getByLabel('Transaction Date Column').selectOption('0')
   await page.getByLabel('Description Column').selectOption('1')
   await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
+  await page.getByLabel('Amount Mapping').selectOption('Signed')
   await page.getByLabel('Signed Amount Column').selectOption('2')
   await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
   await page.getByLabel('Number Format Used in This File').selectOption('dot-decimal-comma-grouping')
 }
 
 async function openImportReview(page: Page) {
-  await openImportMapping(page)
-  await fillMapping(page)
-  await page.getByRole('button', { name: 'Review Import' }).click()
+  await openImportWithFile(page)
+  await fillConfiguration(page)
+  await saveAndReview(page).click()
   await expect(page.getByRole('heading', { name: 'Review Transactions' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancel Review' })).toBeEnabled()
 }
@@ -845,52 +852,80 @@ const states: StateDef[] = [
     },
   },
   {
-    name: 'import-mapping', mock: signedIn,
-    reach: async (page) => { await openImportMapping(page) },
-  },
-  {
-    name: 'import-mapping-errors', mock: signedIn,
-    reach: async (page, mock) => {
-      await openImportMapping(page)
-      await fillMapping(page)
-      mock.failWrites = true
-      await page.getByRole('button', { name: 'Review Import' }).click()
-      await expect(page.getByRole('alert')).toBeVisible()
+    name: 'import-configuration-disabled', mock: { ...signedIn, rememberedConfiguration: true },
+    reach: async (page) => {
+      await openImportScreen(page)
+      await expect(page.getByLabel('Configuration Name')).toHaveValue(userConfiguration.name)
+      await expect(page.getByLabel('Configuration Name')).toBeDisabled()
+      await expect(configurationPicker(page)).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Review Import', exact: true })).toBeDisabled()
     },
   },
   {
-    name: 'import-setting-saved', mock: { ...signedIn, rememberedImportSetting: true },
+    name: 'import-configuration-blank', mock: signedIn,
     reach: async (page) => {
-      await openImportSettings(page)
-      await expect(page.getByLabel('Import Setting')).toHaveValue(userImportSetting.id)
-      await expect(page.getByRole('button', { name: 'Delete Setting' })).toBeVisible()
+      await openImportWithFile(page)
+      await expect(page.getByLabel('Configuration Name')).toHaveValue('')
+      await expect(saveAndReview(page)).toBeDisabled()
     },
   },
   {
-    name: 'import-setting-details', mock: signedIn,
+    name: 'import-configuration-filled', mock: { ...signedIn, rememberedConfiguration: true },
     reach: async (page) => {
-      await openImportSettings(page)
-      await page.getByLabel('Import Setting').selectOption(systemImportSetting.id)
-      await page.getByRole('button', { name: 'View Setting' }).click()
-      await expect(page.getByText('System Setting', { exact: true })).toBeVisible()
+      await openImportWithFile(page)
+      await expect(configurationPicker(page)).toHaveValue(userConfiguration.id)
+      await expect(page.getByText('Your Configuration', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Delete Configuration' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Review Import', exact: true })).toBeEnabled()
+    },
+  },
+  {
+    name: 'import-configuration-changed', mock: { ...signedIn, rememberedConfiguration: true },
+    reach: async (page) => {
+      await openImportWithFile(page)
+      await page.getByLabel('Configuration Name').fill('Everyday Bank Savings')
+      await page.getByLabel('Incoming Transactions Use').selectOption('Negative')
+      await expect(saveAndReview(page)).toBeEnabled()
+    },
+  },
+  {
+    name: 'import-configuration-mismatch', mock: signedIn,
+    reach: async (page) => {
+      await openImportWithFile(page)
+      await configurationPicker(page).selectOption(systemConfiguration.id)
+      await expect(page.getByText('System Configuration', { exact: true })).toBeVisible()
       await expect(page.getByRole('alert')).toContainText('does not match this file')
     },
   },
   {
-    name: 'import-setting-entry-errors', mock: signedIn,
+    name: 'import-configuration-field-errors', mock: signedIn,
     reach: async (page) => {
-      await openImportMapping(page)
-      await page.getByRole('button', { name: 'Review Import' }).click()
-      await expect(page.getByLabel('Setting Name')).toBeFocused()
-      await expect(page.getByText('Enter a setting name.')).toBeVisible()
+      await openImportWithFile(page)
+      await fillConfiguration(page, systemConfiguration.name)
+      await page.getByLabel('Description Column').selectOption('0')
+      await saveAndReview(page).click()
+      await expect(page.getByLabel('Configuration Name')).toBeFocused()
+      await expect(page.getByText('A configuration with this name already exists. Enter a different name.'))
+        .toBeVisible()
+      await expect(page.getByText('Each column can be used only once.')).toBeVisible()
     },
   },
   {
-    name: 'import-setting-delete-dialog', mock: { ...signedIn, rememberedImportSetting: true },
+    name: 'import-configuration-save-failed', mock: signedIn,
+    reach: async (page, mock) => {
+      await openImportWithFile(page)
+      await fillConfiguration(page)
+      mock.failWrites = true
+      await saveAndReview(page).click()
+      await expect(page.getByRole('alert')).toBeVisible()
+    },
+  },
+  {
+    name: 'import-configuration-delete-dialog', mock: { ...signedIn, rememberedConfiguration: true },
     reach: async (page) => {
-      await openImportSettings(page)
-      await page.getByRole('button', { name: 'Delete Setting' }).click()
-      await expect(page.getByRole('alertdialog', { name: 'Delete Import Setting' })).toBeVisible()
+      await openImportWithFile(page)
+      await page.getByRole('button', { name: 'Delete Configuration' }).click()
+      await expect(page.getByRole('alertdialog', { name: 'Delete CSV File Configuration' })).toBeVisible()
     },
   },
   {
@@ -1410,7 +1445,7 @@ for (const theme of ['Light', 'Dark'] as const) {
     const chart = timelineGroup(page).getByRole('img', { name: /Actual Balance/ })
     await chart.scrollIntoViewIfNeeded()
     await settle(page)
-    await expect(chart).toHaveScreenshot(`mortgages-burndown-actual-${theme}.png`)
+    await expect(chart).toHaveScreenshot(`mortgages-burndown-actual-chart-${theme}.png`)
   })
 
   test(`mortgages burndown actual balance line at 320 px has no sideways scroll [${theme}]`, async ({ page }) => {
@@ -1662,7 +1697,7 @@ for (const theme of ['Light', 'Dark'] as const) {
   test(`mortgages burndown forecast chart and hover label [${theme}]`, async ({ page }) => {
     const values = await reachForecastValues(page, theme)
     await settle(page)
-    await expect(values).toHaveScreenshot(`mortgages-burndown-forecast-${theme}.png`)
+    await expect(values).toHaveScreenshot(`mortgages-burndown-forecast-chart-${theme}.png`)
 
     await hoverForecastDate(page, values)
     await expectLabelInsideAndReadable(page)

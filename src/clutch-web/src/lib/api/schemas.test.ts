@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AccountImportSettingsSchema,
+  AccountCsvFileConfigurationsSchema,
   AccountSchema,
   AssetInputSchema,
   AssetListSchema,
@@ -66,6 +66,7 @@ describe('API schemas', () => {
         importRowCount: 1,
         duplicateConfirmationRequired: false,
         expiresAtUtc: timestamp,
+        configurationId: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
         rows: [{
           sourceRowNumber: 2,
           transactionDate: '2025-01-15',
@@ -108,8 +109,17 @@ describe('API schemas', () => {
       importRowCount: 0,
       duplicateConfirmationRequired: false,
       expiresAtUtc: '2025-01-15T14:00:00Z',
+      configurationId: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
       rows: [row],
     }
+
+    it('keeps the configuration that the review used or saved', () => {
+      expect(ImportReviewSchema.parse(review).configurationId).toBe(review.configurationId)
+    })
+
+    it.each([undefined, null, 'not-an-id'])('rejects the review configuration ID %s', (configurationId) => {
+      expect(ImportReviewSchema.safeParse({ ...review, configurationId }).success).toBe(false)
+    })
 
     it('keeps the server exclusion decision, with no rows left to import', () => {
       const parsed = ImportReviewSchema.parse(review)
@@ -134,7 +144,7 @@ describe('API schemas', () => {
     })
   })
 
-  describe('import settings', () => {
+  describe('CSV file configurations', () => {
     const mapping = {
       dateColumn: 2,
       descriptionColumn: 3,
@@ -151,32 +161,39 @@ describe('API schemas', () => {
       numberFormat: 'dot-decimal-comma-grouping',
       balanceColumn: 7,
     }
-    const setting = {
+    const configuration = {
       id: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
       name: 'Bankwest',
       isSystem: true,
+      version: 1,
       mapping,
     }
 
     it.each([
-      { rememberedSettingId: null, settings: [] },
-      { rememberedSettingId: setting.id, settings: [setting] },
-      { rememberedSettingId: null, settings: [{ ...setting, isSystem: false, mapping: null }] },
-    ])('accepts the settings list: %j', (response) => {
-      expect(AccountImportSettingsSchema.parse(response)).toEqual(response)
+      { rememberedConfigurationId: null, configurations: [] },
+      { rememberedConfigurationId: configuration.id, configurations: [configuration] },
+      {
+        rememberedConfigurationId: null,
+        configurations: [{ ...configuration, isSystem: false, version: 7, mapping: null }],
+      },
+    ])('accepts the configuration list: %j', (response) => {
+      expect(AccountCsvFileConfigurationsSchema.parse(response)).toEqual(response)
     })
 
     it.each([
-      { settings: [] },
-      { rememberedSettingId: null },
-      { rememberedSettingId: 'not-an-id', settings: [] },
-      { rememberedSettingId: null, settings: [{ ...setting, id: 'x' }] },
-      { rememberedSettingId: null, settings: [{ ...setting, name: '' }] },
-      { rememberedSettingId: null, settings: [{ ...setting, isSystem: undefined }] },
-      { rememberedSettingId: null, settings: [{ ...setting, mapping: { dateColumn: -1 } }] },
+      { configurations: [] },
+      { rememberedConfigurationId: null },
+      { rememberedConfigurationId: 'not-an-id', configurations: [] },
+      { rememberedConfigurationId: null, configurations: [{ ...configuration, id: 'x' }] },
+      { rememberedConfigurationId: null, configurations: [{ ...configuration, name: '' }] },
+      { rememberedConfigurationId: null, configurations: [{ ...configuration, isSystem: undefined }] },
+      { rememberedConfigurationId: null, configurations: [{ ...configuration, version: undefined }] },
+      { rememberedConfigurationId: null, configurations: [{ ...configuration, version: 0 }] },
+      { rememberedConfigurationId: null, configurations: [{ ...configuration, version: 1.5 }] },
+      { rememberedConfigurationId: null, configurations: [{ ...configuration, mapping: { dateColumn: -1 } }] },
       { mapping },
-    ])('rejects a malformed settings list: %j', (response) => {
-      expect(AccountImportSettingsSchema.safeParse(response).success).toBe(false)
+    ])('rejects a malformed configuration list: %j', (response) => {
+      expect(AccountCsvFileConfigurationsSchema.safeParse(response).success).toBe(false)
     })
 
     it('reads a confirmation without a settings-saved flag', () => {

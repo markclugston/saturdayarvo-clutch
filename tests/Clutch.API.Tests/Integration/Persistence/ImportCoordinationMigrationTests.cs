@@ -83,7 +83,7 @@ public sealed class ImportCoordinationMigrationTests(SqlServerFixture fixture)
                 .SingleAsync());
             Assert.Null(await dbContext.Accounts
                 .Where(candidate => candidate.Id == accountId)
-                .Select(candidate => candidate.ImportSettingId)
+                .Select(candidate => candidate.CsvFileConfigurationId)
                 .SingleAsync());
             var preservedTransaction = await dbContext.Transactions.SingleAsync(
                 candidate => candidate.Id == transactionId);

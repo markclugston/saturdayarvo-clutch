@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAccount, getCurrencies } from '@/features/accounts/api'
 import { getSession, signIn, signOut } from '@/features/auth/api'
 import { acquireEdit, getEditStatus, listAssets, releaseEdit } from '@/features/assets/api'
-import { confirmImportReview, createImportReview, getAccountImportSettings, getImportStatus } from '@/features/imports/api'
+import { confirmImportReview, createImportReview, getAccountCsvFileConfigurations, getImportStatus } from '@/features/imports/api'
 import { ApiError, apiRequest } from '@/lib/api/client'
 import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
@@ -90,8 +90,8 @@ vi.mock('@/features/accounts/AccountsPage', () => ({
       queryKey: ['accounts'],
       queryFn: async (): Promise<Array<{ description: string }>> => [],
     })
-    const importSettingsQuery = useQuery({
-      queryKey: ['accountImportSettings', 'account-1'],
+    const configurationsQuery = useQuery({
+      queryKey: ['accountCsvFileConfigurations', 'account-1'],
       queryFn: async (): Promise<{ marker: string } | null> => null,
     })
     return (
@@ -100,7 +100,7 @@ vi.mock('@/features/accounts/AccountsPage', () => ({
         <button onClick={() => onSelectAccount('account-1')} type="button">Open account</button>
         {accountsQuery.data?.map((account) =>
           <p key={account.description}>{account.description}</p>)}
-        {importSettingsQuery.data && <p>{importSettingsQuery.data.marker}</p>}
+        {configurationsQuery.data && <p>{configurationsQuery.data.marker}</p>}
       </>
     )
   },
@@ -119,12 +119,12 @@ vi.mock('@/features/accounts/api', () => ({
 
 vi.mock('@/features/imports/api', () => ({
   createImportReview: vi.fn(),
-  getAccountImportSettings: vi.fn(),
+  getAccountCsvFileConfigurations: vi.fn(),
   getImportStatus: vi.fn(),
   confirmImportReview: vi.fn(),
   cancelImportReview: vi.fn(),
   cancelActiveImportReview: vi.fn(),
-  deleteImportSetting: vi.fn(),
+  deleteCsvFileConfiguration: vi.fn(),
 }))
 
 // The Assets pages are real; only their requests are replaced.
@@ -157,13 +157,13 @@ async function startImportReview(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Open account' }))
   await user.click(screen.getByRole('button', { name: 'Import Transactions' }))
   await user.upload(
-    await screen.findByLabelText('CSV File'),
+    await screen.findByLabelText('Step 1: Select A CSV File To Import'),
     new File(['Date,Description,Amount\n2025-01-15,Market,10.00'], 'transactions.csv', {
       type: 'text/csv',
     }),
   )
   expect(await screen.findByText('Selected file: transactions.csv')).toBeInTheDocument()
-  await waitFor(() => expect(screen.getByLabelText('Import Setting')).not.toHaveValue(''))
+  await waitFor(() => expect(screen.getByLabelText('CSV File Configuration')).not.toHaveValue(''))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Review Import' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: 'Review Import' }))
   expect(await screen.findByText('Market')).toBeInTheDocument()
@@ -207,12 +207,13 @@ describe('session loading', () => {
         version: '44.0',
       }],
     }])
-    vi.mocked(getAccountImportSettings).mockResolvedValue({
-      rememberedSettingId: '550e8400-e29b-41d4-a716-4466554400a1',
-      settings: [{
+    vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+      rememberedConfigurationId: '550e8400-e29b-41d4-a716-4466554400a1',
+      configurations: [{
         id: '550e8400-e29b-41d4-a716-4466554400a1',
         name: 'My Bank',
         isSystem: false,
+        version: 1,
         mapping: {
           dateColumn: 0,
           descriptionColumn: 1,
@@ -232,6 +233,7 @@ describe('session loading', () => {
       importRowCount: 1,
       duplicateConfirmationRequired: false,
       expiresAtUtc: '2025-01-15T14:00:00.000Z',
+      configurationId: '550e8400-e29b-41d4-a716-4466554400a1',
       rows: [{
         sourceRowNumber: 2,
         transactionDate: '2025-01-15',
@@ -785,21 +787,21 @@ describe('session loading', () => {
     queryClient.setQueryData(['accounts'], [{ description: 'Owner private account' }])
     queryClient.setQueryData(['account', 'account-1'], { description: 'Owner private account' })
     queryClient.setQueryData(['transactions', 'account-1'], [{ description: 'Owner private transaction' }])
-    queryClient.setQueryData(['accountImportSettings', 'account-1'], {
-      marker: 'Owner private import settings',
+    queryClient.setQueryData(['accountCsvFileConfigurations', 'account-1'], {
+      marker: 'Owner private configurations',
     })
     queryClient.setQueryData(['admin', 'import-limits'], { maxRowsPerImport: 10 })
 
     expect(await screen.findByText('Owner private account')).toBeInTheDocument()
-    expect(screen.getByText('Owner private import settings')).toBeInTheDocument()
+    expect(screen.getByText('Owner private configurations')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Sign Out' }))
     expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument()
     expect(screen.queryByText('Owner private account')).not.toBeInTheDocument()
-    expect(screen.queryByText('Owner private import settings')).not.toBeInTheDocument()
+    expect(screen.queryByText('Owner private configurations')).not.toBeInTheDocument()
     expect(queryClient.getQueryData(['account', 'account-1'])).toBeUndefined()
     expect(queryClient.getQueryData(['transactions', 'account-1'])).toBeUndefined()
-    expect(queryClient.getQueryData(['accountImportSettings', 'account-1'])).toBeUndefined()
+    expect(queryClient.getQueryData(['accountCsvFileConfigurations', 'account-1'])).toBeUndefined()
     expect(queryClient.getQueryData(['admin', 'import-limits'])).toBeUndefined()
 
     await user.type(screen.getByLabelText('Email'), 'other@example.test')
@@ -808,7 +810,7 @@ describe('session loading', () => {
 
     expect(await screen.findByRole('heading', { name: 'Your Accounts' })).toBeInTheDocument()
     expect(screen.queryByText('Owner private account')).not.toBeInTheDocument()
-    expect(screen.queryByText('Owner private import settings')).not.toBeInTheDocument()
+    expect(screen.queryByText('Owner private configurations')).not.toBeInTheDocument()
   })
 
   describe('Assets pages and their URLs', () => {

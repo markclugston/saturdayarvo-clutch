@@ -226,7 +226,7 @@ public static class ImportMappingValidator
             }
             else if (AccountDescriptionValidator.ContainsFinancialIdentifier(value))
             {
-                Fail("AmountMode", field, ImportSettingName.IdentifierMessage);
+                Fail("AmountMode", field, CsvFileConfigurationName.IdentifierMessage);
             }
         }
 

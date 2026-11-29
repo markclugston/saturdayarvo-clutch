@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/toast'
 import { getAccount, getCurrencies } from '@/features/accounts/api'
 import { ApiError } from '@/lib/api/client'
-import type { ImportStatus } from '@/lib/api/schemas'
+import type { AccountCsvFileConfigurations, ImportReview, ImportStatus } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
 import {
@@ -13,8 +13,8 @@ import {
   cancelImportReview,
   confirmImportReview,
   createImportReview,
-  deleteImportSetting,
-  getAccountImportSettings,
+  deleteCsvFileConfiguration,
+  getAccountCsvFileConfigurations,
   getImportStatus,
   type ImportMapping,
 } from './api'
@@ -30,8 +30,8 @@ vi.mock('./api', () => ({
   cancelImportReview: vi.fn(),
   confirmImportReview: vi.fn(),
   createImportReview: vi.fn(),
-  deleteImportSetting: vi.fn(),
-  getAccountImportSettings: vi.fn(),
+  deleteCsvFileConfiguration: vi.fn(),
+  getAccountCsvFileConfigurations: vi.fn(),
   getImportStatus: vi.fn(),
 }))
 
@@ -78,6 +78,7 @@ const bankwest = {
   id: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
   name: 'Bankwest',
   isSystem: true,
+  version: 1,
   mapping: {
     dateColumn: 2,
     descriptionColumn: 3,
@@ -93,17 +94,59 @@ const myBank = {
   id: '550e8400-e29b-41d4-a716-4466554400a1',
   name: 'My Bank',
   isSystem: false,
+  version: 3,
   mapping: savedMapping,
 }
 const unreadable = {
   id: '550e8400-e29b-41d4-a716-4466554400a2',
   name: 'Old Bank',
   isSystem: false,
+  version: 1,
   mapping: null,
 }
-const nothingRemembered = { rememberedSettingId: null, settings: [bankwest, myBank] }
-const remembering = { rememberedSettingId: myBank.id, settings: [bankwest, myBank] }
+const savedId = '550e8400-e29b-41d4-a716-4466554400b9'
+const nothingRemembered = { rememberedConfigurationId: null, configurations: [bankwest, myBank] }
+const remembering = { rememberedConfigurationId: myBank.id, configurations: [bankwest, myBank] }
+const rememberingBankwest = { ...remembering, rememberedConfigurationId: bankwest.id }
+const everyAccount = { queryKey: ['accountCsvFileConfigurations'] }
 const signedCsv = 'Date,Description,Amount\n2026-01-15,Market,10.00'
+const bankwestCsv = 'BSB,Number,Transaction Date,Narration,Cheque,Debit,Credit,Balance\n'
+  + 'x,x,15/01/2025,Market,,12.34,,100.00'
+
+const fileLabel = 'Step 1: Select A CSV File To Import'
+const stepTwo = 'Step 2: Select The Configuration of The CSV File'
+const saveLabel = 'Save Configuration & Review Import'
+const mismatchMessage =
+  'This configuration does not match this file or account currency. Change its values or select another configuration.'
+const unreadableMessage =
+  'This CSV file configuration cannot be read. Select another or enter a new configuration.'
+const goneMessage =
+  'This CSV file configuration no longer exists. Select another or enter a new configuration.'
+const changedMessage =
+  'This CSV file configuration was changed elsewhere. Its latest values are shown.'
+const takenMessage = 'A configuration with this name already exists. Enter a different name.'
+
+const createdReview: ImportReview = {
+  id: '550e8400-e29b-41d4-a716-446655440002',
+  accountId: account.id,
+  currencyCode: 'AUD',
+  rowCount: 1,
+  importRowCount: 1,
+  duplicateConfirmationRequired: false,
+  expiresAtUtc: '2025-01-15T14:00:00.000Z',
+  configurationId: myBank.id,
+  rows: [{
+    sourceRowNumber: 2,
+    transactionDate: '2025-01-15',
+    description: 'Market',
+    amount: '1234.50',
+    direction: 'Outgoing',
+    isPossibleDuplicate: false,
+    isExcluded: false,
+  }],
+}
+
+type User = ReturnType<typeof userEvent.setup>
 
 function renderPage(onBack = vi.fn()) {
   return renderWithQueryClient(
@@ -111,53 +154,76 @@ function renderPage(onBack = vi.fn()) {
   )
 }
 
+const chooseButton = () => screen.getByRole('button', { name: 'Choose CSV File' })
+const picker = () => screen.getByLabelText('CSV File Configuration')
+const nameBox = () => screen.getByLabelText('Configuration Name')
+const field = (label: string) => screen.getByLabelText(label)
+const reviewButton = () => screen.getByRole('button', { name: 'Review Import' })
+const saveButton = () => screen.getByRole('button', { name: saveLabel })
+const panelControls = () => [
+  'Configuration Name', 'Transaction Date Column', 'Description Column', 'Date Format',
+  'Amount Mapping', 'Balance Column (Optional)', 'Number Format Used in This File',
+].map(field)
+
 // The header row is read after upload() returns. "Selected file" appears once it has been read, which
 // is when the controls that depend on the headers are ready.
-async function uploadCsv(user: ReturnType<typeof userEvent.setup>, contents: string) {
-  await user.upload(await screen.findByLabelText('CSV File'),
-    new File([contents], 'transactions.csv', { type: 'text/csv' }))
-  expect(await screen.findByText('Selected file: transactions.csv')).toBeInTheDocument()
+async function uploadCsv(user: User, contents: string, fileName = 'transactions.csv') {
+  await waitFor(() => expect(chooseButton()).toBeEnabled())
+  await user.upload(screen.getByLabelText(fileLabel),
+    new File([contents], fileName, { type: 'text/csv' }))
+  expect(await screen.findByText(`Selected file: ${fileName}`)).toBeInTheDocument()
 }
 
-const picker = () => screen.getByLabelText('Import Setting')
-const reviewButton = () => screen.getByRole('button', { name: 'Review Import' })
-
-async function readyPicker(value = '') {
+/** Waits for the saved configurations, with the given one selected. */
+async function listed(value = '') {
   await waitFor(() => expect(screen.getByRole('option', { name: 'Bankwest' })).toBeInTheDocument())
-  await waitFor(() => expect(reviewButton()).toBeEnabled())
   expect(picker()).toHaveValue(value)
 }
 
-async function fillNewSettings(user: ReturnType<typeof userEvent.setup>, name = 'New Bank') {
-  await user.click(await screen.findByRole('button', { name: 'Enter New Settings' }))
-  await user.type(screen.getByLabelText('Setting Name'), name)
-  await user.selectOptions(screen.getByLabelText('Transaction Date Column'), '0')
-  await user.selectOptions(screen.getByLabelText('Description Column'), '1')
-  await user.selectOptions(screen.getByLabelText('Date Format'), 'yyyy-MM-dd')
-  await user.selectOptions(screen.getByLabelText('Signed Amount Column'), '2')
-  await user.selectOptions(screen.getByLabelText('Incoming Transactions Use'), 'Positive')
-  await user.selectOptions(
-    screen.getByLabelText('Number Format Used in This File'),
-    'dot-decimal-comma-grouping',
-  )
+/** A rendered page with a signed file chosen and the given list loaded. */
+async function pageWithFile(
+  list: AccountCsvFileConfigurations = remembering,
+  contents = signedCsv,
+  onBack = vi.fn(),
+) {
+  vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(list)
+  const rendered = renderPage(onBack)
+  const user = userEvent.setup()
+  await uploadCsv(user, contents)
+  await listed(list.rememberedConfigurationId ?? '')
+  return { ...rendered, user, onBack }
 }
 
-async function reviewNewSettings(user: ReturnType<typeof userEvent.setup>) {
+async function fillConfiguration(user: User, name = 'New Bank') {
+  await user.type(nameBox(), name)
+  await user.selectOptions(field('Transaction Date Column'), '0')
+  await user.selectOptions(field('Description Column'), '1')
+  await user.selectOptions(field('Date Format'), 'yyyy-MM-dd')
+  await user.selectOptions(field('Amount Mapping'), 'Signed')
+  await user.selectOptions(field('Signed Amount Column'), '2')
+  await user.selectOptions(field('Incoming Transactions Use'), 'Positive')
+  await user.selectOptions(field('Number Format Used in This File'), 'dot-decimal-comma-grouping')
+}
+
+async function rename(user: User, name: string) {
+  await user.clear(nameBox())
+  await user.type(nameBox(), name)
+}
+
+async function reviewNewConfiguration(user: User) {
   await uploadCsv(user, signedCsv)
-  await fillNewSettings(user)
-  await waitFor(() => expect(reviewButton()).toBeEnabled())
-  await user.click(reviewButton())
+  await listed()
+  await fillConfiguration(user)
+  await waitFor(() => expect(saveButton()).toBeEnabled())
+  await user.click(saveButton())
 }
 
 async function showOwnReview(onBack = vi.fn()) {
-  vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-  const rendered = renderPage(onBack)
-  const user = userEvent.setup()
-  await uploadCsv(user, signedCsv)
-  await readyPicker(myBank.id)
-  await user.click(reviewButton())
+  const rendered = await pageWithFile(remembering, signedCsv, onBack)
+  await waitFor(() => expect(reviewButton()).toBeEnabled())
+  await rendered.user.click(reviewButton())
   await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Import' })).toBeEnabled())
-  return { ...rendered, user }
+  return rendered
 }
 
 describe('ImportPage', () => {
@@ -170,7 +236,7 @@ describe('ImportPage', () => {
     vi.resetAllMocks()
     vi.mocked(getAccount).mockResolvedValue(account)
     vi.mocked(getCurrencies).mockResolvedValue([currency])
-    vi.mocked(getAccountImportSettings).mockResolvedValue(nothingRemembered)
+    vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(nothingRemembered)
     vi.mocked(getImportStatus).mockImplementation(async (accountId, watchedId) => watchedId ? ({
       accountId, availability: 'Blocked',
       activeImport: { id: watchedId, stage: 'Preview', canEnd: true, expiresAtUtc: '2027-01-15T14:00:00Z' },
@@ -178,38 +244,21 @@ describe('ImportPage', () => {
     }) : ({
       accountId, availability: 'Available', activeImport: null, watchedImport: null,
     }))
-    vi.mocked(createImportReview).mockResolvedValue({
-      id: '550e8400-e29b-41d4-a716-446655440002',
-      accountId: account.id,
-      currencyCode: 'AUD',
-      rowCount: 1,
-      importRowCount: 1,
-      duplicateConfirmationRequired: false,
-      expiresAtUtc: '2025-01-15T14:00:00.000Z',
-      rows: [{
-        sourceRowNumber: 2,
-        transactionDate: '2025-01-15',
-        description: 'Market',
-        amount: '1234.50',
-        direction: 'Outgoing',
-        isPossibleDuplicate: false,
-        isExcluded: false,
-      }],
-    })
+    vi.mocked(createImportReview).mockResolvedValue(createdReview)
     vi.mocked(cancelImportReview).mockResolvedValue(undefined)
     vi.mocked(cancelActiveImportReview).mockResolvedValue(undefined)
     vi.mocked(confirmImportReview).mockResolvedValue({
       importedCount: 1,
       completedAtUtc: '2025-01-15T13:50:00.000Z',
     })
-    vi.mocked(deleteImportSetting).mockResolvedValue(undefined)
+    vi.mocked(deleteCsvFileConfiguration).mockResolvedValue(undefined)
   })
 
   it('checks availability before file selection and never interprets a pending read as available', async () => {
     vi.mocked(getImportStatus).mockReturnValue(new Promise(() => {}))
     renderPage()
     expect(await screen.findByText('Checking Import Availability…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
     expect(createImportReview).not.toHaveBeenCalled()
   })
 
@@ -218,9 +267,9 @@ describe('ImportPage', () => {
     const user = userEvent.setup()
     renderPage()
     const retry = await screen.findByRole('button', { name: 'Retry Availability Check' })
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
     await user.click(retry)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled())
+    await waitFor(() => expect(chooseButton()).toBeEnabled())
     expect(createImportReview).not.toHaveBeenCalled()
   })
 
@@ -231,37 +280,37 @@ describe('ImportPage', () => {
     renderPage()
     expect(await screen.findByText('Checking Import Availability…')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Retry Availability Check' }, { timeout: 3500 })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
     expect(createImportReview).not.toHaveBeenCalled()
   })
 
   it('shows checking feedback while retrying a failed refresh with cached availability', async () => {
     const user = userEvent.setup()
     const { queryClient } = renderPage()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled())
+    await waitFor(() => expect(chooseButton()).toBeEnabled())
     vi.mocked(getImportStatus).mockRejectedValueOnce(new Error('Network failed'))
       .mockReturnValueOnce(new Promise(() => {}))
     await act(async () => { await queryClient.invalidateQueries({ queryKey: ['importStatus', account.id] }) })
     await user.click(await screen.findByRole('button', { name: 'Retry Availability Check' }))
     expect(await screen.findByRole('button', { name: 'Checking Import Availability…' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
   })
 
   it('retains a selected file and validated controls while a background recheck is pending', async () => {
-    vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
+    vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(remembering)
     const user = userEvent.setup()
     const { queryClient } = renderPage()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled())
+    await waitFor(() => expect(chooseButton()).toBeEnabled())
     let release = () => {}
     vi.mocked(getImportStatus).mockReturnValueOnce(new Promise((resolve) => {
       release = () => resolve({ accountId: account.id, availability: 'Available', activeImport: null, watchedImport: null })
     }))
     act(() => { void queryClient.invalidateQueries({ queryKey: ['importStatus', account.id] }) })
-    const file = new File(['Date,Description,Amount\n2026-01-15,Market,10.00'], 'selected.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('CSV File'), { target: { files: [file] } })
+    const file = new File([signedCsv], 'selected.csv', { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText(fileLabel), { target: { files: [file] } })
     expect(await screen.findByText('Selected file: selected.csv')).toBeInTheDocument()
+    await listed(myBank.id)
     expect(reviewButton()).toBeEnabled()
-    expect(picker()).toHaveValue(myBank.id)
     expect(createImportReview).not.toHaveBeenCalled()
     await act(async () => release())
     await user.click(reviewButton())
@@ -275,6 +324,8 @@ describe('ImportPage', () => {
     const buttonName = preview ? 'Confirm Import' : 'Choose CSV File'
     const button = await screen.findByRole('button', { name: buttonName })
     await waitFor(() => expect(button).toBeEnabled())
+    // Settled before observing, so a late list response is not read as a change.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
     button.focus()
     const reviewId = '550e8400-e29b-41d4-a716-446655440002'
     const unchanged: ImportStatus = preview ? {
@@ -323,7 +374,7 @@ describe('ImportPage', () => {
     })
     renderPage()
     expect(await screen.findByText(/Another import is/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'End Other Import' })).not.toBeInTheDocument()
     expect(cancelActiveImportReview).not.toHaveBeenCalled()
     expect(createImportReview).not.toHaveBeenCalled()
@@ -337,23 +388,22 @@ describe('ImportPage', () => {
     })
     renderPage()
     await screen.findByText(/Another import is/)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled(), { timeout: 5000 })
+    await waitFor(() => expect(chooseButton()).toBeEnabled(), { timeout: 5000 })
     expect(createImportReview).not.toHaveBeenCalled()
   })
 
   it.each(['focus', 'online'])('requires fresh availability after %s restoration', async (kind) => {
     renderPage()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled())
+    await waitFor(() => expect(chooseButton()).toBeEnabled())
     const setActive = (active: boolean) => kind === 'focus' ? focusManager.setFocused(active) : onlineManager.setOnline(active)
     act(() => setActive(false))
     vi.mocked(getImportStatus).mockReturnValue(new Promise(() => {}))
     act(() => setActive(true))
     await waitFor(() => expect(vi.mocked(getImportStatus).mock.calls.length).toBeGreaterThanOrEqual(2))
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
   })
 
   it('rechecks a stale create conflict instead of offering blind cancellation or automatically retrying', async () => {
-    vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
     vi.mocked(createImportReview).mockImplementation(async () => {
       vi.mocked(getImportStatus).mockResolvedValue({
         accountId: account.id, availability: 'Blocked',
@@ -362,13 +412,12 @@ describe('ImportPage', () => {
       })
       throw new ApiError(409, { errors: { code: ['ConcurrentImport'] } })
     })
-    const user = userEvent.setup()
-    renderPage()
-    await uploadCsv(user, signedCsv)
-    await readyPicker(myBank.id)
+    const { user } = await pageWithFile()
+    await waitFor(() => expect(reviewButton()).toBeEnabled())
     await user.click(reviewButton())
     expect(await screen.findByText(/Another import is processing/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
+    await waitFor(() => expect(reviewButton()).toBeDisabled())
     expect(screen.queryByRole('button', { name: 'Discard active review' })).not.toBeInTheDocument()
     expect(createImportReview).toHaveBeenCalledTimes(1)
   })
@@ -392,11 +441,11 @@ describe('ImportPage', () => {
     expect(cancelActiveImportReview).not.toHaveBeenCalled()
     await user.click(end)
     await waitFor(() => expect(cancelActiveImportReview).toHaveBeenCalledWith(account.id, target))
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
     await waitFor(() => expect(vi.mocked(getImportStatus).mock.calls.length).toBeGreaterThanOrEqual(2))
     vi.mocked(getImportStatus).mockResolvedValue({ accountId: account.id, availability: 'Available', activeImport: null, watchedImport: null })
     await act(async () => releaseCheck())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled())
+    await waitFor(() => expect(chooseButton()).toBeEnabled())
     expect(createImportReview).not.toHaveBeenCalled()
   })
 
@@ -421,7 +470,7 @@ describe('ImportPage', () => {
     expect(await screen.findByText('The import changed. Check its current status.')).toBeInTheDocument()
     expect(await screen.findByText(/Another import is processing/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'End Other Import' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled()
+    expect(chooseButton()).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Retry Availability Check' })).toBeInTheDocument()
   })
 
@@ -523,35 +572,38 @@ describe('ImportPage', () => {
     }))
     const user = userEvent.setup()
     renderPage()
-    await reviewNewSettings(user)
+    await reviewNewConfiguration(user)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'A transaction date does not match the selected date format. (Row 2, field: TransactionDate)',
     )
-    expect(screen.getByLabelText('Setting Name')).toHaveValue('New Bank')
+    expect(nameBox()).toHaveValue('New Bank')
   })
 
-  it('maps, reviews, and explicitly confirms a CSV import', async () => {
+  it('maps, saves, reviews, and explicitly confirms a CSV import', async () => {
+    vi.mocked(createImportReview).mockResolvedValue({ ...createdReview, configurationId: savedId })
     const user = userEvent.setup()
-    renderPage()
+    const { queryClient } = renderPage()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
     await screen.findByRole('heading', { name: 'Import Transactions' })
     expect(screen.getByRole('button', { name: 'Back to Account' })).toHaveFocus()
-    expect(await screen.findByRole('button', { name: 'Choose CSV File' })).toBeInTheDocument()
     await uploadCsv(user, 'Date,Description,Amount\n2025-01-15,Market,-1234.50')
-    await fillNewSettings(user)
-    await waitFor(() => expect(reviewButton()).toBeEnabled())
-    await user.click(reviewButton())
+    await listed()
+    await fillConfiguration(user)
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    await user.click(saveButton())
 
     await waitFor(() =>
       expect(createImportReview).toHaveBeenCalledWith(
         account.id,
         expect.any(File),
-        { settingName: 'New Bank', mapping: savedMapping },
+        { configurationName: 'New Bank', mapping: savedMapping },
       ),
     )
     expect(await screen.findByText('Market')).toBeInTheDocument()
     expect(screen.getByText(formatCurrencyAmount('1234.50', 'AUD'))).toBeInTheDocument()
+    expect(invalidate).toHaveBeenCalledWith(everyAccount)
 
     await user.click(screen.getByRole('button', { name: 'Confirm Import' }))
 
@@ -565,353 +617,552 @@ describe('ImportPage', () => {
       .toBeInTheDocument()
   })
 
-  describe('saved setting mode', () => {
-    it('offers an empty drop-down for an account with no remembered setting', async () => {
+  describe('two guided steps', () => {
+    it('heads the file section as step 1 and the configuration as step 2, above its drop-down', async () => {
       renderPage()
-      await readyPicker('')
-      expect(screen.queryByRole('button', { name: 'View Setting' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Delete Setting' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('heading', { name: 'Map CSV Columns' })).not.toBeInTheDocument()
+      await listed()
+
+      expect(screen.getByRole('heading', { name: fileLabel })).toBeInTheDocument()
+      expect(screen.getByLabelText(fileLabel)).toHaveAttribute('type', 'file')
+      const heading = screen.getByRole('heading', { name: stepTwo })
+      expect(heading.compareDocumentPosition(picker()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(screen.queryByText('CSV File')).not.toBeInTheDocument()
     })
 
-    it('reports both missing choices on activation and sends nothing', async () => {
-      const user = userEvent.setup()
+    it('disables the drop-down, every panel value and the button before a file is chosen', async () => {
       renderPage()
-      await readyPicker('')
-      expect(screen.queryByText('Select an import setting.')).not.toBeInTheDocument()
+      await listed()
+      await waitFor(() => expect(chooseButton()).toBeEnabled())
 
-      await user.click(reviewButton())
+      expect(picker()).toBeDisabled()
+      for (const control of panelControls()) {
+        expect(control).toBeDisabled()
+      }
+      expect(saveButton()).toBeDisabled()
+    })
 
-      expect(picker()).toHaveAccessibleDescription('Select an import setting.')
-      expect(picker()).toHaveAttribute('aria-invalid', 'true')
-      expect(screen.getByRole('alert')).toHaveTextContent('Choose a CSV file to import.')
-      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toHaveFocus()
+    it('shows the remembered configuration, disabled, before a file is chosen', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(remembering)
+      renderPage()
+      await listed(myBank.id)
+
+      expect(nameBox()).toHaveValue('My Bank')
+      expect(nameBox()).toBeDisabled()
+      expect(field('Signed Amount Column')).toHaveValue('2')
+      expect(field('Signed Amount Column')).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Delete Configuration' })).toBeDisabled()
+      expect(reviewButton()).toBeDisabled()
+    })
+
+    it('enables the inputs once the header row has been read', async () => {
+      await pageWithFile(nothingRemembered)
+
+      expect(picker()).toBeEnabled()
+      for (const control of panelControls()) {
+        expect(control).toBeEnabled()
+      }
+    })
+
+    it('enables the button only once step 2 is complete', async () => {
+      const { user } = await pageWithFile(nothingRemembered)
+      await waitFor(() => expect(chooseButton()).toBeEnabled())
+      expect(saveButton()).toBeDisabled()
+
+      await fillConfiguration(user)
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.clear(nameBox())
+      expect(saveButton()).toBeDisabled()
+      await user.type(nameBox(), '   ')
+      expect(saveButton()).toBeDisabled()
+      await user.type(nameBox(), 'Bank')
+      await user.selectOptions(field('Date Format'), '')
+      expect(saveButton()).toBeDisabled()
       expect(createImportReview).not.toHaveBeenCalled()
     })
 
-    it('requires a setting when only a file is chosen', async () => {
+    it('keeps the button disabled while another import is active', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(remembering)
       const user = userEvent.setup()
-      renderPage()
+      const { queryClient } = renderPage()
       await uploadCsv(user, signedCsv)
-      await readyPicker('')
+      await listed(myBank.id)
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+      vi.mocked(getImportStatus).mockResolvedValue({
+        accountId: account.id, availability: 'Blocked',
+        activeImport: { id: '550e8400-e29b-41d4-a716-446655440099', stage: 'Processing', canEnd: false, expiresAtUtc: null },
+        watchedImport: null,
+      })
 
-      await user.click(reviewButton())
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: ['importStatus', account.id] }) })
 
-      expect(picker()).toHaveFocus()
-      expect(picker()).toHaveAccessibleDescription('Select an import setting.')
-      expect(createImportReview).not.toHaveBeenCalled()
+      await waitFor(() => expect(reviewButton()).toBeDisabled())
     })
 
-    it('preselects the remembered setting and reviews with only its ID', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      const user = userEvent.setup()
-      renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(myBank.id)
+    it.each([
+      ['removed', undefined],
+      ['replaced by one that cannot be read', new File([''], 'empty.csv', { type: 'text/csv' })],
+    ])('disables the inputs and button again when the file is %s', async (_case, next) => {
+      await pageWithFile()
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
 
-      await user.click(reviewButton())
+      fireEvent.change(screen.getByLabelText(fileLabel), { target: { files: next ? [next] : [] } })
 
-      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
-        account.id, expect.any(File), { settingId: myBank.id },
-      ))
+      await waitFor(() => expect(picker()).toBeDisabled())
+      if (next) {
+        expect(await screen.findByRole('alert')).toHaveTextContent('The selected CSV header is invalid.')
+      }
+      expect(nameBox()).toBeDisabled()
+      expect(reviewButton()).toBeDisabled()
+      expect(screen.queryByText(/^Selected file:/)).not.toBeInTheDocument()
     })
 
-    it('reviews with a different setting once it is selected', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue({ ...remembering, rememberedSettingId: bankwest.id })
+    it.each([
+      ['unchanged', 'Creating Review…', false],
+      ['changed', 'Saving & Creating Review…', true],
+    ])('shows progress and disables the inputs while a %s review is created', async (_case, label, change) => {
+      vi.mocked(createImportReview).mockReturnValue(new Promise(() => {}))
+      const { user } = await pageWithFile()
+      if (change) {
+        await rename(user, 'Renamed')
+      }
+      const button = change ? saveButton() : reviewButton()
+      await waitFor(() => expect(button).toBeEnabled())
+
+      await user.click(button)
+
+      expect(await screen.findByRole('button', { name: label })).toBeDisabled()
+      expect(picker()).toBeDisabled()
+      expect(nameBox()).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Delete Configuration' })).toBeDisabled()
+    })
+  })
+
+  describe('configuration panel', () => {
+    it('is always shown, with no button to view, hide or enter a configuration', async () => {
+      renderPage()
+      await listed()
+
+      expect(nameBox()).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^(View|Hide|Enter|Use)\b/ })).not.toBeInTheDocument()
+    })
+
+    it('is blank when nothing is selected', async () => {
+      renderPage()
+      await listed()
+
+      for (const control of panelControls()) {
+        expect(control).toHaveValue('')
+      }
+      expect(screen.queryByText(/^(System|Your) Configuration$/)).not.toBeInTheDocument()
+    })
+
+    it('shows the selected configuration’s name and values in the entry controls', async () => {
       const user = userEvent.setup()
       renderPage()
       await uploadCsv(user, signedCsv)
-      await readyPicker(bankwest.id)
+      await listed()
+
+      await user.selectOptions(picker(), bankwest.id)
+
+      expect(nameBox()).toHaveValue('Bankwest')
+      expect(field('Transaction Date Column')).toHaveValue('2')
+      expect(field('Date Format')).toHaveValue('dd/MM/yyyy')
+      expect(field('Amount Mapping')).toHaveValue('SeparateIncomingOutgoing')
+      expect(field('Incoming Amount Column')).toHaveValue('6')
+      expect(field('Balance Column (Optional)')).toHaveValue('7')
+      expect(screen.getByText('System Configuration')).toBeInTheDocument()
 
       await user.selectOptions(picker(), myBank.id)
-      await user.click(reviewButton())
-
-      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
-        account.id, expect.any(File), { settingId: myBank.id },
-      ))
+      expect(nameBox()).toHaveValue('My Bank')
+      expect(field('Signed Amount Column')).toHaveValue('2')
+      expect(screen.queryByLabelText('Incoming Amount Column')).not.toBeInTheDocument()
+      expect(screen.getByText('Your Configuration')).toBeInTheDocument()
     })
 
-    it('keeps the selection when a later refresh reports another remembered setting', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      const { queryClient } = renderPage()
-      await readyPicker(myBank.id)
-      vi.mocked(getAccountImportSettings).mockResolvedValue({ ...remembering, rememberedSettingId: bankwest.id })
+    it('shows column numbers without a file and the file’s column names with one', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(remembering)
+      const user = userEvent.setup()
+      renderPage()
+      await listed(myBank.id)
+      expect(field('Signed Amount Column')).toHaveDisplayValue('Column 3')
 
-      await act(async () => { await queryClient.invalidateQueries({ queryKey: ['accountImportSettings'] }) })
+      await uploadCsv(user, signedCsv)
+
+      expect(field('Signed Amount Column')).toHaveDisplayValue('3: Amount')
+    })
+
+    it('keeps changes when a new file is chosen and checks them against it', async () => {
+      const { user } = await pageWithFile()
+      await rename(user, 'Kept')
+
+      await uploadCsv(user, 'Posted,Details,Value\n2026-01-15,Market,10.00', 'second.csv')
+
+      expect(nameBox()).toHaveValue('Kept')
+      expect(field('Signed Amount Column')).toHaveDisplayValue('3: Value')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+    })
+
+    it('fills only the name of a configuration that cannot be read, and says so', async () => {
+      await pageWithFile({ rememberedConfigurationId: unreadable.id, configurations: [bankwest, unreadable] })
+
+      expect(picker()).toHaveAccessibleDescription(unreadableMessage)
+      expect(nameBox()).toHaveValue('Old Bank')
+      expect(field('Date Format')).toHaveValue('')
+      expect(screen.getByRole('button', { name: 'Delete Configuration' })).toBeEnabled()
+      expect(reviewButton()).toBeDisabled()
+    })
+
+    it('keeps the selection when a later refresh reports another remembered configuration', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(remembering)
+      const { queryClient } = renderPage()
+      await listed(myBank.id)
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(rememberingBankwest)
+
+      await act(async () => { await queryClient.invalidateQueries(everyAccount) })
 
       expect(picker()).toHaveValue(myBank.id)
     })
 
-    it('says when the remembered setting cannot be read and sends nothing', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue({
-        rememberedSettingId: unreadable.id, settings: [bankwest, unreadable],
-      })
-      const user = userEvent.setup()
+    it('shows loading progress inside the card while the page is usable', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockReturnValue(new Promise(() => {}))
       renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(unreadable.id)
 
-      expect(picker()).toHaveAccessibleDescription(
-        'This import setting cannot be read. Select another or enter new settings.')
-      expect(screen.queryByRole('button', { name: 'View Setting' })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Delete Setting' })).toBeInTheDocument()
-      await user.click(reviewButton())
-      expect(createImportReview).not.toHaveBeenCalled()
-    })
-
-    it.each([
-      ['a column the file lacks', { ...savedMapping, signedAmountColumn: 3 }],
-      ['a balance column the file lacks', { ...savedMapping, balanceColumn: 5 }],
-      ['a number format the currency lacks', { ...savedMapping, numberFormat: 'space-grouping' }],
-    ])('says when the setting has %s and sends nothing', async (_case, mapping) => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue({
-        rememberedSettingId: myBank.id, settings: [bankwest, { ...myBank, mapping }],
-      })
-      const user = userEvent.setup()
-      renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(myBank.id)
-
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'This setting does not match this file or account currency. Select another or enter new settings.')
-      await user.click(reviewButton())
-      expect(createImportReview).not.toHaveBeenCalled()
-    })
-
-    it('empties the selection and reloads when the setting was deleted elsewhere', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      vi.mocked(createImportReview).mockImplementation(async () => {
-        vi.mocked(getAccountImportSettings).mockResolvedValue({ rememberedSettingId: null, settings: [bankwest] })
-        throw new ApiError(409, { errors: { code: ['ImportSettingUnavailable'] } })
-      })
-      const user = userEvent.setup()
-      renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(myBank.id)
-
-      await user.click(reviewButton())
-
-      await waitFor(() => expect(screen.queryByRole('option', { name: 'My Bank' })).not.toBeInTheDocument())
+      expect(await screen.findByText('Loading CSV file configurations…')).toHaveAttribute('role', 'status')
+      expect(chooseButton()).toBeInTheDocument()
       expect(picker()).toHaveValue('')
-      expect(picker()).toHaveAccessibleDescription(
-        'This import setting no longer exists. Select another or enter new settings.')
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(nameBox()).toHaveValue('')
     })
 
-    it('shows a server report that the setting cannot be read on the drop-down', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      vi.mocked(createImportReview).mockRejectedValue(new ApiError(409, {
-        errors: { code: ['ImportSettingUnreadable'] },
-      }))
-      const user = userEvent.setup()
-      renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(myBank.id)
-
-      await user.click(reviewButton())
-
-      await waitFor(() => expect(picker()).toHaveAccessibleDescription(
-        'This import setting cannot be read. Select another or enter new settings.'))
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    })
-
-    it.each([
-      [{ signedAmountColumn: ['Select a column that is in the file.'], field: ['Columns'] }, false],
-      [{ rowNumber: ['2'], field: ['TransactionDate'] }, true],
-    ])('says the setting does not match when the server rejects the file: %j', async (errors, namesRow) => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      vi.mocked(createImportReview).mockRejectedValue(new ApiError(400, {
-        detail: 'The file value is invalid.', errors,
-      }))
-      const user = userEvent.setup()
-      renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(myBank.id)
-
-      await user.click(reviewButton())
-
-      expect(await screen.findByText(
-        'This setting does not match this file or account currency. Select another or enter new settings.'))
-        .toBeInTheDocument()
-      expect(screen.queryByText('The file value is invalid. (Row 2, field: TransactionDate)') !== null)
-        .toBe(namesRow)
-    })
-
-    it('shows other review failures as the server describes them', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      vi.mocked(createImportReview).mockRejectedValue(new ApiError(400, {
-        detail: 'The file does not contain any transaction rows.',
-      }))
-      const user = userEvent.setup()
-      renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(myBank.id)
-
-      await user.click(reviewButton())
-
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'The file does not contain any transaction rows.')
-      expect(screen.queryByText(/does not match this file/)).not.toBeInTheDocument()
-    })
-
-    it('shows settings progress inside the card while the page is usable', async () => {
-      vi.mocked(getAccountImportSettings).mockReturnValue(new Promise(() => {}))
-      renderPage()
-
-      expect(await screen.findByText('Loading import settings…')).toHaveAttribute('role', 'status')
-      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeInTheDocument()
-      expect(picker()).toHaveValue('')
-      expect(screen.getByRole('button', { name: 'Enter New Settings' })).toBeInTheDocument()
-    })
-
-    it('reports a failed load with nothing selected and retries', async () => {
-      vi.mocked(getAccountImportSettings).mockRejectedValueOnce(new ApiError(500, { title: 'Failed' }))
+    it('starts blank after a failed load and retries', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockRejectedValueOnce(new ApiError(500, { title: 'Failed' }))
         .mockResolvedValue(remembering)
       const user = userEvent.setup()
       renderPage()
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Saved import settings could not be retrieved. Retry, or enter new settings.')
+        'Saved CSV file configurations could not be retrieved. Retry, or enter a new configuration.')
       expect(picker()).toHaveValue('')
-      await user.click(screen.getByRole('button', { name: 'Retry Loading Settings' }))
-      await readyPicker(myBank.id)
+      expect(nameBox()).toHaveValue('')
+      await user.click(screen.getByRole('button', { name: 'Retry Loading Configurations' }))
+      await listed(myBank.id)
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
-    it('refreshes every account’s settings after a successful import', async () => {
+    it('keeps a configuration entered after a failed load as a new one when the retry succeeds', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockRejectedValueOnce(new ApiError(500, { title: 'Failed' }))
+        .mockResolvedValue(remembering)
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByRole('button', { name: 'Retry Loading Configurations' })
+      await uploadCsv(user, signedCsv)
+      await fillConfiguration(user, 'Typed')
+
+      await user.click(screen.getByRole('button', { name: 'Retry Loading Configurations' }))
+      await listed('')
+      expect(nameBox()).toHaveValue('Typed')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+      await user.click(saveButton())
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
+        account.id, expect.any(File), { configurationName: 'Typed', mapping: savedMapping },
+      ))
+    })
+
+    it('blanks the drop-down and panel when the selected configuration disappears', async () => {
+      const { user, queryClient } = await pageWithFile()
+      await rename(user, 'Half Typed')
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+        rememberedConfigurationId: null, configurations: [bankwest],
+      })
+
+      await act(async () => { await queryClient.invalidateQueries(everyAccount) })
+
+      await waitFor(() => expect(picker()).toHaveValue(''))
+      expect(nameBox()).toHaveValue('')
+      expect(picker()).toHaveAccessibleDescription(goneMessage)
+    })
+
+    it('refreshes every account’s configurations after a successful import', async () => {
       const { user, queryClient } = await showOwnReview()
       const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
       await user.click(screen.getByRole('button', { name: 'Confirm Import' }))
 
       expect(await screen.findByText('1 transactions imported successfully.')).toBeInTheDocument()
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['accountImportSettings'] })
+      expect(invalidate).toHaveBeenCalledWith(everyAccount)
     })
   })
 
-  describe('entering new settings', () => {
-    it('starts filled in from the selected setting with a blank name, and returns unchanged', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker(myBank.id)
+  describe('saving a changed configuration', () => {
+    it('reviews an unchanged configuration by its ID only', async () => {
+      const { user, queryClient } = await pageWithFile()
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
 
-      await user.click(screen.getByRole('button', { name: 'Enter New Settings' }))
+      await user.click(reviewButton())
 
-      expect(screen.getByLabelText('Setting Name')).toHaveValue('')
-      expect(screen.getByLabelText('Transaction Date Column')).toHaveValue('0')
-      expect(screen.getByLabelText('Date Format')).toHaveValue('yyyy-MM-dd')
-      expect(picker()).toHaveValue(myBank.id)
-      expect(screen.queryByRole('button', { name: 'View Setting' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Delete Setting' })).not.toBeInTheDocument()
-
-      await user.click(screen.getByRole('button', { name: 'Use Saved Setting' }))
-      expect(screen.queryByLabelText('Setting Name')).not.toBeInTheDocument()
-      expect(picker()).toHaveValue(myBank.id)
+      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
+        account.id, expect.any(File), { configurationId: myBank.id },
+      ))
+      expect(await screen.findByText('Market')).toBeInTheDocument()
+      expect(invalidate).not.toHaveBeenCalledWith(everyAccount)
     })
 
-    it('still preselects the remembered setting after entry mode is left while loading', async () => {
-      let release = () => {}
-      vi.mocked(getAccountImportSettings).mockReturnValue(new Promise((resolve) => {
-        release = () => resolve(remembering)
-      }))
-      const user = userEvent.setup()
-      renderPage()
-      await user.click(await screen.findByRole('button', { name: 'Enter New Settings' }))
-      await user.click(screen.getByRole('button', { name: 'Use Saved Setting' }))
+    it('reviews with a different configuration once it is selected', async () => {
+      const { user } = await pageWithFile(rememberingBankwest, signedCsv)
 
-      await act(async () => release())
-
-      await readyPicker(myBank.id)
-    })
-
-    it('starts blank with nothing selected and returns when a setting is chosen', async () => {
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker('')
-
-      await user.click(screen.getByRole('button', { name: 'Enter New Settings' }))
-      expect(screen.getByLabelText('Transaction Date Column')).toHaveValue('')
-      expect(screen.getByLabelText('Date Format')).toHaveValue('')
-
-      await user.selectOptions(picker(), bankwest.id)
-      expect(screen.queryByLabelText('Setting Name')).not.toBeInTheDocument()
-      expect(picker()).toHaveValue(bankwest.id)
-    })
-
-    it('keeps edits when a file is chosen and sends the changed values under the new name', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker(myBank.id)
-      await user.click(screen.getByRole('button', { name: 'Enter New Settings' }))
-      expect(reviewButton()).toBeDisabled()
-      await user.type(screen.getByLabelText('Setting Name'), 'Changed Bank')
-      await user.selectOptions(screen.getByLabelText('Incoming Transactions Use'), 'Positive')
-
-      await uploadCsv(user, signedCsv)
-      expect(screen.getByLabelText('Setting Name')).toHaveValue('Changed Bank')
+      await user.selectOptions(picker(), myBank.id)
       await waitFor(() => expect(reviewButton()).toBeEnabled())
       await user.click(reviewButton())
 
       await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
-        account.id, expect.any(File), { settingName: 'Changed Bank', mapping: savedMapping },
+        account.id, expect.any(File), { configurationId: myBank.id },
       ))
     })
 
-    it('rejects a name already listed before sending it', async () => {
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker('')
-      await uploadCsv(user, signedCsv)
-      await fillNewSettings(user, ' bankWEST ')
+    it.each([
+      ['the name', async (user: User) => rename(user, 'My Bank 2')],
+      ['the name’s letter case', async (user: User) => rename(user, 'my bank')],
+      ['a value', async (user: User) => user.selectOptions(field('Date Format'), 'dd/MM/yyyy')],
+      ['the balance column', async (user: User) => user.selectOptions(field('Balance Column (Optional)'), '1')],
+    ])('offers to save once %s changes', async (_case, change) => {
+      const { user } = await pageWithFile()
+      expect(reviewButton()).toBeInTheDocument()
 
-      await user.click(reviewButton())
+      await change(user)
 
-      expect(screen.getByLabelText('Setting Name')).toHaveFocus()
-      expect(screen.getByLabelText('Setting Name')).toHaveAccessibleDescription(
-        'A setting with this name already exists. Enter a different name.')
+      expect(saveButton()).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Review Import' })).not.toBeInTheDocument()
+    })
+
+    it('offers a plain review again once the exact name and values are restored', async () => {
+      const { user } = await pageWithFile()
+
+      await rename(user, 'My Bank 2')
+      await user.selectOptions(field('Date Format'), 'dd/MM/yyyy')
+      await rename(user, 'My Bank')
+      expect(saveButton()).toBeInTheDocument()
+      await user.selectOptions(field('Date Format'), 'yyyy-MM-dd')
+
+      expect(reviewButton()).toBeInTheDocument()
+    })
+
+    it('ignores spaces around the name and values the chosen layout hides', async () => {
+      const { user } = await pageWithFile()
+
+      await user.type(nameBox(), '  ')
+      expect(nameBox()).toHaveValue('My Bank  ')
+      await user.selectOptions(field('Amount Mapping'), 'SeparateIncomingOutgoing')
+      await user.selectOptions(field('Incoming Amount Column'), '2')
+      await user.selectOptions(field('Amount Mapping'), 'Signed')
+
+      expect(reviewButton()).toBeInTheDocument()
+    })
+
+    it('offers to save, enabled, once a name and values are entered with nothing selected', async () => {
+      const { user } = await pageWithFile(nothingRemembered)
+
+      await fillConfiguration(user)
+
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+    })
+
+    it('creates a new configuration from a changed system configuration under a new name', async () => {
+      const { user } = await pageWithFile(rememberingBankwest, bankwestCsv)
+
+      await rename(user, '  Bankwest Credit ')
+      await user.selectOptions(field('Date Format'), 'MM/dd/yyyy')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+      await user.click(saveButton())
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
+        account.id, expect.any(File), {
+          configurationId: bankwest.id,
+          configurationName: 'Bankwest Credit',
+          mapping: { ...bankwest.mapping, dateFormat: 'MM/dd/yyyy' },
+        },
+      ))
+    })
+
+    it('says a changed system configuration needs a new name', async () => {
+      const { user } = await pageWithFile(rememberingBankwest, bankwestCsv)
+      await user.selectOptions(field('Date Format'), 'MM/dd/yyyy')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.click(saveButton())
+
+      expect(nameBox()).toHaveFocus()
+      expect(nameBox()).toHaveAccessibleDescription(takenMessage)
       expect(createImportReview).not.toHaveBeenCalled()
     })
 
-    it('shows server field errors on their fields and focuses the first', async () => {
-      vi.mocked(createImportReview).mockRejectedValue(new ApiError(409, {
-        detail: 'A setting with this name already exists. Enter a different name.',
-        errors: {
-          code: ['ImportSettingNameTaken'],
-          settingName: ['A setting with this name already exists. Enter a different name.'],
-        },
-      }))
-      const user = userEvent.setup()
-      renderPage()
-      await reviewNewSettings(user)
+    it('updates a changed user configuration in place, naming the version it was changed from', async () => {
+      const { user } = await pageWithFile()
+      await user.selectOptions(field('Incoming Transactions Use'), 'Negative')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
 
-      const name = screen.getByLabelText('Setting Name')
-      await waitFor(() => expect(name).toHaveFocus())
-      expect(name).toHaveAccessibleDescription(
-        'A setting with this name already exists. Enter a different name.')
+      await user.click(saveButton())
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
+        account.id, expect.any(File), {
+          configurationId: myBank.id,
+          configurationVersion: 3,
+          configurationName: 'My Bank',
+          mapping: { ...savedMapping, incomingSign: 'Negative' },
+        },
+      ))
+    })
+
+    it('sends the version the changes started from, not one refreshed since', async () => {
+      const { user, queryClient } = await pageWithFile()
+      await rename(user, 'My Bank 2')
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+        ...remembering,
+        configurations: [bankwest, { ...myBank, version: 4, name: 'Changed Elsewhere' }],
+      })
+      await act(async () => { await queryClient.invalidateQueries(everyAccount) })
+      expect(nameBox()).toHaveValue('My Bank 2')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.click(saveButton())
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
+        account.id, expect.any(File),
+        expect.objectContaining({ configurationVersion: 3 }),
+      ))
+    })
+
+    it('lists and selects the saved configuration for every account', async () => {
+      const saved = { ...myBank, id: savedId, name: 'Fresh', version: 1 }
+      vi.mocked(createImportReview).mockImplementation(async () => {
+        vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+          rememberedConfigurationId: null, configurations: [bankwest, saved, myBank],
+        })
+        return { ...createdReview, configurationId: savedId }
+      })
+      const { user, queryClient } = await pageWithFile(nothingRemembered)
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      await fillConfiguration(user, 'Fresh')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.click(saveButton())
+
+      expect(await screen.findByRole('button', { name: 'Cancel Review' })).toBeInTheDocument()
+      expect(invalidate).toHaveBeenCalledWith(everyAccount)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel Review' })).toBeEnabled())
+      await user.click(screen.getByRole('button', { name: 'Cancel Review' }))
+
+      // The page stays mounted here because leaving it is only reported to the caller.
+      await waitFor(() => expect(picker()).toHaveValue(savedId))
+      expect(screen.getByRole('option', { name: 'Fresh' })).toBeInTheDocument()
+      expect(nameBox()).toHaveValue('Fresh')
+      expect(reviewButton()).toBeInTheDocument()
+      expect(screen.queryByText(goneMessage)).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['another configuration', bankwest.id, 'Bankwest'],
+      ['no configuration', '', ''],
+    ])('discards changes without warning on selecting %s', async (_case, next, name) => {
+      const { user } = await pageWithFile()
+      await rename(user, 'Unsaved')
+
+      await user.selectOptions(picker(), next)
+
+      expect(nameBox()).toHaveValue(name)
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+      await user.selectOptions(picker(), myBank.id)
+      expect(nameBox()).toHaveValue('My Bank')
+      expect(reviewButton()).toBeInTheDocument()
+    })
+
+    it('keeps the changes and creates no review when the server rejects them', async () => {
+      vi.mocked(createImportReview).mockRejectedValue(new ApiError(400, {
+        detail: 'A transaction date does not match the selected date format.',
+        errors: { rowNumber: ['2'], field: ['TransactionDate'] },
+      }))
+      const { user, queryClient } = await pageWithFile()
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      await rename(user, 'My Bank 2')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.click(saveButton())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('(Row 2, field: TransactionDate)')
+      expect(screen.queryByText(mismatchMessage)).not.toBeInTheDocument()
+      expect(nameBox()).toHaveValue('My Bank 2')
+      expect(screen.queryByRole('button', { name: 'Confirm Import' })).not.toBeInTheDocument()
+      expect(invalidate).not.toHaveBeenCalledWith(everyAccount)
+    })
+
+    it('reports a configuration changed elsewhere and shows its latest values', async () => {
+      vi.mocked(createImportReview).mockImplementation(async () => {
+        vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+          ...remembering,
+          configurations: [bankwest, { ...myBank, version: 4, name: 'Latest' }],
+        })
+        throw new ApiError(409, { errors: { code: ['CsvFileConfigurationChanged'] } })
+      })
+      const { user } = await pageWithFile()
+      await rename(user, 'Mine')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.click(saveButton())
+
+      await waitFor(() => expect(nameBox()).toHaveValue('Latest'))
+      expect(picker()).toHaveValue(myBank.id)
+      expect(picker()).toHaveAccessibleDescription(changedMessage)
+      expect(picker()).toHaveFocus()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(reviewButton()).toBeInTheDocument()
+    })
+
+    it.each([
+      ['an unchanged', false],
+      ['a changed', true],
+    ])('empties the selection and panel when %s configuration is gone', async (_case, change) => {
+      vi.mocked(createImportReview).mockImplementation(async () => {
+        vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+          rememberedConfigurationId: null, configurations: [bankwest],
+        })
+        throw new ApiError(409, { errors: { code: ['CsvFileConfigurationUnavailable'] } })
+      })
+      const { user } = await pageWithFile()
+      if (change) {
+        await rename(user, 'Mine')
+      }
+      const button = change ? saveButton() : reviewButton()
+      await waitFor(() => expect(button).toBeEnabled())
+
+      await user.click(button)
+
+      await waitFor(() => expect(screen.queryByRole('option', { name: 'My Bank' })).not.toBeInTheDocument())
+      expect(picker()).toHaveValue('')
+      expect(nameBox()).toHaveValue('')
+      expect(picker()).toHaveAccessibleDescription(goneMessage)
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
-    it('survives a settings refetch with what was typed', async () => {
-      vi.mocked(getAccountImportSettings).mockRejectedValueOnce(new ApiError(500, { title: 'Failed' }))
-        .mockReturnValueOnce(new Promise(() => {}))
-      const user = userEvent.setup()
-      renderPage()
-      await screen.findByRole('button', { name: 'Retry Loading Settings' })
-      await user.click(screen.getByRole('button', { name: 'Enter New Settings' }))
-      await user.type(screen.getByLabelText('Setting Name'), 'Kept')
+    it('shows a server report that the configuration cannot be read on the drop-down', async () => {
+      vi.mocked(createImportReview).mockRejectedValue(new ApiError(409, {
+        errors: { code: ['CsvFileConfigurationUnreadable'] },
+      }))
+      const { user } = await pageWithFile()
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
 
-      await user.click(screen.getByRole('button', { name: 'Retry Loading Settings' }))
+      await user.click(reviewButton())
 
-      expect(await screen.findByText('Loading import settings…')).toBeInTheDocument()
-      expect(screen.getByLabelText('Setting Name')).toHaveValue('Kept')
+      await waitFor(() => expect(picker()).toHaveAccessibleDescription(unreadableMessage))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('explains a name taken at confirmation on the unavailable preview', async () => {
       const user = userEvent.setup()
       renderPage()
-      await reviewNewSettings(user)
+      await reviewNewConfiguration(user)
       await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Import' })).toBeEnabled())
       vi.mocked(confirmImportReview).mockImplementation(async () => {
         vi.mocked(getImportStatus).mockResolvedValue({
@@ -919,123 +1170,262 @@ describe('ImportPage', () => {
           watchedImport: { id: '550e8400-e29b-41d4-a716-446655440002', state: 'Unavailable' },
         })
         throw new ApiError(409, {
-          detail: 'A setting with this name already exists. Start the import again and enter a different name.',
-          errors: { code: ['ImportSettingNameTaken'] },
+          detail: 'A configuration with this name already exists. Start the import again and enter a different name.',
+          errors: { code: ['CsvFileConfigurationNameTaken'] },
         })
       })
 
       await user.click(screen.getByRole('button', { name: 'Confirm Import' }))
 
       expect(await screen.findByText('This import preview is no longer available.')).toBeInTheDocument()
-      expect(screen.getByRole('alert')).toHaveTextContent('A setting with this name already exists.')
+      expect(screen.getByRole('alert')).toHaveTextContent('A configuration with this name already exists.')
     })
   })
 
-  describe('setting details', () => {
-    it('shows and hides the selected setting without changing it', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker(myBank.id)
-      const toggle = screen.getByRole('button', { name: 'View Setting' })
-      expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByText('Your Setting')).not.toBeInTheDocument()
-
-      await user.click(toggle)
-
-      const hide = screen.getByRole('button', { name: 'Hide Setting' })
-      expect(hide).toHaveAttribute('aria-expanded', 'true')
-      expect(document.getElementById(hide.getAttribute('aria-controls')!)).toHaveTextContent('Your Setting')
-      expect(screen.getByText('Column 3')).toBeInTheDocument()
-      expect(picker()).toHaveValue(myBank.id)
-
-      await user.click(hide)
-      expect(screen.queryByText('Your Setting')).not.toBeInTheDocument()
-    })
-
-    it('follows the selection and names the file’s columns', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      const user = userEvent.setup()
-      renderPage()
-      await uploadCsv(user, signedCsv)
-      await readyPicker(myBank.id)
-      await user.click(screen.getByRole('button', { name: 'View Setting' }))
-      expect(screen.getByText('3: Amount')).toBeInTheDocument()
-
-      await user.selectOptions(picker(), bankwest.id)
-
-      expect(screen.getByText('System Setting')).toBeInTheDocument()
-      expect(screen.getByText('3: Amount')).toBeInTheDocument()
-      expect(screen.getByText('8: Not in This File')).toBeInTheDocument()
-      await user.selectOptions(picker(), '')
-      expect(screen.queryByText('System Setting')).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /Setting$/, expanded: true })).not.toBeInTheDocument()
-    })
-  })
-
-  describe('deleting a setting', () => {
-    it('is offered for a user setting only', async () => {
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker('')
-
-      await user.selectOptions(picker(), bankwest.id)
-      expect(screen.queryByRole('button', { name: 'Delete Setting' })).not.toBeInTheDocument()
-      await user.selectOptions(picker(), myBank.id)
-      expect(screen.getByRole('button', { name: 'Delete Setting' })).toBeInTheDocument()
-    })
-
-    it('empties and focuses the drop-down after deletion and refreshes every account', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      vi.mocked(deleteImportSetting).mockImplementation(async () => {
-        vi.mocked(getAccountImportSettings).mockResolvedValue({ rememberedSettingId: null, settings: [bankwest] })
+  describe('validation', () => {
+    it.each([
+      ['a column the file lacks', { ...savedMapping, signedAmountColumn: 3 }],
+      ['a balance column the file lacks', { ...savedMapping, balanceColumn: 5 }],
+    ])('says an unchanged configuration with %s does not fit, and sends nothing', async (_case, mapping) => {
+      const { user } = await pageWithFile({
+        rememberedConfigurationId: myBank.id, configurations: [bankwest, { ...myBank, mapping }],
       })
-      const user = userEvent.setup()
-      const { queryClient } = renderPage()
-      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-      await readyPicker(myBank.id)
+      expect(screen.getByRole('alert')).toHaveTextContent(mismatchMessage)
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
 
-      await user.click(screen.getByRole('button', { name: 'Delete Setting' }))
+      await user.click(reviewButton())
+
+      const failing = mapping.signedAmountColumn === 3
+        ? field('Signed Amount Column') : field('Balance Column (Optional)')
+      expect(failing).toHaveFocus()
+      expect(failing).toHaveAccessibleDescription(/Select a column that is in the file\./)
+      expect(createImportReview).not.toHaveBeenCalled()
+    })
+
+    it('says a number format the currency lacks does not fit, with the button disabled', async () => {
+      await pageWithFile({
+        rememberedConfigurationId: myBank.id,
+        configurations: [bankwest, { ...myBank, mapping: { ...savedMapping, numberFormat: 'space-grouping' } }],
+      })
+
+      expect(screen.getByRole('alert')).toHaveTextContent(mismatchMessage)
+      expect(field('Number Format Used in This File')).toHaveValue('')
+      expect(reviewButton()).toBeDisabled()
+    })
+
+    it('drops the mismatch message once the values are changed to fit', async () => {
+      const { user } = await pageWithFile({
+        rememberedConfigurationId: myBank.id,
+        configurations: [bankwest, { ...myBank, mapping: { ...savedMapping, balanceColumn: 5 } }],
+      })
+
+      await user.selectOptions(field('Balance Column (Optional)'), '')
+
+      expect(screen.queryByText(mismatchMessage)).not.toBeInTheDocument()
+      expect(saveButton()).toBeInTheDocument()
+    })
+
+    it.each([
+      [' bankWEST ', takenMessage],
+      ['my bank', takenMessage],
+      ['a'.repeat(101), 'Use 100 characters or fewer.'],
+      ['Account number 12345678', 'Do not include account or card numbers.'],
+    ])('checks the new name %j on activation, focuses it and sends nothing', async (name, message) => {
+      const { user } = await pageWithFile(nothingRemembered)
+      await fillConfiguration(user, name)
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+      expect(nameBox()).not.toHaveAttribute('aria-invalid')
+
+      await user.click(saveButton())
+
+      expect(nameBox()).toHaveFocus()
+      expect(nameBox()).toHaveAccessibleDescription(message)
+      expect(createImportReview).not.toHaveBeenCalled()
+    })
+
+    it('lets a user configuration keep its own name in another case', async () => {
+      const { user } = await pageWithFile()
+      await rename(user, 'MY BANK')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.click(saveButton())
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalledWith(
+        account.id, expect.any(File), expect.objectContaining({ configurationName: 'MY BANK' }),
+      ))
+    })
+
+    it('shows every failing value, focuses the first and clears each as it is corrected', async () => {
+      const { user } = await pageWithFile(nothingRemembered)
+      await fillConfiguration(user)
+      await user.selectOptions(field('Description Column'), '0')
+      await user.selectOptions(field('Amount Mapping'), 'AmountWithDirection')
+      await user.selectOptions(field('Amount Column'), '2')
+      await user.selectOptions(field('Direction Column'), '1')
+      await user.type(field('Incoming Direction Value'), '4111111111111111')
+      await user.type(field('Outgoing Direction Value'), 'DR')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      await user.click(saveButton())
+
+      expect(field('Description Column')).toHaveFocus()
+      expect(field('Description Column')).toHaveAccessibleDescription('Each column can be used only once.')
+      expect(field('Incoming Direction Value'))
+        .toHaveAccessibleDescription('Do not include account or card numbers.')
+      expect(createImportReview).not.toHaveBeenCalled()
+
+      await user.selectOptions(field('Description Column'), '')
+      expect(field('Description Column'))
+        .toHaveAccessibleDescription('Select the description column.')
+      await user.selectOptions(field('Description Column'), '1')
+      await user.selectOptions(field('Direction Column'), '0')
+      expect(field('Description Column')).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('shows server field errors on their fields, focuses the first and clears each when edited', async () => {
+      vi.mocked(createImportReview).mockRejectedValue(new ApiError(409, {
+        detail: takenMessage,
+        errors: { code: ['CsvFileConfigurationNameTaken'], configurationName: [takenMessage] },
+      }))
+      const user = userEvent.setup()
+      renderPage()
+      await reviewNewConfiguration(user)
+
+      await waitFor(() => expect(nameBox()).toHaveFocus())
+      expect(nameBox()).toHaveAccessibleDescription(takenMessage)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      await user.type(nameBox(), ' 2')
+      expect(nameBox()).not.toHaveAttribute('aria-invalid')
+    })
+
+    it.each([
+      [{ signedAmountColumn: ['Select a column that is in the file.'], field: ['Columns'] }, false],
+      [{ rowNumber: ['2'], field: ['TransactionDate'] }, true],
+    ])('says the configuration does not fit when the server rejects the file: %j', async (errors, namesRow) => {
+      vi.mocked(createImportReview).mockRejectedValue(new ApiError(400, {
+        detail: 'The file value is invalid.', errors,
+      }))
+      const { user } = await pageWithFile()
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+
+      await user.click(reviewButton())
+
+      expect(await screen.findByText(mismatchMessage)).toBeInTheDocument()
+      expect(screen.queryByText('The file value is invalid. (Row 2, field: TransactionDate)') !== null)
+        .toBe(namesRow)
+      if (!namesRow) {
+        expect(field('Signed Amount Column'))
+          .toHaveAccessibleDescription('Select a column that is in the file.')
+        await waitFor(() => expect(field('Signed Amount Column')).toHaveFocus())
+      }
+    })
+
+    it('drops the server’s mismatch message once the values are changed', async () => {
+      vi.mocked(createImportReview).mockRejectedValue(new ApiError(400, {
+        errors: { signedAmountColumn: ['Select a column that is in the file.'], field: ['Columns'] },
+      }))
+      const { user } = await pageWithFile()
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+      await user.click(reviewButton())
+      expect(await screen.findByText(mismatchMessage)).toBeInTheDocument()
+
+      await user.selectOptions(field('Signed Amount Column'), '1')
+
+      expect(screen.queryByText(mismatchMessage)).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('shows other review failures as the server describes them', async () => {
+      vi.mocked(createImportReview).mockRejectedValue(new ApiError(400, {
+        detail: 'The file does not contain any transaction rows.',
+      }))
+      const { user } = await pageWithFile()
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+
+      await user.click(reviewButton())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The file does not contain any transaction rows.')
+      expect(screen.queryByText(mismatchMessage)).not.toBeInTheDocument()
+    })
+
+    it('forgets earlier errors when another configuration is selected', async () => {
+      const { user } = await pageWithFile(rememberingBankwest, bankwestCsv)
+      await user.selectOptions(field('Date Format'), 'MM/dd/yyyy')
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+      await user.click(saveButton())
+      expect(nameBox()).toHaveAttribute('aria-invalid', 'true')
+
+      await user.selectOptions(picker(), myBank.id)
+
+      expect(nameBox()).not.toHaveAttribute('aria-invalid')
+    })
+  })
+
+  describe('deleting a configuration', () => {
+    const deleteButton = () => screen.getByRole('button', { name: 'Delete Configuration' })
+
+    it('is offered for a user configuration only', async () => {
+      const { user } = await pageWithFile(nothingRemembered)
+      expect(screen.queryByRole('button', { name: 'Delete Configuration' })).not.toBeInTheDocument()
+
+      await user.selectOptions(picker(), bankwest.id)
+      expect(screen.queryByRole('button', { name: 'Delete Configuration' })).not.toBeInTheDocument()
+      await user.selectOptions(picker(), myBank.id)
+      expect(deleteButton()).toBeEnabled()
+    })
+
+    it('blanks and focuses the drop-down after deletion and refreshes every account', async () => {
+      vi.mocked(deleteCsvFileConfiguration).mockImplementation(async () => {
+        vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+          rememberedConfigurationId: null, configurations: [bankwest],
+        })
+      })
+      const { user, queryClient } = await pageWithFile()
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+      await user.click(deleteButton())
       await user.click(screen.getByRole('button', { name: 'Delete' }))
 
       expect(await screen.findByText('“My Bank” was deleted.')).toBeInTheDocument()
       await waitFor(() => expect(picker()).toHaveFocus())
       expect(picker()).toHaveValue('')
-      expect(screen.queryByRole('option', { name: 'My Bank' })).not.toBeInTheDocument()
-      expect(deleteImportSetting).toHaveBeenCalledWith(myBank.id)
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['accountImportSettings'] })
+      expect(nameBox()).toHaveValue('')
+      await waitFor(() => expect(screen.queryByRole('option', { name: 'My Bank' })).not.toBeInTheDocument())
+      expect(screen.queryByText(goneMessage)).not.toBeInTheDocument()
+      expect(deleteCsvFileConfiguration).toHaveBeenCalledWith(myBank.id)
+      expect(invalidate).toHaveBeenCalledWith(everyAccount)
     })
 
     it('changes nothing when cancelled', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker(myBank.id)
+      const { user } = await pageWithFile()
 
-      await user.click(screen.getByRole('button', { name: 'Delete Setting' }))
+      await user.click(deleteButton())
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
       expect(picker()).toHaveValue(myBank.id)
-      expect(deleteImportSetting).not.toHaveBeenCalled()
+      expect(deleteCsvFileConfiguration).not.toHaveBeenCalled()
     })
 
-    it('empties the drop-down after closing a dialog for a setting already gone', async () => {
-      vi.mocked(getAccountImportSettings).mockResolvedValue(remembering)
-      vi.mocked(deleteImportSetting).mockRejectedValue(new ApiError(404, {
-        errors: { code: ['ImportSettingUnavailable'] },
-      }))
-      const user = userEvent.setup()
-      renderPage()
-      await readyPicker(myBank.id)
+    it('blanks the drop-down after closing a dialog for a configuration already gone', async () => {
+      vi.mocked(deleteCsvFileConfiguration).mockImplementation(async () => {
+        vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
+          rememberedConfigurationId: null, configurations: [bankwest],
+        })
+        throw new ApiError(404, { errors: { code: ['CsvFileConfigurationUnavailable'] } })
+      })
+      const { user } = await pageWithFile()
 
-      await user.click(screen.getByRole('button', { name: 'Delete Setting' }))
+      await user.click(deleteButton())
       await user.click(screen.getByRole('button', { name: 'Delete' }))
-      expect(await screen.findByText('This import setting no longer exists.')).toBeInTheDocument()
+      expect(await screen.findByText('This CSV file configuration no longer exists.')).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Close' }))
 
       await waitFor(() => expect(picker()).toHaveFocus())
       expect(picker()).toHaveValue('')
+      expect(nameBox()).toHaveValue('')
     })
   })
 
@@ -1044,13 +1434,10 @@ describe('ImportPage', () => {
     { importRowCount: 0, excluded: [true, true] },
   ])('confirms a review with excluded rows, leaving $importRowCount to import', async ({ importRowCount, excluded }) => {
     vi.mocked(createImportReview).mockResolvedValue({
+      ...createdReview,
       id: '550e8400-e29b-41d4-a716-446655440005',
-      accountId: account.id,
-      currencyCode: 'AUD',
       rowCount: excluded.length,
       importRowCount,
-      duplicateConfirmationRequired: false,
-      expiresAtUtc: '2025-01-15T14:00:00.000Z',
       rows: excluded.map((isExcluded, index) => ({
         sourceRowNumber: index + 2,
         transactionDate: '2025-01-15',
@@ -1078,40 +1465,31 @@ describe('ImportPage', () => {
     expect(confirmImportReview).toHaveBeenCalledWith('550e8400-e29b-41d4-a716-446655440005', false)
   })
 
+  const duplicateReview = (id: string): ImportReview => ({
+    ...createdReview,
+    id,
+    duplicateConfirmationRequired: true,
+    rows: [{ ...createdReview.rows[0]!, isPossibleDuplicate: true }],
+  })
+
   it('requires explicit confirmation to import flagged rows and keeps cancellation available', async () => {
-    vi.mocked(createImportReview).mockResolvedValue({
-      id: '550e8400-e29b-41d4-a716-446655440003',
-      accountId: account.id,
-      currencyCode: 'AUD',
-      rowCount: 1,
-      importRowCount: 1,
-      duplicateConfirmationRequired: true,
-      expiresAtUtc: '2025-01-15T14:00:00.000Z',
-      rows: [{
-        sourceRowNumber: 2,
-        transactionDate: '2025-01-15',
-        description: 'Market',
-        amount: '1234.50',
-        direction: 'Outgoing',
-        isPossibleDuplicate: true,
-        isExcluded: false,
-      }],
-    })
+    vi.mocked(createImportReview)
+      .mockResolvedValue(duplicateReview('550e8400-e29b-41d4-a716-446655440003'))
 
     const user = userEvent.setup()
     renderPage()
-    await reviewNewSettings(user)
+    await reviewNewConfiguration(user)
 
     expect(await screen.findByText(/Confirming will import these possible duplicates/))
       .toBeInTheDocument()
     const confirmButton = screen.getByRole('button', { name: 'Confirm Import' })
     expect(confirmButton).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Cancel Review' })).toBeEnabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel Review' })).toBeEnabled())
 
     await user.click(screen.getByRole('checkbox', {
       name: 'I reviewed the possible duplicates and want to import them.',
     }))
-    expect(confirmButton).toBeEnabled()
+    await waitFor(() => expect(confirmButton).toBeEnabled())
     await user.click(confirmButton)
     await waitFor(() =>
       expect(confirmImportReview).toHaveBeenCalledWith(
@@ -1122,30 +1500,15 @@ describe('ImportPage', () => {
   })
 
   it('cancels a duplicate review without confirming it', async () => {
-    vi.mocked(createImportReview).mockResolvedValue({
-      id: '550e8400-e29b-41d4-a716-446655440004',
-      accountId: account.id,
-      currencyCode: 'AUD',
-      rowCount: 1,
-      importRowCount: 1,
-      duplicateConfirmationRequired: true,
-      expiresAtUtc: '2025-01-15T14:00:00.000Z',
-      rows: [{
-        sourceRowNumber: 2,
-        transactionDate: '2025-01-15',
-        description: 'Market',
-        amount: '1234.50',
-        direction: 'Outgoing',
-        isPossibleDuplicate: true,
-        isExcluded: false,
-      }],
-    })
+    vi.mocked(createImportReview)
+      .mockResolvedValue(duplicateReview('550e8400-e29b-41d4-a716-446655440004'))
 
     const onBack = vi.fn()
     const user = userEvent.setup()
     renderPage(onBack)
-    await reviewNewSettings(user)
+    await reviewNewConfiguration(user)
     await screen.findByText(/Confirming will import these possible duplicates/)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel Review' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Cancel Review' }))
 
     await waitFor(() =>

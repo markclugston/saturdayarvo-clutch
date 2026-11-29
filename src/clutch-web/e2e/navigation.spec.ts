@@ -56,8 +56,8 @@ async function mockApi(page: Page, options: MockOptions = {}) {
         activeImport: null,
         watchedImport: null,
       } })
-    } else if (path === `/api/accounts/${accountId}/import-settings`) {
-      await route.fulfill({ json: { rememberedSettingId: null, settings: [] } })
+    } else if (path === `/api/accounts/${accountId}/csv-file-configurations`) {
+      await route.fulfill({ json: { rememberedConfigurationId: null, configurations: [] } })
     } else if (path === '/api/category-nodes') {
       await route.fulfill({ json: [
         { id: 'group-1', parentId: null, name: 'Food', depth: 0 },
@@ -277,18 +277,17 @@ test('keeps the pane and content usable across viewports and themes', async ({ p
           await checkAccessibility()
 
           await activate(page.getByRole('button', { name: 'Import Transactions' }))
-          await expect(page.getByLabel('CSV File')).toBeAttached()
+          const chooser = page.getByLabel('Step 1: Select A CSV File To Import')
+          await expect(chooser).toBeAttached()
           await checkLayout(expanded)
           await checkControl(page.getByRole('button', { name: 'Choose CSV File' }))
-          await page.getByLabel('CSV File').setInputFiles({
+          await chooser.setInputFiles({
             name: 'transactions.csv',
             mimeType: 'text/csv',
             buffer: Buffer.from('Date,Description,Amount\n2025-01-15,Market,10'),
           })
-          await checkControl(page.getByLabel('Import Setting'))
-          await checkControl(page.getByRole('button', { name: 'Enter New Settings' }))
-          await activate(page.getByRole('button', { name: 'Enter New Settings' }))
-          await checkControl(page.getByLabel('Setting Name'))
+          await checkControl(page.getByLabel('CSV File Configuration', { exact: true }))
+          await checkControl(page.getByLabel('Configuration Name'))
           await checkControl(page.getByLabel('Transaction Date Column'))
           await page.getByLabel('Transaction Date Column').selectOption('0')
           await checkControl(page.getByLabel('Date Format'))

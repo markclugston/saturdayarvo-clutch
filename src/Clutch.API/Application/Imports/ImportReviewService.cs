@@ -17,10 +17,11 @@ public sealed class ImportReviewService(
     AccountImportLease importLease,
     ImportAuditWriter auditWriter,
     IImportAttemptLimiter attemptLimiter,
-    ImportSettingService importSettingService,
+    CsvFileConfigurationService configurationService,
     TimeProvider timeProvider)
 {
-    private const string ImportSettingNameTakenCode = "ImportSettingNameTaken";
+    private const string IncompleteSelectionMessage =
+        "Select a CSV file configuration or enter a new one.";
     private static readonly TimeSpan ReviewLifetime = TimeSpan.FromMinutes(5);
 
     public async Task<ImportReviewResponse> CreateAsync(
@@ -28,7 +29,7 @@ public sealed class ImportReviewService(
         Guid accountId,
         Stream file,
         long fileSize,
-        ImportSettingSelection selection,
+        CsvFileConfigurationSelection selection,
         CancellationToken cancellationToken)
     {
         var account = await OwnedAccounts(ownerUserId)
@@ -45,7 +46,7 @@ public sealed class ImportReviewService(
             throw AccountNotFound();
         }
 
-        var savedSettingId = ReadSavedSettingId(selection);
+        var requested = ReadSelection(selection);
         var limits = await GetLimitsAsync(cancellationToken);
         if (!await attemptLimiter.TryConsumeAsync(
             ownerUserId,
@@ -70,25 +71,38 @@ public sealed class ImportReviewService(
                 ownerUserId,
                 "FileSizeLimitExceeded",
                 cancellationToken);
-            throw Problem(
+            const string tooLarge = "The file exceeds the configured size limit.";
+            throw new ApiProblemException(
                 StatusCodes.Status413PayloadTooLarge,
-                "The file exceeds the configured size limit.",
-                "FileSizeLimitExceeded");
+                "The import could not be started.",
+                tooLarge,
+                new Dictionary<string, string[]> { ["code"] = ["FileSizeLimitExceeded"], ["file"] = [tooLarge] });
         }
 
-        ResolvedSetting setting;
+        var validationStartedAt = ImportMetrics.StartConfigurationOperation();
+        ResolvedConfiguration configuration;
         try
         {
-            setting = savedSettingId is { } settingId
-                ? await LoadSavedSettingAsync(ownerUserId, settingId, cancellationToken)
-                : await ValidateNewSettingAsync(
+            configuration = requested.IsChange
+                ? await ValidateChangeAsync(
                     ownerUserId,
                     account.CurrencyCode,
+                    requested.ConfigurationId,
                     selection,
+                    cancellationToken)
+                : await LoadSavedConfigurationAsync(
+                    ownerUserId,
+                    requested.ConfigurationId!.Value,
                     cancellationToken);
         }
-        catch (RejectedSettingException rejected)
+        catch (RejectedConfigurationException rejected)
         {
+            // Only a change is a configuration operation; one sent with a version asks for an update.
+            if (requested.IsChange && SaveOutcome(rejected.EventCode) is { } rejectedOutcome)
+            {
+                RecordSave(selection.ConfigurationVersion is not null, rejectedOutcome, validationStartedAt);
+            }
+
             await auditWriter.WriteAsync(
                 account.Description,
                 ownerUserId,
@@ -97,7 +111,7 @@ public sealed class ImportReviewService(
             throw rejected.Problem;
         }
 
-        var mapping = setting.Mapping;
+        var mapping = configuration.Mapping;
         var now = timeProvider.GetUtcNow();
         if (account.ActiveImportId is not null)
         {
@@ -131,61 +145,103 @@ public sealed class ImportReviewService(
 
         var reviewId = Guid.NewGuid();
         var strategy = dbContext.Database.CreateExecutionStrategy();
-        var response = await strategy.ExecuteAsync(async () =>
+        var saveStartedAt = ImportMetrics.StartConfigurationOperation();
+        var saveOutcome = "failed";
+        CreationAttempt attempt;
+        try
         {
-            dbContext.ChangeTracker.Clear();
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(
-                IsolationLevel.ReadCommitted,
-                cancellationToken);
-            if (!await importLease.TryAcquireAsync(accountId, reviewId, cancellationToken))
+            attempt = await strategy.ExecuteAsync(async () =>
             {
-                var existing = await OwnedReviews(ownerUserId)
-                    .AsNoTracking()
-                    .Include(candidate => candidate.Rows)
-                    .SingleOrDefaultAsync(candidate => candidate.Id == reviewId, cancellationToken);
-                await transaction.RollbackAsync(cancellationToken);
-                return existing is null ? null : ToResponse(existing, account.CurrencyCode);
-            }
+                dbContext.ChangeTracker.Clear();
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                    IsolationLevel.ReadCommitted,
+                    cancellationToken);
+                // The configuration is written before the account row is leased, which is the order
+                // deletion locks them in. Any later failure rolls the write back.
+                CsvFileConfigurationSaveResult? saved = null;
+                if (configuration.Change is { } change)
+                {
+                    saved = await configurationService.SaveAsync(ownerUserId, change, cancellationToken);
+                    if (saved.IsRejected)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        dbContext.ChangeTracker.Clear();
+                        // A retried attempt can be rejected by the save its first attempt committed.
+                        return new CreationAttempt(
+                            await FindCreatedReviewAsync(
+                                ownerUserId, reviewId, account.CurrencyCode, cancellationToken),
+                            saved);
+                    }
+                }
 
-            var createdAt = timeProvider.GetUtcNow();
-            var review = new ImportReview(
-                reviewId,
-                accountId,
-                ownerUserId,
-                createdAt,
-                createdAt.Add(ReviewLifetime),
-                ImportMappingSettingsSerializer.CurrentSchemaVersion,
-                ImportMappingSettingsSerializer.Serialize(mapping),
-                setting.SavedSettingId,
-                setting.NewName);
-            review.AddRows(await CreateReviewRows(
-                review.Id,
-                parsed.Rows,
-                accountId,
-                mapping.BalanceColumn is not null,
-                cancellationToken));
-            dbContext.ImportReviews.Add(review);
-            auditWriter.Add(account.Description, ownerUserId, "ReviewCreated", createdAt);
-            var result = ToResponse(review, account.CurrencyCode);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return result;
-        });
+                if (!await importLease.TryAcquireAsync(accountId, reviewId, cancellationToken))
+                {
+                    var existing = await FindCreatedReviewAsync(
+                        ownerUserId, reviewId, account.CurrencyCode, cancellationToken);
+                    await transaction.RollbackAsync(cancellationToken);
+                    dbContext.ChangeTracker.Clear();
+                    return new CreationAttempt(existing, saved);
+                }
 
-        if (response is null)
+                var createdAt = timeProvider.GetUtcNow();
+                var review = new ImportReview(
+                    reviewId,
+                    accountId,
+                    ownerUserId,
+                    createdAt,
+                    createdAt.Add(ReviewLifetime),
+                    ImportMappingSerializer.CurrentSchemaVersion,
+                    ImportMappingSerializer.Serialize(mapping),
+                    saved?.ConfigurationId ?? configuration.SavedConfigurationId,
+                    newCsvFileConfigurationName: null);
+                review.AddRows(await CreateReviewRows(
+                    review.Id,
+                    parsed.Rows,
+                    accountId,
+                    mapping.BalanceColumn is not null,
+                    cancellationToken));
+                dbContext.ImportReviews.Add(review);
+                auditWriter.Add(account.Description, ownerUserId, "ReviewCreated", createdAt);
+                var result = ToResponse(review, account.CurrencyCode);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return new CreationAttempt(result, saved);
+            });
+            saveOutcome = SaveOutcome(attempt);
+        }
+        finally
         {
+            if (configuration.Change is { } change)
+            {
+                RecordSave(change.UpdatedConfigurationId is not null, saveOutcome, saveStartedAt);
+            }
+        }
+
+        if (attempt.Response is not null)
+        {
+            return attempt.Response;
+        }
+
+        if (attempt.Save is { IsRejected: true })
+        {
+            var rejected = RejectSave(attempt.Save.Status);
             await auditWriter.WriteAsync(
                 account.Description,
                 ownerUserId,
-                "ConcurrentImportRejected",
+                rejected.EventCode,
                 cancellationToken);
-            throw Problem(
-                StatusCodes.Status409Conflict,
-                "An import is already active for this account.",
-                "ConcurrentImport");
+            throw rejected.Problem;
         }
 
-        return response;
+        await auditWriter.WriteAsync(
+            account.Description,
+            ownerUserId,
+            "ConcurrentImportRejected",
+            cancellationToken);
+        throw Problem(
+            StatusCodes.Status409Conflict,
+            "An import is already active for this account.",
+            "ConcurrentImport");
     }
 
     public async Task CancelAsync(
@@ -717,110 +773,212 @@ public sealed class ImportReviewService(
         }
     }
 
-    // Exactly one form: a saved setting's ID, or a name with new values.
-    private static Guid? ReadSavedSettingId(ImportSettingSelection selection)
+    // One form only: a saved configuration's ID alone, or a name with values, which may say which
+    // configuration they were changed from, and at which version.
+    private static RequestedConfiguration ReadSelection(CsvFileConfigurationSelection selection)
     {
-        var isSaved = selection.SettingId is not null;
-        var isNew = selection.SettingName is not null || selection.MappingJson is not null;
-        if (isSaved == isNew)
+        Guid? configurationId = null;
+        if (selection.ConfigurationId is not null)
         {
-            throw InvalidSelection();
+            configurationId = Guid.TryParse(selection.ConfigurationId, out var parsed) && parsed != Guid.Empty
+                ? parsed
+                : throw InvalidSelection();
         }
 
-        if (!isSaved)
-        {
-            return null;
-        }
-
-        return Guid.TryParse(selection.SettingId, out var settingId) && settingId != Guid.Empty
-            ? settingId
+        var hasName = selection.ConfigurationName is not null;
+        var hasMapping = selection.MappingJson is not null;
+        var hasVersion = selection.ConfigurationVersion is not null;
+        // Without an ID, a missing name or mapping goes on to validation, which reports that field
+        // and the incomplete selection together.
+        var matchesAForm = configurationId is null
+            ? (hasName || hasMapping) && !hasVersion
+            : hasName == hasMapping && (hasName || !hasVersion);
+        return matchesAForm
+            ? new RequestedConfiguration(configurationId, hasName || hasMapping)
             : throw InvalidSelection();
     }
 
-    // A saved setting's values come only from storage, never from the request.
-    private async Task<ResolvedSetting> LoadSavedSettingAsync(
+    // A saved configuration's values come only from storage, never from the request.
+    private async Task<ResolvedConfiguration> LoadSavedConfigurationAsync(
         string ownerUserId,
-        Guid settingId,
+        Guid configurationId,
         CancellationToken cancellationToken)
     {
-        var stored = await importSettingService.FindVisibleAsync(ownerUserId, settingId, cancellationToken)
+        var stored = await configurationService.FindVisibleAsync(ownerUserId, configurationId, cancellationToken)
+            ?? throw RejectSave(CsvFileConfigurationSaveStatus.Unavailable);
+        var mapping = ImportMappingSerializer.Deserialize(stored.SchemaVersion, stored.MappingJson)
             ?? throw RejectSelection(
-                ImportSettingService.UnavailableCode,
-                "This import setting no longer exists.");
-        var mapping = ImportMappingSettingsSerializer.Deserialize(stored.SchemaVersion, stored.SettingsJson)
-            ?? throw RejectSelection("ImportSettingUnreadable", "This import setting cannot be read.");
-        return new ResolvedSetting(mapping, stored.Id, null);
+                "CsvFileConfigurationUnreadable",
+                "This CSV file configuration cannot be read.");
+        return new ResolvedConfiguration(mapping, stored.Id, null);
     }
 
-    private async Task<ResolvedSetting> ValidateNewSettingAsync(
+    // Checks everything about a change before anything is written. The save repeats the checks
+    // that another request could invalidate.
+    private async Task<ResolvedConfiguration> ValidateChangeAsync(
         string ownerUserId,
         string currencyCode,
-        ImportSettingSelection selection,
+        Guid? changedFromId,
+        CsvFileConfigurationSelection selection,
         CancellationToken cancellationToken)
     {
-        var name = selection.SettingName?.Trim() ?? string.Empty;
-        var nameError = ImportSettingName.Validate(name);
+        // Set only for a user configuration: changes to a system configuration make a new one.
+        Guid? updatedId = null;
+        var version = 0;
+        if (changedFromId is { } sourceId)
+        {
+            var source = await configurationService.FindVisibleAsync(ownerUserId, sourceId, cancellationToken)
+                ?? throw RejectSave(CsvFileConfigurationSaveStatus.Unavailable);
+            if (!source.IsSystem)
+            {
+                if (!int.TryParse(
+                        selection.ConfigurationVersion,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out version)
+                    || version <= 0)
+                {
+                    throw new RejectedConfigurationException("InvalidMapping", InvalidSelection());
+                }
+
+                if (version != source.Version)
+                {
+                    throw RejectSave(CsvFileConfigurationSaveStatus.Changed);
+                }
+
+                updatedId = sourceId;
+            }
+        }
+
+        var name = selection.ConfigurationName?.Trim() ?? string.Empty;
+        var nameError = CsvFileConfigurationName.Validate(name);
         var nameTaken = nameError is null
-            && await importSettingService.NameExistsAsync(ownerUserId, name, cancellationToken);
+            && await configurationService.NameExistsAsync(ownerUserId, name, updatedId, cancellationToken);
         var parsed = ImportMappingValidator.Parse(selection.MappingJson, currencyCode);
         if (nameTaken && parsed.Mapping is not null)
         {
-            throw new RejectedSettingException(
-                ImportSettingNameTakenCode,
-                new ApiProblemException(
-                    StatusCodes.Status409Conflict,
-                    "The import could not be started.",
-                    ImportSettingName.DuplicateMessage,
-                    new Dictionary<string, string[]>
-                    {
-                        ["code"] = [ImportSettingNameTakenCode],
-                        ["settingName"] = [ImportSettingName.DuplicateMessage],
-                    }));
+            throw RejectSave(CsvFileConfigurationSaveStatus.NameTaken);
         }
 
         if (nameTaken)
         {
-            nameError = ImportSettingName.DuplicateMessage;
+            nameError = CsvFileConfigurationName.DuplicateMessage;
         }
 
         if (nameError is null && parsed.Mapping is not null)
         {
-            return new ResolvedSetting(parsed.Mapping, null, name);
+            return new ResolvedConfiguration(
+                parsed.Mapping,
+                null,
+                new CsvFileConfigurationChange(updatedId, version, name, parsed.Mapping));
         }
 
         var errors = new Dictionary<string, string[]>(parsed.Errors);
         if (nameError is not null)
         {
-            errors["settingName"] = [nameError];
+            errors["configurationName"] = [nameError];
         }
 
-        throw new RejectedSettingException(
+        // Without a configuration to change, a name or values alone selects nothing.
+        if (changedFromId is null
+            && (selection.ConfigurationName is null || selection.MappingJson is null))
+        {
+            errors["configurationId"] = [IncompleteSelectionMessage];
+        }
+
+        throw new RejectedConfigurationException(
             "InvalidMapping",
             new ApiProblemException(
                 StatusCodes.Status400BadRequest,
-                "The import settings are invalid.",
+                "The CSV file configuration is invalid.",
                 "Correct the highlighted fields and try again.",
                 errors));
     }
 
-    private static RejectedSettingException RejectSelection(string code, string message) =>
+    private static RejectedConfigurationException RejectSave(CsvFileConfigurationSaveStatus status) =>
+        status switch
+        {
+            CsvFileConfigurationSaveStatus.NameTaken => RejectSelection(
+                CsvFileConfigurationService.NameTakenCode,
+                CsvFileConfigurationName.DuplicateMessage,
+                "configurationName"),
+            CsvFileConfigurationSaveStatus.Unavailable => RejectSelection(
+                CsvFileConfigurationService.UnavailableCode,
+                "This CSV file configuration no longer exists."),
+            CsvFileConfigurationSaveStatus.Changed => RejectSelection(
+                CsvFileConfigurationService.ChangedCode,
+                "This CSV file configuration has changed since it was selected."),
+            _ => throw new ArgumentOutOfRangeException(nameof(status), status, "The save was not rejected."),
+        };
+
+    // The metric outcome of a rejection, or null for one that is not a configuration operation.
+    private static string? SaveOutcome(string eventCode) =>
+        eventCode switch
+        {
+            CsvFileConfigurationService.NameTakenCode => "name_taken",
+            CsvFileConfigurationService.UnavailableCode => "not_found",
+            CsvFileConfigurationService.ChangedCode => "changed",
+            _ => null,
+        };
+
+    private static string SaveOutcome(CreationAttempt attempt) =>
+        attempt.Save?.Status switch
+        {
+            // A retry can be refused because of the save its first attempt committed, whose review
+            // it then finds.
+            _ when attempt is { Response: not null, Save.IsRejected: true } => "success",
+            CsvFileConfigurationSaveStatus.NameTaken => "name_taken",
+            CsvFileConfigurationSaveStatus.Unavailable => "not_found",
+            CsvFileConfigurationSaveStatus.Changed => "changed",
+            // A write that preceded a refused lease did not survive.
+            _ when attempt.Response is null => "rolled_back",
+            CsvFileConfigurationSaveStatus.Unchanged => "unchanged",
+            _ => "success",
+        };
+
+    private static void RecordSave(bool isUpdate, string outcome, long startedAtTimestamp)
+    {
+        if (isUpdate)
+        {
+            ImportMetrics.RecordConfigurationUpdate(outcome, startedAtTimestamp);
+        }
+        else
+        {
+            ImportMetrics.RecordConfigurationCreate(outcome, startedAtTimestamp);
+        }
+    }
+
+    private async Task<ImportReviewResponse?> FindCreatedReviewAsync(
+        string ownerUserId,
+        Guid reviewId,
+        string currencyCode,
+        CancellationToken cancellationToken)
+    {
+        var existing = await OwnedReviews(ownerUserId)
+            .AsNoTracking()
+            .Include(candidate => candidate.Rows)
+            .SingleOrDefaultAsync(candidate => candidate.Id == reviewId, cancellationToken);
+        return existing is null ? null : ToResponse(existing, currencyCode);
+    }
+
+    private static RejectedConfigurationException RejectSelection(
+        string code,
+        string message,
+        string field = "configurationId") =>
         new(
             code,
             new ApiProblemException(
                 StatusCodes.Status409Conflict,
                 "The import could not be started.",
                 message,
-                new Dictionary<string, string[]> { ["code"] = [code], ["settingId"] = [message] }));
+                new Dictionary<string, string[]> { ["code"] = [code], [field] = [message] }));
 
-    private static ApiProblemException InvalidSelection()
-    {
-        const string message = "Select an import setting or enter new settings.";
-        return new ApiProblemException(
+    private static ApiProblemException InvalidSelection() =>
+        new(
             StatusCodes.Status400BadRequest,
             "The import request is invalid.",
-            message,
-            new Dictionary<string, string[]> { ["settingId"] = [message] });
-    }
+            IncompleteSelectionMessage,
+            new Dictionary<string, string[]> { ["configurationId"] = [IncompleteSelectionMessage] });
 
     private async Task<IReadOnlyList<ImportReviewRow>> CreateReviewRows(
         Guid reviewId,
@@ -906,6 +1064,8 @@ public sealed class ImportReviewService(
             review.Rows.Count(row => !row.IsExcluded),
             review.DuplicateConfirmationRequired,
             review.ExpiresAtUtc,
+            // Every review created now holds the configuration it used or saved.
+            review.CsvFileConfigurationId!.Value,
             review.Rows.OrderBy(row => row.SourceRowNumber).Select(row => new ImportReviewRowResponse(
                 row.SourceRowNumber,
                 row.TransactionDate,
@@ -932,6 +1092,12 @@ public sealed class ImportReviewService(
         foreach (var (field, messages) in exception.FieldErrors)
         {
             errors[field] = messages;
+        }
+
+        // The whole file is at fault, so there is no row or column to name.
+        if (exception.Code is "EmptyFile" or "MalformedCsv" or "FileSizeLimitExceeded")
+        {
+            errors["file"] = [exception.Message];
         }
 
         var statusCode = exception.Code is "FileSizeLimitExceeded" or "RowLimitExceeded"
@@ -984,10 +1150,21 @@ public sealed class ImportReviewService(
         Guid? ActiveImportId,
         string Description);
 
-    private sealed record ResolvedSetting(ImportMapping Mapping, Guid? SavedSettingId, string? NewName);
+    private sealed record RequestedConfiguration(Guid? ConfigurationId, bool IsChange);
+
+    /// <summary>The values to review with: a saved configuration's, or a change still to be saved.</summary>
+    private sealed record ResolvedConfiguration(
+        ImportMapping Mapping,
+        Guid? SavedConfigurationId,
+        CsvFileConfigurationChange? Change);
+
+    /// <summary><see cref="Response"/> is null when the save or the account lease was refused.</summary>
+    private sealed record CreationAttempt(
+        ImportReviewResponse? Response,
+        CsvFileConfigurationSaveResult? Save);
 
     // A rejected selection is audited like any other rejected review before it is reported.
-    private sealed class RejectedSettingException(string eventCode, ApiProblemException problem)
+    private sealed class RejectedConfigurationException(string eventCode, ApiProblemException problem)
         : Exception(problem.Title)
     {
         public string EventCode { get; } = eventCode;
@@ -1004,6 +1181,7 @@ public sealed record ImportReviewResponse(
     int ImportRowCount,
     bool DuplicateConfirmationRequired,
     DateTimeOffset ExpiresAtUtc,
+    Guid ConfigurationId,
     IReadOnlyList<ImportReviewRowResponse> Rows);
 
 public sealed record ImportReviewRowResponse(

@@ -60,15 +60,43 @@ it('renders a select', () => {
   expect(screen.getByRole('combobox', { name: 'Currency' })).toBeInTheDocument()
 })
 
+it.each(['input', 'select'] as const)('can show a disabled %s as disabled, with its label', (kind) => {
+  render(
+    <fieldset disabled>
+      {kind === 'select'
+        ? (
+          <FloatingField as="select" dimWhenDisabled id="field" label="Date Format">
+            <option value="">None</option>
+          </FloatingField>
+        )
+        : <FloatingField dimWhenDisabled id="field" label="Date Format" />}
+    </fieldset>,
+  )
+
+  const control = screen.getByLabelText('Date Format')
+  expect(control).toBeDisabled()
+  expect(control).not.toHaveAttribute('dimwhendisabled')
+  // The same treatment as a disabled button, inherited from a disabled fieldset too.
+  expect(control).toHaveClass('disabled:cursor-not-allowed', 'disabled:opacity-50')
+  expect(screen.getByText('Date Format')).toHaveClass('peer-disabled:opacity-50')
+})
+
+it('does not dim a disabled field unless asked', () => {
+  render(<FloatingField disabled id="field" label="Date Format" />)
+
+  expect(screen.getByLabelText('Date Format')).not.toHaveClass('disabled:opacity-50')
+  expect(screen.getByText('Date Format')).not.toHaveClass('peer-disabled:opacity-50')
+})
+
 it('styles grouped options like direct options in both themes', () => {
   render(
-    <FloatingField as="select" id="setting" label="Import Setting">
-      <optgroup label="System Settings">
+    <FloatingField as="select" id="configuration" label="CSV File Configuration">
+      <optgroup label="System Configurations">
         <option value="a">Bankwest</option>
       </optgroup>
     </FloatingField>,
   )
-  const select = screen.getByRole('combobox', { name: 'Import Setting' })
+  const select = screen.getByRole('combobox', { name: 'CSV File Configuration' })
   // Tokens, so each theme supplies its own colours.
   expect(select).toHaveClass('[&>optgroup]:bg-raised', '[&>optgroup]:text-fg')
   expect(select).toHaveClass('[&>optgroup>option]:bg-raised', '[&>optgroup>option]:text-fg')

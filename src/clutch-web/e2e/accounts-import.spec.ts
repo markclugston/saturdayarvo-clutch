@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect, enterNewImportSettings } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
 import { randomUUID } from 'node:crypto'
 
 const testPassword = 'Clutch-E2e!Password-2026'
@@ -177,15 +177,8 @@ test.describe('authenticated personal accounts and transaction import', () => {
         + `\n2025-01-15,Pending AUTH ${description},-40.00`,
       ),
     })
-    await enterNewImportSettings(page)
-    await page.getByLabel('Transaction Date Column').selectOption('0')
-    await page.getByLabel('Description Column').selectOption('1')
-    await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-    await page.getByLabel('Signed Amount Column').selectOption('2')
-    await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-    await page.getByLabel('Number Format Used in This File')
-      .selectOption('dot-decimal-comma-grouping')
-    await page.getByRole('button', { name: 'Review Import' }).click()
+    await enterSignedConfiguration(page)
+    await saveAndReviewButton(page).click()
 
     await expect(page.getByRole('status').filter({ hasText: 'Possible duplicates are highlighted' })).toBeVisible()
     await expect(page.getByRole('row', { name: /Pending AUTH .*Will Not Be Imported/ })).toBeVisible()

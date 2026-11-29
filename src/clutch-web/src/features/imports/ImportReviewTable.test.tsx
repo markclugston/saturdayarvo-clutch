@@ -11,6 +11,7 @@ const review: ImportReview = {
   importRowCount: 1,
   duplicateConfirmationRequired: true,
   expiresAtUtc: '2025-01-15T14:00:00.000Z',
+  configurationId: '6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11',
   rows: [{
     sourceRowNumber: 2,
     transactionDate: '2025-01-15',

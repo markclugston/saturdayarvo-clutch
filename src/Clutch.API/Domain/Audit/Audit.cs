@@ -2,8 +2,9 @@ namespace Clutch.API.Domain.Audit;
 
 public sealed class Audit
 {
-    public const string ImportSettingCreated = "ImportSettingCreated";
-    public const string ImportSettingDeleted = "ImportSettingDeleted";
+    public const string CsvFileConfigurationCreated = "CsvFileConfigurationCreated";
+    public const string CsvFileConfigurationUpdated = "CsvFileConfigurationUpdated";
+    public const string CsvFileConfigurationDeleted = "CsvFileConfigurationDeleted";
 
     private Audit()
     {

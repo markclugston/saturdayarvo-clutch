@@ -286,9 +286,9 @@ public sealed class ImportNotificationTests(SqlServerFixture fixture)
             "file",
             "transactions.csv");
         content.Add(
-            new StringContent((await ImportSettingSeed.ForAccountAsync(fixture, accountId, mapping))
+            new StringContent((await CsvFileConfigurationSeed.ForAccountAsync(fixture, accountId, mapping))
                 .ToString()),
-            "settingId");
+            "configurationId");
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             $"/api/accounts/{accountId}/import-reviews")

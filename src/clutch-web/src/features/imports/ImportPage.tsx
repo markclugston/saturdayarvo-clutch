@@ -1,43 +1,60 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Card, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
 import { getAccount, getCurrencies } from '@/features/accounts/api'
 import { periodBalancesQueryKey } from '@/features/mortgages/api'
 import { ApiError } from '@/lib/api/client'
-import type { CurrencyAmountFormat, ImportReview, ImportSetting } from '@/lib/api/schemas'
+import type { CsvFileConfiguration, CurrencyAmountFormat, ImportReview } from '@/lib/api/schemas'
 import {
   cancelActiveImportReview,
   cancelImportReview,
   confirmImportReview,
   createImportReview,
-  getAccountImportSettings,
+  getAccountCsvFileConfigurations,
+  type CsvFileConfigurationSelection,
   type ImportMapping,
-  type ImportSettingSelection,
 } from './api'
-import { DeleteImportSettingDialog } from './DeleteImportSettingDialog'
-import { ImportMappingForm } from './ImportMappingForm'
+import { CsvFileConfigurationPicker, csvFileConfigurationPickerId } from './CsvFileConfigurationPicker'
+import {
+  csvFileConfigurationFieldNames,
+  emptyCsvFileConfigurationFields,
+  fieldsFromMapping,
+  isSameConfiguration,
+  isStepTwoComplete,
+  otherConfigurationNames,
+  toImportMapping,
+  validateCsvFileConfiguration,
+  type CsvFileConfigurationErrors,
+  type CsvFileConfigurationFields,
+} from './csvFileConfigurationValidation'
+import { DeleteCsvFileConfigurationDialog } from './DeleteCsvFileConfigurationDialog'
+import { csvFileConfigurationFieldIds, ImportMappingForm } from './ImportMappingForm'
 import { ImportReviewTable } from './ImportReviewTable'
-import { ImportSettingDetails, importSettingDetailsId } from './ImportSettingDetails'
-import { ImportSettingPicker, importSettingPickerId } from './ImportSettingPicker'
-import { importSettingFieldNames, type ImportSettingErrors } from './importSettingValidation'
 import { readCsvHeaders } from './readCsvHeaders'
 import { useImportStatus } from './useImportStatus'
 import { ImportEndedDialog } from './ImportEndedDialog'
 
-const chooseFileId = 'choose-csv-file'
+const configurationMessages = {
+  changed: 'This CSV file configuration was changed elsewhere. Its latest values are shown.',
+  gone: 'This CSV file configuration no longer exists. Select another or enter a new configuration.',
+  unreadable: 'This CSV file configuration cannot be read. Select another or enter a new configuration.',
+}
+type ConfigurationProblem = keyof typeof configurationMessages
+const configurationProblemCodes: Record<string, ConfigurationProblem> = {
+  CsvFileConfigurationChanged: 'changed',
+  CsvFileConfigurationUnavailable: 'gone',
+  CsvFileConfigurationUnreadable: 'unreadable',
+}
+const everyAccountsConfigurations = { queryKey: ['accountCsvFileConfigurations'] }
 
-const settingMessages = {
-  required: 'Select an import setting.',
-  gone: 'This import setting no longer exists. Select another or enter new settings.',
-  unreadable: 'This import setting cannot be read. Select another or enter new settings.',
-}
-const settingProblemCodes: Record<string, 'gone' | 'unreadable'> = {
-  ImportSettingUnavailable: 'gone',
-  ImportSettingUnreadable: 'unreadable',
-}
+/** Unsaved changes in the panel, and the version of the user configuration they started from. */
+type Draft = { fields: CsvFileConfigurationFields; version: number | null }
+
+/** A review request, with the panel's values as they were when it was sent. */
+type ReviewRequest = { selection: CsvFileConfigurationSelection; sent: CsvFileConfigurationFields }
 
 type ImportPageProps = {
   accountId: string
@@ -54,14 +71,14 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const [review, setReview] = useState<ImportReview | null>(null)
   const [confirmDuplicates, setConfirmDuplicates] = useState(false)
   const [importedCount, setImportedCount] = useState<number | null>(null)
-  /** Null until the first load supplies the remembered setting; empty when none is selected. */
-  const [chosenSettingId, setChosenSettingId] = useState<string | null>(null)
-  /** Set while new settings are being entered, with the values the form starts from. */
-  const [entry, setEntry] = useState<{ prefill: ImportMapping | null } | null>(null)
-  const [showDetails, setShowDetails] = useState(false)
-  const [reviewAttempted, setReviewAttempted] = useState(false)
-  const [settingProblem, setSettingProblem] = useState<'gone' | 'unreadable' | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<ImportSetting | null>(null)
+  /** Null until the first load supplies the remembered configuration; empty when none is selected. */
+  const [chosenId, setChosenId] = useState<string | null>(null)
+  /** Null while the panel shows the selected configuration, or is blank. */
+  const [draft, setDraft] = useState<Draft | null>(null)
+  /** Whether a review has been asked for: the panel's rules are shown from then on. */
+  const [attempted, setAttempted] = useState(false)
+  const [problem, setProblem] = useState<ConfigurationProblem | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<CsvFileConfiguration | null>(null)
   const pauseStatus = () => queryClient.cancelQueries({ queryKey: ['importStatus', accountId] })
 
   const accountQuery = useQuery({
@@ -72,26 +89,35 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     queryKey: ['currencies'],
     queryFn: getCurrencies,
   })
-  const importSettingsQuery = useQuery({
-    queryKey: ['accountImportSettings', accountId],
-    queryFn: () => getAccountImportSettings(accountId),
-    // Always read afresh, so a remembered setting is never shown from an earlier visit.
+  const configurationsQuery = useQuery({
+    queryKey: ['accountCsvFileConfigurations', accountId],
+    queryFn: () => getAccountCsvFileConfigurations(accountId),
+    // Always read afresh, so a remembered configuration is never shown from an earlier visit.
     gcTime: 0,
   })
-  // Fixed at the first load, so a later refresh never moves the user's selection.
-  if (chosenSettingId === null && importSettingsQuery.data) {
-    setChosenSettingId(importSettingsQuery.data.rememberedSettingId ?? '')
+  const listed = configurationsQuery.data
+  // Fixed at the first load, so a later refresh never moves the user's selection. A configuration
+  // entered before the list arrived stays a new one.
+  if (chosenId === null && listed) {
+    setChosenId(draft ? '' : listed.rememberedConfigurationId ?? '')
+  }
+  // The selected configuration was removed elsewhere.
+  if (chosenId && listed && !configurationsQuery.isError && !configurationsQuery.isFetching
+    && !listed.configurations.some((configuration) => configuration.id === chosenId)) {
+    setChosenId('')
+    setDraft(null)
+    setProblem('gone')
   }
   const createReviewMutation = useMutation({
     onMutate: pauseStatus,
-    mutationFn: (selection: ImportSettingSelection) => {
+    mutationFn: ({ selection }: ReviewRequest) => {
       if (!file) {
         throw new Error('Choose a CSV file before creating a review.')
       }
 
       return createImportReview(accountId, file, selection)
     },
-    onSuccess: (createdReview) => {
+    onSuccess: (createdReview, { selection }) => {
       setReview(createdReview)
       setFile(null)
       setHeaders(null)
@@ -99,23 +125,45 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       if (fileInput.current) {
         fileInput.current.value = ''
       }
+
+      if ('configurationName' in selection) {
+        // Saved with the review, so it is listed for every account and selected here.
+        setChosenId(createdReview.configurationId)
+        setDraft(null)
+        setAttempted(false)
+        void queryClient.invalidateQueries(everyAccountsConfigurations)
+      }
     },
-    onError: (error, selection) => {
+    onError: (error, { selection }) => {
       void statusQuery.refetch()
-      const problem = settingProblemCodes[errorCode(error) ?? '']
-      if (!('settingId' in selection) || !problem) {
+      const found = configurationProblemCodes[errorCode(error) ?? '']
+      if (!found || selection.configurationId === undefined) {
         return
       }
 
-      if (problem === 'gone') {
-        setChosenSettingId('')
+      if (found === 'gone') {
+        setChosenId('')
       }
 
-      setSettingProblem(problem)
-      void queryClient.invalidateQueries({ queryKey: ['accountImportSettings'] })
-      focusSoon(importSettingPickerId)
+      setDraft(null)
+      setAttempted(false)
+      setProblem(found)
+      void queryClient.invalidateQueries(everyAccountsConfigurations)
     },
   })
+  const reviewError = createReviewMutation.error
+  // Once for each server response, after the controls are enabled again.
+  useEffect(() => {
+    if (!reviewError) {
+      return
+    }
+
+    if (configurationProblemCodes[errorCode(reviewError) ?? '']) {
+      focusElement(csvFileConfigurationPickerId)
+    } else {
+      focusFirstInvalid(serverFieldErrors(reviewError) ?? {})
+    }
+  }, [reviewError])
   const confirmMutation = useMutation({
     onMutate: pauseStatus,
     mutationFn: (confirmPossibleDuplicates: boolean) => {
@@ -130,7 +178,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       setReview(null)
       setConfirmDuplicates(false)
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['accountImportSettings'] }),
+        queryClient.invalidateQueries(everyAccountsConfigurations),
         queryClient.invalidateQueries({ queryKey: ['account', accountId] }),
         queryClient.invalidateQueries({ queryKey: ['accounts'] }),
         queryClient.invalidateQueries({ queryKey: periodBalancesQueryKey }),
@@ -254,67 +302,124 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
   }
 
-  // Settings that could not be retrieved are never offered or shown as selected.
-  const settings = importSettingsQuery.isError ? [] : importSettingsQuery.data?.settings ?? []
-  const selected = settings.find((setting) => setting.id === chosenSettingId) ?? null
-  const reviewError = createReviewMutation.error
-  const reviewedSaved = createReviewMutation.variables !== undefined
-    && 'settingId' in createReviewMutation.variables
-  const fieldErrors = reviewedSaved ? undefined : settingFieldErrors(reviewError)
-  const serverMismatch = reviewedSaved && isFileMismatch(reviewError)
-  const mismatch = serverMismatch || (selected?.mapping != null && headers !== null
-    && !isMappingCompatible(selected.mapping, headers, currency.amountFormats))
+  const numberFormats = currency.amountFormats.map((format) => format.id)
+  // Configurations that could not be retrieved are never offered or shown as selected.
+  const configurations = configurationsQuery.isError ? [] : listed?.configurations ?? []
+  const selected = configurations.find((configuration) => configuration.id === chosenId) ?? null
+  const savedFields = selected
+    ? fieldsFromMapping(selected.mapping, numberFormats, selected.name)
+    : null
+  const fields = draft?.fields ?? savedFields ?? emptyCsvFileConfigurationFields
+  // With nothing selected there is nothing the panel could be equal to.
+  const changed = savedFields === null
+    || (draft !== null && !isSameConfiguration(draft.fields, savedFields))
+  const fileReady = file !== null && headers !== null
+  const inputsDisabled = !fileReady || busy
+  const canSubmit = fileReady && isStepTwoComplete(fields) && canStart
+
+  function validate(): CsvFileConfigurationErrors {
+    const errors = validateCsvFileConfiguration(fields, {
+      headerCount: headers?.length ?? null,
+      numberFormats,
+      existingNames: otherConfigurationNames(configurations, selected?.id ?? null),
+    })
+    // An unchanged configuration is reviewed by its ID, so its own name is not judged again.
+    if (!changed) {
+      delete errors.configurationName
+    }
+
+    return errors
+  }
+
+  const sent = createReviewMutation.variables
+  const sentChanges = sent !== undefined && 'configurationName' in sent.selection
+  const serverErrors = serverFieldErrors(reviewError)
+  // A server error stays until its field changes from what was sent.
+  const outstandingErrors = Object.fromEntries(Object.entries(serverErrors ?? {}).filter(([name]) => {
+    const field = name as keyof CsvFileConfigurationFields
+    return fields[field] === sent?.sent[field]
+  })) as CsvFileConfigurationErrors
+  const errors: CsvFileConfigurationErrors = attempted
+    ? { ...outstandingErrors, ...validate() }
+    : {}
+  const serverMismatch = !sentChanges && isFileMismatch(reviewError)
+  // Said of the selected configuration only: changed values are judged on their own fields.
+  const mismatch = !changed && (serverMismatch || (selected?.mapping != null && headers !== null
+    && !isMappingCompatible(selected.mapping, headers, currency.amountFormats)))
+  const reportedOnPicker = sent?.selection.configurationId !== undefined
+    && configurationProblemCodes[errorCode(reviewError) ?? ''] !== undefined
   // Errors already shown on a control, or by the mismatch message, are not repeated.
   const showReviewError = reviewError !== null
-    && !(reviewedSaved && settingProblemCodes[errorCode(reviewError) ?? ''])
-    && !fieldErrors
-    && !(serverMismatch && !errorRow(reviewError))
-  const settingError = settingProblem === 'unreadable' || selected?.mapping === null
-    ? settingMessages.unreadable
-    : settingProblem === 'gone'
-      ? settingMessages.gone
-      : entry === null && reviewAttempted && !selected ? settingMessages.required : undefined
-  const missingFile = entry === null && reviewAttempted && !file && !readingHeaders && !fileError
-  const detailsSetting = entry === null && selected?.mapping
-    ? { ...selected, mapping: selected.mapping }
-    : null
+    && !reportedOnPicker
+    && !((serverErrors || serverMismatch) && !errorRow(reviewError))
+  const pickerError = problem
+    ? configurationMessages[problem]
+    : selected?.mapping === null && draft === null ? configurationMessages.unreadable : undefined
 
-  function leaveEntryMode() {
-    setEntry(null)
-    setSettingProblem(null)
+  function selectConfiguration(configurationId: string) {
+    // Unsaved changes are discarded without a warning.
+    setChosenId(configurationId)
+    setDraft(null)
+    setAttempted(false)
+    setProblem(null)
     createReviewMutation.reset()
   }
 
-  function selectSetting(settingId: string) {
-    setChosenSettingId(settingId)
-    leaveEntryMode()
-  }
-
-  function enterNewSettings() {
-    setEntry({ prefill: selected?.mapping ?? null })
-    setSettingProblem(null)
-    setReviewAttempted(false)
-    createReviewMutation.reset()
-  }
-
-  function reviewWithSelectedSetting() {
-    if (!canStart) return
-    setReviewAttempted(true)
-    if (!file) {
-      focusElement(chooseFileId)
-    } else if (!selected?.mapping) {
-      focusElement(importSettingPickerId)
-    } else if (mismatch) {
-      focusElement(importSettingPickerId)
-    } else {
-      createReviewMutation.mutate({ settingId: selected.id })
+  function changeFields(next: CsvFileConfigurationFields) {
+    setProblem(null)
+    // Changes made while the drop-down shows nothing describe a new configuration.
+    if (!selected && chosenId) {
+      setChosenId('')
     }
+
+    if (savedFields && csvFileConfigurationFieldNames.every((name) => next[name] === savedFields[name])) {
+      setDraft(null)
+      return
+    }
+
+    setDraft((current) => ({
+      fields: next,
+      version: current ? current.version : selected?.version ?? null,
+    }))
   }
 
-  function handleSettingRemoved() {
+  function selectionToSend(): CsvFileConfigurationSelection {
+    if (!changed && selected) {
+      return { configurationId: selected.id }
+    }
+
+    const values = {
+      configurationName: fields.configurationName.trim(),
+      mapping: toImportMapping(fields),
+    }
+    if (!selected) {
+      return values
+    }
+
+    // A system configuration is only copied. A user configuration is updated, if unchanged since.
+    return selected.isSystem
+      ? { ...values, configurationId: selected.id }
+      : { ...values, configurationId: selected.id, configurationVersion: draft?.version ?? selected.version }
+  }
+
+  function requestReview() {
+    if (!canSubmit) return
+    createReviewMutation.reset()
+    setProblem(null)
+    setAttempted(true)
+    const invalid = validate()
+    if (Object.keys(invalid).length > 0) {
+      focusFirstInvalid(invalid)
+      return
+    }
+
+    createReviewMutation.mutate({ selection: selectionToSend(), sent: fields })
+  }
+
+  function handleConfigurationRemoved() {
     setPendingDelete(null)
-    selectSetting('')
-    focusSoon(importSettingPickerId)
+    selectConfiguration('')
+    focusSoon(csvFileConfigurationPickerId)
   }
 
   function handleFileChange(selectedFile: File | undefined) {
@@ -340,6 +445,14 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
           ? error.message
           : 'The selected CSV header could not be read.')
       })
+  }
+
+  function reviewButtonLabel(): string {
+    if (createReviewMutation.isPending) {
+      return sentChanges ? 'Saving & Creating Review…' : 'Creating Review…'
+    }
+
+    return changed ? 'Save Configuration & Review Import' : 'Review Import'
   }
 
   return (
@@ -466,12 +579,11 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       ) : (
         <Card className="space-y-4">
           <div className="space-y-2">
-            <label className="block text-sm font-medium" htmlFor="csv-file">
-              CSV File
-            </label>
+            <CardTitle as="h2">
+              <label htmlFor="csv-file">Step 1: Select A CSV File To Import</label>
+            </CardTitle>
             <Button
               disabled={!canStart}
-              id={chooseFileId}
               onClick={() => fileInput.current?.click()}
               type="button"
               variant="secondary"
@@ -496,99 +608,64 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
           </div>
           {readingHeaders && <p className="text-fg-secondary" role="status">Reading CSV headers…</p>}
           {fileError && <ErrorMessage>{fileError}</ErrorMessage>}
-          {missingFile && <ErrorMessage>Choose a CSV file to import.</ErrorMessage>}
-          <ImportSettingPicker
-            disabled={createReviewMutation.isPending}
-            error={settingError}
-            onChange={selectSetting}
-            settings={settings}
+          <CardTitle as="h2">Step 2: Select The Configuration of The CSV File</CardTitle>
+          <CsvFileConfigurationPicker
+            configurations={configurations}
+            disabled={inputsDisabled}
+            error={pickerError}
+            onChange={selectConfiguration}
             value={selected?.id ?? ''}
           />
-          {importSettingsQuery.isPending && (
-            <p className="text-fg-secondary" role="status">Loading import settings…</p>
+          {configurationsQuery.isPending && (
+            <p className="text-fg-secondary" role="status">Loading CSV file configurations…</p>
           )}
-          {importSettingsQuery.isError && (
+          {configurationsQuery.isError && (
             <div className="space-y-2">
               <ErrorMessage>
-                Saved import settings could not be retrieved. Retry, or enter new settings.
+                Saved CSV file configurations could not be retrieved. Retry, or enter a new
+                configuration.
               </ErrorMessage>
               <Button type="button" variant="secondary"
-                onClick={() => void importSettingsQuery.refetch()}>
-                Retry Loading Settings
+                onClick={() => void configurationsQuery.refetch()}>
+                Retry Loading Configurations
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap gap-3">
-            {detailsSetting && (
-              <Button
-                aria-controls={showDetails ? importSettingDetailsId : undefined}
-                aria-expanded={showDetails}
-                onClick={() => setShowDetails((current) => !current)}
-                type="button"
-                variant="secondary"
-              >
-                {showDetails ? 'Hide Setting' : 'View Setting'}
-              </Button>
-            )}
-            {entry === null && selected && !selected.isSystem && (
-              <Button disabled={busy} onClick={() => setPendingDelete(selected)}
-                type="button" variant="secondary">
-                Delete Setting
-              </Button>
-            )}
-            <Button
-              disabled={busy}
-              onClick={() => entry ? leaveEntryMode() : enterNewSettings()}
-              type="button"
-              variant="secondary"
-            >
-              {entry ? 'Use Saved Setting' : 'Enter New Settings'}
+          {selected && !selected.isSystem && (
+            <Button disabled={inputsDisabled} onClick={() => setPendingDelete(selected)}
+              type="button" variant="secondary">
+              Delete Configuration
             </Button>
-          </div>
-          {detailsSetting && showDetails && (
-            <ImportSettingDetails
-              amountFormats={currency.amountFormats}
-              headers={headers}
-              setting={detailsSetting}
-            />
           )}
-          {entry === null && mismatch && (
+          <ImportMappingForm
+            amountFormats={currency.amountFormats}
+            disabled={inputsDisabled}
+            errors={errors}
+            fields={fields}
+            headers={headers}
+            kind={selected ? (selected.isSystem ? 'system' : 'user') : null}
+            onChange={changeFields}
+            savedFields={savedFields ?? undefined}
+          />
+          {mismatch && (
             <ErrorMessage>
-              This setting does not match this file or account currency. Select another or enter
-              new settings.
+              This configuration does not match this file or account currency. Change its values or
+              select another configuration.
             </ErrorMessage>
-          )}
-          {entry && (
-            <ImportMappingForm
-              amountFormats={currency.amountFormats}
-              busy={createReviewMutation.isPending}
-              disabled={!canStart}
-              existingNames={settings.map((setting) => setting.name)}
-              headers={headers}
-              initialMapping={entry.prefill}
-              onSubmit={(settingName, mapping) => {
-                if (file && canStart) {
-                  createReviewMutation.mutate({ settingName, mapping })
-                }
-              }}
-              serverErrors={fieldErrors}
-            />
           )}
           {showReviewError && (
             <ErrorMessage>{getErrorMessage(reviewError)}</ErrorMessage>
           )}
-          {entry === null && (
-            <Button disabled={!canStart} onClick={reviewWithSelectedSetting} type="button">
-              {createReviewMutation.isPending ? 'Creating Review…' : 'Review Import'}
-            </Button>
-          )}
+          <Button disabled={!canSubmit} onClick={requestReview} type="button">
+            {reviewButtonLabel()}
+          </Button>
         </Card>
       )}
       {pendingDelete && (
-        <DeleteImportSettingDialog
+        <DeleteCsvFileConfigurationDialog
+          configuration={pendingDelete}
           onClose={() => setPendingDelete(null)}
-          onRemoved={handleSettingRemoved}
-          setting={pendingDelete}
+          onRemoved={handleConfigurationRemoved}
         />
       )}
     </section>
@@ -620,6 +697,14 @@ function focusSoon(id: string) {
   window.setTimeout(() => focusElement(id))
 }
 
+// The first in the order the panel shows them.
+function focusFirstInvalid(errors: CsvFileConfigurationErrors) {
+  const first = csvFileConfigurationFieldNames.find((name) => errors[name])
+  if (first) {
+    focusElement(csvFileConfigurationFieldIds[first])
+  }
+}
+
 function errorCode(error: Error | null): string | undefined {
   return error instanceof ApiError ? error.problem.errors?.code?.[0] : undefined
 }
@@ -628,23 +713,23 @@ function errorRow(error: Error | null): string | undefined {
   return error instanceof ApiError ? error.problem.errors?.rowNumber?.[0] : undefined
 }
 
-/** The server's failures for new settings, keyed by form field, if it reported any. */
-function settingFieldErrors(error: Error | null): ImportSettingErrors | undefined {
+/** The server's failures for the panel's values, keyed by field, if it reported any. */
+function serverFieldErrors(error: Error | null): CsvFileConfigurationErrors | undefined {
   if (!(error instanceof ApiError)) {
     return undefined
   }
 
-  const found = importSettingFieldNames.flatMap((name) => {
+  const found = csvFileConfigurationFieldNames.flatMap((name) => {
     const message = error.problem.errors?.[name]?.[0]
     return message ? [[name, message] as const] : []
   })
   return found.length > 0 ? Object.fromEntries(found) : undefined
 }
 
-// The file was rejected against a saved setting's columns, formats or values.
+// The file was rejected against a saved configuration's columns, formats or values.
 function isFileMismatch(error: Error | null): boolean {
   return error instanceof ApiError && error.status === 400
-    && (errorRow(error) !== undefined || settingFieldErrors(error) !== undefined)
+    && (errorRow(error) !== undefined || serverFieldErrors(error) !== undefined)
 }
 
 function isMappingCompatible(

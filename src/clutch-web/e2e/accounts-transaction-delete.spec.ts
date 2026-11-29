@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { test, expect, enterNewImportSettings } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 // A row's delete button is named for its transaction: "Delete {description}, {date}" (031 FR-005).
@@ -44,20 +44,13 @@ async function importDeleteJourneyStatement(page: Page, { reimport = false } = {
     ),
   })
   if (reimport) {
-    // A repeat import reuses the setting the account remembers.
+    // A repeat import reuses the configuration the account remembers.
     await expect(page.getByText('Selected file: delete-journey.csv')).toBeVisible()
-    await expect(page.getByLabel('Import Setting')).not.toHaveValue('')
-    await page.getByRole('button', { name: 'Review Import' }).click()
+    await expect(page.getByLabel('CSV File Configuration')).not.toHaveValue('')
+    await page.getByRole('button', { name: 'Review Import', exact: true }).click()
   } else {
-    await enterNewImportSettings(page)
-    await page.getByLabel('Transaction Date Column').selectOption('0')
-    await page.getByLabel('Description Column').selectOption('1')
-    await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
-    await page.getByLabel('Signed Amount Column').selectOption('2')
-    await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-    await page.getByLabel('Number Format Used in This File')
-      .selectOption('dot-decimal-comma-grouping')
-    await page.getByRole('button', { name: 'Review Import' }).click()
+    await enterSignedConfiguration(page)
+    await saveAndReviewButton(page).click()
   }
   const confirm = page.getByRole('button', { name: 'Confirm Import' })
   await expect(confirm).toBeVisible()
