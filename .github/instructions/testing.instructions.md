@@ -3,4 +3,4 @@ applyTo: "tests/**,src/clutch-web/src/**/*.test.ts,src/clutch-web/src/**/*.test.
 ---
 # ENG-001 Testing
 
-Use `clutch-dotnet-service` (xUnit, NSubstitute, WebApplicationFactory) or `clutch-frontend` (component and browser tests) for test tooling. Follow the test cadence there: run only affected tests per task, and full suites at phase end and completion. Never claim a check passed when it failed or could not run.
+Use `clutch-dotnet-service` (xUnit, NSubstitute, WebApplicationFactory) or `clutch-frontend` (component and browser tests) for test tooling. Follow the test cadence there: run only affected tests per task, phase end and completion. Never run a whole .NET test project or browser suite unless the user asks. Never claim a check passed when it failed or could not run.

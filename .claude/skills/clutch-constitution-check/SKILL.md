@@ -73,7 +73,7 @@ Work is complete only when all of these hold. Record each with evidence:
 - [ ] Constitution Check completed, with no unjustified deviations
 - [ ] All applicable automated tests and quality gates pass (see the domain skills for the commands)
 - [ ] Required database reviews completed (`clutch-data-access`)
-- [ ] Independent security review completed and all findings remediated and verified (`clutch-security-review`)
+- [ ] Independent security review completed and all findings remediated and verified (`clutch-security-review`). Vulnerabilities outside the diff go to `specs/vulnerability-roadmap.md` and do not block
 - [ ] Every UI compliance checklist item validated and its result recorded, if WEB-001 applies
 - [ ] Every list difference from `clutch-ui-style` §12 has the user's explicit approval recorded
 - [ ] No blocking findings remain

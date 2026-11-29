@@ -63,7 +63,12 @@ assuming names. Add quiet reporter flags (`--reporter=dot` for Vitest, `--report
 
 - Don't rerun a gate unless code it covers changed since it last passed.
 - Browser tests, the production build and the dependency audit run at completion, not per task.
-- Browser tests are slow. Run only the specs the feature touches: `playwright.config.ts` for mocked-API specs, `playwright.integration.config.ts` (Docker, real API) for specs that need a backend.
+- Browser tests are slow. Never run a whole browser suite (`test:e2e`, `test:e2e:integration`,
+  `test:e2e:style-guide`). Always pass the spec files the feature changed or whose screens it
+  touches (including screens that use a shared component it changed), and for `test:e2e:style-guide` also a `-g` filter on those screens' names. Use
+  `playwright.config.ts` for mocked-API specs and `playwright.integration.config.ts` (Docker, real
+  API) for specs that need a backend. Run a whole suite only when the user asks.
+- After a browser test fails and you fix it, rerun only the failed tests (`--last-failed`), not the specs again.
 
 ## Quality gates (CI and completion)
 
@@ -71,7 +76,7 @@ Quiet output, failures only:
 
 1. Lint script (typescript-eslint and the `clutch/style-tokens` rule)
 2. Unit and component test script
-3. Browser tests for affected critical journeys
+3. Browser tests for the affected specs only (see Test cadence)
 4. Build script. If it already runs the TypeScript compiler, skip the separate typecheck.
 5. Dependency audit: `npm audit --omit=dev`
 

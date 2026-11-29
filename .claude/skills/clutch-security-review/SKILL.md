@@ -52,3 +52,16 @@ Record a finding (severity, location, remediation) for each failure.
 
 After remediation, rerun the affected checks and verify each finding is closed. Report any check
 that failed or could not run.
+
+## Vulnerabilities outside the diff
+
+A vulnerability in code the feature did not change is not a finding of this review and does not
+block completion. Do not fix it in the feature, and do not offer a separate session for it.
+Append it to `specs/vulnerability-roadmap.md` as an unticked item:
+
+```markdown
+[] (<severity>) `<file or type>`: <what is wrong and its effect>. Found by <feature folder>.
+```
+
+Skip it if an unticked item already covers it. Then tell the user in one line of the report that it
+was added, naming its severity and location.

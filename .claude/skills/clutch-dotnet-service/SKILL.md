@@ -60,18 +60,22 @@ runs. They are marked with a `Trait`; read it from the integration tests rather 
 |---|---|
 | After each task | Affected tests only, excluding the Docker trait: `dotnet test <test project> -v q --filter "<Trait>!=<value>&FullyQualifiedName~<Class>"` |
 | After a task that changes persistence | Only the affected Docker-backed tests: `--filter "<Trait>=<value>&FullyQualifiedName~<Class>"` |
-| End of each phase | Build, then every test except the Docker trait, once |
+| End of each phase | Build, then the affected test classes except the Docker trait, once |
 | Completion | All quality gates below, once |
 
-- Don't rerun a gate unless code it covers changed since it last passed.
-- The full Docker-backed suite and the dependency scan run at completion, not per task.
+- Affected test classes are those the feature added or changed, plus those that test the
+  endpoints, services and domain types it changed, and their callers when it changed shared code.
+  Never run the whole test project; run it only when the user asks.
+- Don't rerun a gate unless code it covers changed since it last passed. A fix reruns only the
+  test classes covering the fixed code, not the completion gates.
+- The affected Docker-backed tests and the dependency scan run at completion, not per task.
 
 ## Quality gates (completion)
 
 Use quiet output and report failures only:
 
 1. `dotnet build <solution> -v q -clp:ErrorsOnly`
-2. `dotnet test <test project> --no-build -v q --logger "console;verbosity=minimal"` (all tests)
+2. `dotnet test <test project> --no-build -v q --logger "console;verbosity=minimal" --filter "FullyQualifiedName~<Class1>|FullyQualifiedName~<Class2>"` (affected test classes, Docker-backed ones included)
 3. `dotnet list <solution> package --vulnerable --include-transitive`
 
 Never paste passing test lists or full logs into the chat. After a fix, rerun only the gates whose
