@@ -106,7 +106,7 @@ public static class MortgageEndpoints
 
         group.MapDelete("/{id:guid}", async (
             Guid id,
-            int? version,
+            string? version,
             ClaimsPrincipal principal,
             MortgageService service,
             CancellationToken cancellationToken) =>
@@ -116,7 +116,7 @@ public static class MortgageEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            if (version is not { } expectedVersion)
+            if (QueryValue.WholeNumber(version, "version") is not { } expectedVersion)
             {
                 throw MissingVersion();
             }

@@ -42,7 +42,7 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Registration_failure_provides_safe_guidance_without_disclosing_account_existence()
+    public async Task Registration_failure_says_what_is_wrong_without_repeating_what_was_typed()
     {
         using var client = CreateClient();
         var email = $"{Guid.NewGuid():N}@example.test";
@@ -69,10 +69,9 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
         var weakBody = await weakPassword.Content.ReadAsStringAsync();
         var duplicateBody = await duplicate.Content.ReadAsStringAsync();
-        // A broken rule is named; an existing email with a valid password gets generic guidance.
-        // RegistrationValidationTests shows an existing email and a new one answer alike.
+        // A broken rule is named, and so is an email that already has an account.
         Assert.Contains("Use at least 12 characters.", weakBody, StringComparison.Ordinal);
-        Assert.Contains("password meets the requirements", duplicateBody, StringComparison.Ordinal);
+        Assert.Contains("An account with this email already exists.", duplicateBody, StringComparison.Ordinal);
         Assert.DoesNotContain(email, weakBody, StringComparison.Ordinal);
         Assert.DoesNotContain("weak", weakBody, StringComparison.Ordinal);
         Assert.DoesNotContain(email, duplicateBody, StringComparison.Ordinal);

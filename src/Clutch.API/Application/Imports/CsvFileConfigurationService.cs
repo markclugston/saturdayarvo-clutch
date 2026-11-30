@@ -1,6 +1,7 @@
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
+using Clutch.API.Domain.Shared;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,7 @@ public sealed class CsvFileConfigurationService(
     public const string UnavailableCode = "CsvFileConfigurationUnavailable";
     public const string NameTakenCode = "CsvFileConfigurationNameTaken";
     public const string ChangedCode = "CsvFileConfigurationChanged";
-    private const string NameIndexName = "IX_CsvFileConfigurations_OwnerUserId_Name";
+    private const string NameIndexName = "IX_CsvFileConfigurations_OwnerUserId_NameKey";
     private const int MaximumDeleteAttempts = 3;
 
     public async Task<CsvFileConfigurationsResponse> ListAsync(
@@ -83,8 +84,8 @@ public sealed class CsvFileConfigurationService(
             .SingleOrDefaultAsync(configuration => configuration.Id == configurationId, cancellationToken);
 
     /// <summary>
-    /// Whether a visible configuration other than the one being updated has the name. Compared by
-    /// the name column's collation, so letter case is ignored.
+    /// Whether a visible configuration other than the one being updated has the name, apart from
+    /// letter case (<see cref="NameKey"/>).
     /// </summary>
     public Task<bool> NameExistsAsync(
         string ownerUserId,
@@ -98,7 +99,8 @@ public sealed class CsvFileConfigurationService(
             others = others.Where(configuration => configuration.Id != updatedId);
         }
 
-        return others.AnyAsync(configuration => configuration.Name == trimmedName, cancellationToken);
+        var key = NameKey.For(trimmedName);
+        return others.AnyAsync(configuration => configuration.NameKey == key, cancellationToken);
     }
 
     /// <summary>

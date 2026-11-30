@@ -11,9 +11,9 @@ namespace Clutch.API.Api.Endpoints;
 /// </summary>
 public sealed class JsonBody
 {
-    private const string TextMessage = "Enter text.";
+    internal const string TextMessage = "Enter text.";
+    internal const string WholeNumberMessage = "Enter a whole number.";
     private const string NumberMessage = "Enter a number.";
-    private const string WholeNumberMessage = "Enter a whole number.";
     private const string BooleanMessage = "Enter true or false.";
     private const string ListMessage = "Enter a list.";
     private const string ItemMessage = "Enter an item.";
@@ -220,13 +220,20 @@ public sealed class JsonBody
     {
         if (HasWrongTypes)
         {
-            throw new ApiProblemException(
-                StatusCodes.Status400BadRequest,
-                "The request has values of the wrong kind.",
-                "Correct the named values and try again.",
-                _wrongTypes);
+            throw WrongKinds(_wrongTypes);
         }
     }
+
+    /// <summary>The same 400 for one value read from elsewhere in the request.</summary>
+    internal static ApiProblemException WrongKind(string name, string message) =>
+        WrongKinds(new Dictionary<string, string[]> { [name] = [message] });
+
+    private static ApiProblemException WrongKinds(IReadOnlyDictionary<string, string[]> errors) =>
+        new(
+            StatusCodes.Status400BadRequest,
+            "The request has values of the wrong kind.",
+            "Correct the named values and try again.",
+            errors);
 
     // Null when the body is longer than the limit. No more than one byte past it is read.
     private static async Task<ReadOnlyMemory<byte>?> ReadBytesAsync(

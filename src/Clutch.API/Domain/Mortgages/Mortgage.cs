@@ -18,6 +18,9 @@ public sealed class Mortgage
 
     public string Name { get; private set; } = string.Empty;
 
+    /// <summary>What no two of an owner's mortgages may share: see <see cref="Shared.NameKey"/>.</summary>
+    public string NameKey { get; private set; } = string.Empty;
+
     public decimal OpeningBalance { get; private set; }
 
     public int Duration { get; private set; }
@@ -90,6 +93,7 @@ public sealed class Mortgage
         Guid? accountId)
     {
         Name = name.Trim();
+        NameKey = Shared.NameKey.For(Name);
         AccountId = accountId;
         OpeningBalance = openingBalance;
         Duration = duration;

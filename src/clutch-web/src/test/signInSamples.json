@@ -1,0 +1,18 @@
+[
+  { "email": "user@example.com", "password": "anything", "errors": {} },
+  { "email": "a@b", "password": " x ", "errors": {} },
+  { "email": "First.Last+tag_9@sub-domain.example", "password": "no-registration-rules-here", "errors": {} },
+  { "email": "", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "   ", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "user", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "@example.com", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "user@", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "a@b@example.com", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "o'brien@example.com", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "user name@example.com", "password": "anything", "errors": { "email": "Enter a valid email address of up to 256 characters" } },
+  { "email": "user@example.com", "password": "", "errors": { "password": "Enter your password" } },
+  { "email": "user@example.com", "password": "   ", "errors": { "password": "Enter your password" } },
+  { "email": "user@example.com", "password": "\u0085", "errors": { "password": "Enter your password" } },
+  { "email": "user@example.com", "password": "﻿", "errors": {} },
+  { "email": "nobody", "password": "", "errors": { "email": "Enter a valid email address of up to 256 characters", "password": "Enter your password" } }
+]

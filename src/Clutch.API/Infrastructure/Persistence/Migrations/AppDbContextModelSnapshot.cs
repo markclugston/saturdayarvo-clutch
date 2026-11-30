@@ -251,6 +251,12 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("OwnerUserId")
                         .IsRequired()
                         .HasMaxLength(450)
@@ -268,7 +274,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OwnerUserId", "ParentId");
 
-                    b.HasIndex("OwnerUserId", "ParentId", "Name")
+                    b.HasIndex("OwnerUserId", "ParentId", "NameKey")
                         .IsUnique();
 
                     b.HasIndex("OwnerUserId", "ParentId", "Position")
@@ -298,6 +304,12 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)")
                         .UseCollation("Latin1_General_100_CI_AS");
 
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("OwnerUserId")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
@@ -312,7 +324,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerUserId", "Name")
+                    b.HasIndex("OwnerUserId", "NameKey")
                         .IsUnique();
 
                     b.ToTable("CsvFileConfigurations", null, t =>
@@ -329,6 +341,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                             CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 11, 29, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             MappingJson = "{\"dateColumn\":2,\"descriptionColumn\":3,\"dateFormat\":\"dd/MM/yyyy\",\"amountMode\":\"SeparateIncomingOutgoing\",\"signedAmountColumn\":null,\"incomingAmountColumn\":6,\"outgoingAmountColumn\":5,\"amountColumn\":null,\"directionColumn\":null,\"incomingSign\":null,\"incomingDirectionValue\":null,\"outgoingDirectionValue\":null,\"numberFormat\":\"dot-decimal-comma-grouping\",\"balanceColumn\":7}",
                             Name = "Bankwest",
+                            NameKey = "BANKWEST",
                             SchemaVersion = 1,
                             Version = 1
                         });
@@ -505,6 +518,12 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)")
                         .UseCollation("Latin1_General_100_CI_AS");
 
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<decimal>("OpeningBalance")
                         .HasColumnType("decimal(19,2)");
 
@@ -529,7 +548,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OwnerUserId", "CreatedAtUtc");
 
-                    b.HasIndex("OwnerUserId", "Name")
+                    b.HasIndex("OwnerUserId", "NameKey")
                         .IsUnique();
 
                     b.ToTable("Mortgages", null, t =>

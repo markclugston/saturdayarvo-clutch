@@ -11,6 +11,7 @@ using System.Text.Json;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Imports;
 using Clutch.API.Domain.Imports;
+using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Imports;
 using Clutch.API.Infrastructure.Persistence;
@@ -1822,7 +1823,7 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
     {
         var configurationId = await CsvFileConfigurationSeed.ForAccountAsync(fixture, accountId, Signed());
         await ExecuteSqlAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE CsvFileConfigurations SET Name = {name} WHERE Id = {configurationId}"));
+            $"UPDATE CsvFileConfigurations SET Name = {name}, NameKey = {NameKey.For(name)} WHERE Id = {configurationId}"));
         return configurationId;
     }
 

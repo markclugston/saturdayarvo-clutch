@@ -10,16 +10,18 @@ public static class ImportEndpoints
 
     public static IEndpointRouteBuilder MapImportEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        // Any signed-in user may read this one limit, to check a file before sending it. The other
-        // limits stay with the administrator endpoint.
+        // Any signed-in user may read the two limits a file is checked against before it is sent.
+        // The attempt limit stays with the administrator endpoint.
         endpoints.MapGet(
-            "/api/import-limits/file-size",
+            "/api/import-limits/upload",
             async (
                 ImportLimitSettingsService settingsService,
                 CancellationToken cancellationToken) =>
             {
                 var limits = await settingsService.GetAsync(cancellationToken);
-                return Results.Ok(new ImportFileSizeLimitResponse(limits.MaxFileSizeBytes));
+                return Results.Ok(new ImportUploadLimitsResponse(
+                    limits.MaxFileSizeBytes,
+                    limits.MaxRowsPerImport));
             })
             .WithTags("Imports")
             .RequireAuthorization();
@@ -71,7 +73,7 @@ public static class ImportEndpoints
             "/api/accounts/{accountId:guid}/import-status",
             async (
                 Guid accountId,
-                Guid? reviewId,
+                string? reviewId,
                 ClaimsPrincipal principal,
                 HttpContext context,
                 ImportStateService importStateService,
@@ -87,7 +89,7 @@ public static class ImportEndpoints
                 var outcome = await importStateService.GetStatusAsync(
                     ownerUserId,
                     accountId,
-                    reviewId,
+                    QueryValue.Identifier(reviewId, "reviewId"),
                     cancellationToken);
                 if (!outcome.IsSuccess)
                 {
@@ -233,7 +235,7 @@ public static class ImportEndpoints
             "/api/import-reviews/{reviewId:guid}/confirm",
             async (
                 Guid reviewId,
-                ConfirmImportRequest request,
+                HttpRequest request,
                 ClaimsPrincipal principal,
                 ConfirmImportService confirmImportService,
                 CancellationToken cancellationToken) =>
@@ -244,23 +246,29 @@ public static class ImportEndpoints
                     return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
                 }
 
+                var body = await JsonBody.ReadAsync(request, cancellationToken);
+                var confirmPossibleDuplicates = body.Boolean("confirmPossibleDuplicates") ?? false;
+                body.ThrowIfWrongTypes();
+
                 var response = await confirmImportService.ConfirmAsync(
                     ownerUserId,
                     reviewId,
-                    request.ConfirmPossibleDuplicates,
+                    confirmPossibleDuplicates,
                     cancellationToken);
                 return Results.Ok(response);
             })
             .WithTags("Imports")
             .RequireAuthorization()
-            .WithRequestBodyLimit(RequestBodyLimit.SmallJsonRequestBytes);
+            .WithRequestBodyLimit(RequestBodyLimit.SmallJsonRequestBytes)
+            .Accepts<ConfirmImportRequest>("application/json");
 
         return endpoints;
     }
 
+    // The body's shape, for the API description; the endpoint reads it.
     private sealed record ConfirmImportRequest(bool ConfirmPossibleDuplicates);
 
-    private sealed record ImportFileSizeLimitResponse(int MaxFileSizeBytes);
+    private sealed record ImportUploadLimitsResponse(int MaxFileSizeBytes, int MaxRowsPerImport);
 
     // Null when the field is absent, which differs from a field sent empty.
     private static string? FormValue(IFormCollection form, string name) =>
@@ -319,10 +327,17 @@ public static class ImportEndpoints
                     new Dictionary<string, string[]> { ["code"] = ["ImportStatusUnavailable"] }),
         };
 
-    private static ApiProblemException ImportTargetRequired() =>
-        new(
+    private static ApiProblemException ImportTargetRequired()
+    {
+        const string provideTarget = "Provide the exact review ID returned by import status.";
+        return new ApiProblemException(
             StatusCodes.Status400BadRequest,
             "An import review target is required.",
-            "Provide the exact review ID returned by import status.",
-            new Dictionary<string, string[]> { ["code"] = ["ImportTargetRequired"] });
+            provideTarget,
+            new Dictionary<string, string[]>
+            {
+                ["code"] = ["ImportTargetRequired"],
+                ["reviewId"] = [provideTarget],
+            });
+    }
 }

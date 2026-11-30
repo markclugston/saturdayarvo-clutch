@@ -1,4 +1,3 @@
-using System.Net;
 using Clutch.API.Tests.Integration.Accounts;
 using static Clutch.API.Tests.Integration.WrongTypeTestSupport;
 using Shared = Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
@@ -38,20 +37,30 @@ public sealed class SecurityWrongTypeTests(SqlServerFixture fixture)
 
     [Theory]
     [Trait("Category", "SqlServer")]
-    [InlineData("""{"email":5,"password":"Test-only!Password-123"}""")]
-    [InlineData("""{"email":"typed@example.test","password":true}""")]
-    [InlineData("""{"email":[],"password":{}}""")]
-    [InlineData("{}")]
-    public async Task Sign_in_gives_its_usual_failure_for_a_wrong_typed_value(string json)
+    [InlineData("""{"email":5,"password":"Test-only!Password-123"}""", "email")]
+    [InlineData("""{"email":"typed@example.test","password":true}""", "password")]
+    public async Task Sign_in_names_a_wrong_typed_value(string json, string field)
     {
         using var client = Shared.CreateClient(fixture.Factory);
 
         using var response = await SendRawAsync(client, HttpMethod.Post, "/api/security/login", json);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        var problem = await Shared.ProblemAsync(response);
-        Assert.Equal("The sign-in details are invalid.", problem.Title);
-        Assert.Null(problem.Errors);
+        await AssertWrongTypesAsync(response, (field, Text));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Sign_in_names_every_wrong_typed_value()
+    {
+        using var client = Shared.CreateClient(fixture.Factory);
+
+        using var response = await SendRawAsync(
+            client,
+            HttpMethod.Post,
+            "/api/security/login",
+            """{"email":[],"password":{}}""");
+
+        await AssertWrongTypesAsync(response, ("email", Text), ("password", Text));
     }
 
     [Theory]

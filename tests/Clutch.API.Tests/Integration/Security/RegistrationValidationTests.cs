@@ -1,6 +1,8 @@
 using System.Net;
-using System.Text.Json;
+using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Clutch.API.Tests.Integration.Security.SecurityTestSupport;
 using Shared = Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
@@ -12,6 +14,7 @@ public sealed class RegistrationValidationTests(SqlServerFixture fixture)
 {
     private const string Title = "The registration details are invalid.";
     private const string EmailMessage = "Enter a valid email address of up to 256 characters.";
+    private const string ExistsMessage = "An account with this email already exists.";
 
     [Theory]
     [Trait("Category", "SqlServer")]
@@ -76,57 +79,81 @@ public sealed class RegistrationValidationTests(SqlServerFixture fixture)
         Assert.Equal(["Include a symbol."], errors["password"]);
     }
 
+    // specs/040-close-open-gaps/contracts/validation-errors.md "for a registered address".
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_registered_email_is_named_in_any_letter_case(bool upperCase)
+    {
+        using var client = Shared.CreateClient(fixture.Factory);
+        var existing = await RegisterAsync(client);
+        var typed = upperCase ? existing.ToUpperInvariant() : existing;
+
+        using var response = await PostJsonAsync(
+            client,
+            "/api/security/register",
+            new { email = typed, password = Password });
+
+        var error = Assert.Single(await ReadErrorsAsync(response));
+        Assert.Equal("email", error.Key);
+        Assert.Equal([ExistsMessage], error.Value);
+        Assert.DoesNotContain(
+            existing,
+            await response.Content.ReadAsStringAsync(),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, await AccountCountAsync(existing));
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task An_existing_email_cannot_be_told_apart_from_a_new_one()
+    public async Task A_registered_email_is_named_beside_the_password_rules()
     {
         using var client = Shared.CreateClient(fixture.Factory);
         var existing = await RegisterAsync(client);
 
-        using var existingWeak = await PostJsonAsync(
+        using var response = await PostJsonAsync(
             client,
             "/api/security/register",
-            new { email = existing, password = "weak" });
-        using var newWeak = await PostJsonAsync(
-            client,
-            "/api/security/register",
-            new { email = NewEmail(), password = "weak" });
-        using var existingValid = await PostJsonAsync(
-            client,
-            "/api/security/register",
-            new { email = existing, password = Password });
+            new { email = existing, password = "NoSymbolsHere1" });
 
-        Assert.Equal(newWeak.StatusCode, existingWeak.StatusCode);
-        Assert.Equal(await BodyAsync(newWeak), await BodyAsync(existingWeak));
-
-        // A valid password reaches account creation, which fails as generically as before.
-        Assert.Equal(HttpStatusCode.BadRequest, existingValid.StatusCode);
-        var text = await existingValid.Content.ReadAsStringAsync();
-        using var problem = JsonDocument.Parse(text);
-        Assert.Equal(
-            "The account could not be created.",
-            problem.RootElement.GetProperty("title").GetString());
-        Assert.False(problem.RootElement.TryGetProperty("errors", out _));
-        Assert.DoesNotContain(existing, text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("taken", text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("exists", text, StringComparison.OrdinalIgnoreCase);
+        var errors = await ReadErrorsAsync(response);
+        Assert.Equal([ExistsMessage], errors["email"]);
+        Assert.Equal(["Include a symbol."], errors["password"]);
     }
 
-    [Theory]
+    [Fact]
     [Trait("Category", "SqlServer")]
-    [InlineData("not-an-address", "weak")]
-    [InlineData("o'brien@example.com", "wrong")]
-    [InlineData("", "")]
-    public async Task Sign_in_failures_stay_non_specific(string email, string password)
+    public async Task Registrations_of_one_address_at_once_create_one_account()
     {
-        using var client = Shared.CreateClient(fixture.Factory);
+        var email = NewEmail();
+        var clients = Enumerable.Range(0, 8)
+            .Select(_ => Shared.CreateClient(fixture.Factory))
+            .ToArray();
 
-        using var response = await PostJsonAsync(client, "/api/security/login", new { email, password });
+        var responses = await Task.WhenAll(clients.Select(client => PostJsonAsync(
+            client,
+            "/api/security/register",
+            new { email, password = Password })));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        var problem = await Shared.ProblemAsync(response);
-        Assert.Equal("The sign-in details are invalid.", problem.Title);
-        Assert.Null(problem.Errors);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+        foreach (var refused in responses.Where(response => response.StatusCode != HttpStatusCode.Created))
+        {
+            var error = Assert.Single(await ReadErrorsAsync(refused));
+            Assert.Equal([ExistsMessage], error.Value);
+        }
+
+        Assert.Equal(1, await AccountCountAsync(email));
+        Array.ForEach(responses, response => response.Dispose());
+        Array.ForEach(clients, client => client.Dispose());
+    }
+
+    private async Task<int> AccountCountAsync(string email)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var normalized = email.ToUpperInvariant();
+        return await db.Users.CountAsync(user => user.NormalizedEmail == normalized);
     }
 
     private static string NewEmail() => $"{Guid.NewGuid():N}@example.test";
@@ -137,14 +164,5 @@ public sealed class RegistrationValidationTests(SqlServerFixture fixture)
         var problem = await Shared.ProblemAsync(response);
         Assert.Equal(Title, problem.Title);
         return problem.Errors!;
-    }
-
-    // The body without the per-request trace id.
-    private static async Task<string> BodyAsync(HttpResponseMessage response)
-    {
-        var properties = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
-            await response.Content.ReadAsStringAsync())!;
-        properties.Remove("traceId");
-        return JsonSerializer.Serialize(properties.OrderBy(property => property.Key, StringComparer.Ordinal));
     }
 }

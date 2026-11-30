@@ -147,6 +147,9 @@ export function MortgagesPage({ userId }: MortgagesPageProps) {
       <LoanDetailsForm
         key={selectedMortgage?.id ?? 'new'}
         mortgage={selectedMortgage}
+        otherNames={mortgages
+          .filter((mortgage) => mortgage.id !== selectedMortgage?.id)
+          .map((mortgage) => mortgage.name)}
         onDeleted={(id) => {
           removeFromCache(id)
           // After any delete the first remaining mortgage is selected (or the empty state shown).

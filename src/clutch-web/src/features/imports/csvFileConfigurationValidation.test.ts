@@ -67,6 +67,8 @@ describe('validateCsvFileConfiguration', () => {
     ['2221000000000009', identifier],
     ['bankwest', 'A configuration with this name already exists. Enter a different name.'],
     ['  MY BANK ', 'A configuration with this name already exists. Enter a different name.'],
+    ['\u0085My Bank\u0085', 'A configuration with this name already exists. Enter a different name.'],
+    ['\u0085', 'Enter a configuration name.'],
   ])('rejects the name %j', (configurationName, message) => {
     expect(validateCsvFileConfiguration({ ...signed, configurationName }, context))
       .toEqual({ configurationName: message })
@@ -76,6 +78,16 @@ describe('validateCsvFileConfiguration', () => {
     'accepts the name %j', (configurationName) => {
       expect(validateCsvFileConfiguration({ ...signed, configurationName }, context)).toEqual({})
     })
+
+  it.each([
+    ['Straße', 'Strasse'],
+    ['Café Bank', 'Cafe Bank'],
+    ['Bank 🏦', 'Bank 💰'],
+    ['﻿My Bank', 'My Bank'],
+  ])('accepts %j beside %j, which differs by more than letter case', (configurationName, other) => {
+    expect(validateCsvFileConfiguration(
+      { ...signed, configurationName }, { ...context, existingNames: [other] })).toEqual({})
+  })
 
   it.each([
     ['', 'Enter a direction value.'],

@@ -3,7 +3,7 @@ import { ApiError, apiRequest } from '@/lib/api/client'
 import {
   ConfirmImportResponseSchema,
   AccountCsvFileConfigurationsSchema,
-  ImportFileSizeLimitSchema,
+  ImportUploadLimitsSchema,
   ImportReviewSchema,
   ImportStatusSchema,
   TransactionPageSchema,
@@ -100,8 +100,8 @@ export async function createImportReview(
   }
 }
 
-export function getImportFileSizeLimit() {
-  return apiRequest('/api/import-limits/file-size', ImportFileSizeLimitSchema)
+export function getImportUploadLimits() {
+  return apiRequest('/api/import-limits/upload', ImportUploadLimitsSchema)
 }
 
 export function getAccountCsvFileConfigurations(accountId: string) {

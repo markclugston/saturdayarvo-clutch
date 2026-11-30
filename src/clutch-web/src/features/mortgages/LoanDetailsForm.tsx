@@ -43,6 +43,8 @@ export const RELOAD_FAILED_MESSAGE = 'The latest version could not be loaded. Pl
 type LoanDetailsFormProps = {
   /** The saved mortgage being edited; omit for a new one. */
   mortgage?: Mortgage
+  /** The names of the owner's other mortgages, which this one's name must differ from. */
+  otherNames?: string[]
   onSaved: (mortgage: Mortgage, created: boolean) => void
   /** A delete succeeded. */
   onDeleted: (id: string) => void
@@ -71,6 +73,7 @@ const rateRowKey = /\.(newInterestRate|effectiveDate)$/
 
 export function LoanDetailsForm({
   mortgage,
+  otherNames,
   onSaved,
   onDeleted,
   onGone,
@@ -159,7 +162,7 @@ export function LoanDetailsForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const clientErrors = validateDraft(draft, today)
+    const clientErrors = validateDraft(draft, today, otherNames)
     setSaveFailed(false)
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors)

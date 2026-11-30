@@ -1,5 +1,6 @@
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Domain.Categories;
+using Clutch.API.Domain.Shared;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -224,7 +225,7 @@ public sealed class CategoryNodeService(AppDbContext dbContext)
     }
 
     private static bool NamesMatch(string left, string right) =>
-        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        string.Equals(NameKey.For(left), NameKey.For(right), StringComparison.Ordinal);
 
     private static ApiProblemException InvalidName() =>
         new(

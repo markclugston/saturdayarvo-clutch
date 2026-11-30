@@ -52,6 +52,38 @@ describe('Duration validation', () => {
   })
 })
 
+describe('mortgage name validation', () => {
+  const nameError = (name: string, others: string[]) =>
+    validateDraft({ ...emptyDraft(), name }, today, others).name
+  const duplicate = 'A mortgage with this name already exists'
+
+  it.each([
+    ['Home', 'Home'],
+    ['HOME', 'Home'],
+    ['  home  ', 'Home'],
+    ['\u0085Home\u0085', 'Home'],
+    ['straße', 'STRAßE'],
+  ])('refuses %j beside %j', (name, other) => {
+    expect(nameError(name, ['Holiday house', other])).toBe(duplicate)
+  })
+
+  it.each([
+    ['Straße', 'Strasse'],
+    ['Café', 'Cafe'],
+    ['Home 🏠', 'Home 🏡'],
+    // White space to JavaScript but not to the server, so part of the name.
+    ['﻿Home', 'Home'],
+  ])('accepts %j beside %j', (name, other) => {
+    expect(nameError(name, [other])).toBeUndefined()
+  })
+
+  it('judges blank and length as the server trims', () => {
+    expect(nameError('\u0085', [])).toBe('Enter a name')
+    expect(nameError(`\u0085${'a'.repeat(100)}`, [])).toBeUndefined()
+    expect(draftToInput({ ...emptyDraft(), name: '\u0085Home ' }).input.name).toBe('Home')
+  })
+})
+
 describe('formatDisplayDate', () => {
   it('formats as day, short month and year without a UTC day shift', () => {
     expect(formatDisplayDate('2025-01-01')).toBe('1 Jan 2025')

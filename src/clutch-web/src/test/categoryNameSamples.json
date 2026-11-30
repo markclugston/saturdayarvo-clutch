@@ -3,9 +3,21 @@
   { "left": "FOOD", "right": "Food", "same": true },
   { "left": "Café", "right": "CAFÉ", "same": true },
   { "left": "Σίγμα", "right": "ΣΊΓΜΑ", "same": true },
+  { "left": "Food 🍕", "right": "FOOD 🍕", "same": true },
   { "left": "Food", "right": "Foods", "same": false },
   { "left": "Café", "right": "Cafe", "same": false },
   { "left": "straße", "right": "STRASSE", "same": false },
+  { "left": "Strasse", "right": "Straße", "same": false },
+  { "left": "Food 🍕", "right": "Food 🍔", "same": false },
+  { "left": "Food 🍕", "right": "Food", "same": false },
+  { "left": "Café", "right": "Café", "same": false },
+  { "left": "Ａ", "right": "A", "same": false },
+  { "left": "あ", "right": "ア", "same": false },
+  { "left": "ab", "right": "a‍b", "same": false },
+  { "left": "æ", "right": "ae", "same": false },
   { "left": "ı", "right": "I", "same": false },
-  { "left": "ſ", "right": "S", "same": false }
+  { "left": "ſ", "right": "S", "same": false },
+  { "left": "ᾀ", "right": "ᾈ", "same": true },
+  { "left": "ᾳ", "right": "ᾼ", "same": true },
+  { "left": "ƛ", "right": "Ƛ", "same": false }
 ]

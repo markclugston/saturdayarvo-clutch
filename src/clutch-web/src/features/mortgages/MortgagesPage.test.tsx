@@ -354,6 +354,38 @@ describe('MortgagesPage', () => {
     })
   })
 
+  describe('duplicate names', () => {
+    async function save(name: string) {
+      const user = setupUser()
+      await user.clear(screen.getByLabelText('Name'))
+      await user.type(screen.getByLabelText('Name'), name)
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+    }
+
+    it('refuses another mortgage’s name for a new one, sending nothing', async () => {
+      server = installFakeApi([makeMortgage({ name: 'Home' })])
+      const user = setupUser()
+      renderWithProviders(<MortgagesPage userId="user-1" />)
+      await screen.findByRole('button', { name: 'Home' })
+      await user.click(screen.getByRole('button', { name: 'Add Mortgage' }))
+
+      await save('HOME')
+
+      expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('A mortgage with this name already exists')
+      expect(server.requests.filter((request) => request.method === 'POST')).toHaveLength(0)
+    })
+
+    it('lets a mortgage change the case of its own name', async () => {
+      server = installFakeApi([makeMortgage({ name: 'Home' })])
+      renderWithProviders(<MortgagesPage userId="user-1" />)
+      await screen.findByRole('button', { name: 'Home' })
+
+      await save('HOME')
+
+      await waitFor(() => expect(server.requests.filter((request) => request.method === 'PUT')).toHaveLength(1))
+    })
+  })
+
   describe('schedule of an unsaved mortgage', () => {
     it('sizes the schedule from the valid Duration, Disbursal Date and Payment Frequency typed in the form', async () => {
       server = installFakeApi([], 'Schedule')

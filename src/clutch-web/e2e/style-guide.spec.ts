@@ -407,8 +407,10 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     if (path === '/api/category-nodes') return route.fulfill({ json: categoryNodes })
     if (/^\/api\/category-nodes\/[^/]+\/deletion-impact$/.test(path)) return route.fulfill({ json: { itemCount: 1 } })
     if (path === '/api/admin/import-limits') return route.fulfill({ json: limits })
-    if (path === '/api/import-limits/file-size') {
-      return route.fulfill({ json: { maxFileSizeBytes: mock.maxFileSizeBytes } })
+    if (path === '/api/import-limits/upload') {
+      return route.fulfill({
+        json: { maxFileSizeBytes: mock.maxFileSizeBytes, maxRowsPerImport: limits.maxRowsPerImport },
+      })
     }
     return route.fulfill({ status: 404, json: { title: `Unexpected request: ${path}` } })
   })
@@ -778,6 +780,14 @@ const states: StateDef[] = [
     },
   },
   {
+    name: 'sign-in-validation-errors', manualDark: true, mock: { session: 'unauthorized' },
+    reach: async (page) => {
+      await page.getByRole('button', { name: 'Sign In' }).click()
+      await expect(page.getByText('Enter your password')).toBeVisible()
+      await expect(page.getByLabel('Email')).toBeFocused()
+    },
+  },
+  {
     name: 'sign-up-field-errors', manualDark: true, mock: { session: 'unauthorized' },
     reach: async (page) => {
       await page.getByRole('button', { name: 'New Here? Create an Account' }).click()
@@ -804,6 +814,20 @@ const states: StateDef[] = [
       await openImportScreen(page)
       await page.locator('#csv-file').setInputFiles(csv)
       await expect(page.getByRole('alert')).toContainText('Choose a file of up to 0.0097 KB')
+    },
+  },
+  {
+    name: 'import-content-error', mock: signedIn,
+    reach: async (page) => {
+      await openImportScreen(page)
+      await page.locator('#csv-file').setInputFiles({
+        ...csv,
+        buffer: Buffer.from('Date,Description,Amount\n31/02/2025,Market,10.00'),
+      })
+      await page.getByLabel('CSV File Configuration', { exact: true }).selectOption(userConfiguration.id)
+      await page.getByRole('button', { name: 'Review Import' }).click()
+      await expect(page.locator('#csv-file-error'))
+        .toContainText('A transaction date does not match the selected date format.')
     },
   },
   {

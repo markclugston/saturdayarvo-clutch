@@ -33,20 +33,18 @@ public sealed class CategoryNodeTests
         Assert.False(CategoryNode.TryCreate("user", null, new string('a', 101), 1, out _));
     }
 
-    // The comparison CategoryNodeService uses for sibling names; the browser copy runs the same
-    // samples (categoryNameValidation.test.ts).
     [Fact]
-    public void Sibling_name_comparison_agrees_with_the_shared_samples()
+    public void Name_key_follows_the_trimmed_name_on_create_and_rename()
     {
-        var samples = ParitySamples.Read<NameSample[]>("categoryNameSamples.json");
+        Assert.True(CategoryNode.TryCreate("user", null, "  Food ", 1, out var node));
+        Assert.Equal("FOOD", node!.NameKey);
 
-        Assert.NotEmpty(samples);
-        Assert.All(samples, sample => Assert.True(
-            sample.Same == string.Equals(sample.Left, sample.Right, StringComparison.OrdinalIgnoreCase),
-            $"Expected {sample.Same} for {sample.Left} and {sample.Right}"));
+        Assert.False(node.TryRename(" "));
+        Assert.Equal("FOOD", node.NameKey);
+
+        Assert.True(node.TryRename(" Straße 🍕 "));
+        Assert.Equal("STRAßE 🍕", node.NameKey);
     }
-
-    private sealed record NameSample(string Left, string Right, bool Same);
 
     [Fact]
     public void Rename_validates_and_keeps_position()

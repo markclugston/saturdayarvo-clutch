@@ -15,7 +15,7 @@ import {
   createImportReview,
   deleteCsvFileConfiguration,
   getAccountCsvFileConfigurations,
-  getImportFileSizeLimit,
+  getImportUploadLimits,
   getImportStatus,
   type ImportMapping,
 } from './api'
@@ -33,7 +33,7 @@ vi.mock('./api', () => ({
   createImportReview: vi.fn(),
   deleteCsvFileConfiguration: vi.fn(),
   getAccountCsvFileConfigurations: vi.fn(),
-  getImportFileSizeLimit: vi.fn(),
+  getImportUploadLimits: vi.fn(),
   getImportStatus: vi.fn(),
 }))
 
@@ -112,6 +112,7 @@ const remembering = { rememberedConfigurationId: myBank.id, configurations: [ban
 const rememberingBankwest = { ...remembering, rememberedConfigurationId: bankwest.id }
 const everyAccount = { queryKey: ['accountCsvFileConfigurations'] }
 const signedCsv = 'Date,Description,Amount\n2026-01-15,Market,10.00'
+const limitsOf = (maxFileSizeBytes: number) => ({ maxFileSizeBytes, maxRowsPerImport: 10_000 })
 const bankwestCsv = 'BSB,Number,Transaction Date,Narration,Cheque,Debit,Credit,Balance\n'
   + 'x,x,15/01/2025,Market,,12.34,,100.00'
 
@@ -246,7 +247,7 @@ describe('ImportPage', () => {
     }) : ({
       accountId, availability: 'Available', activeImport: null, watchedImport: null,
     }))
-    vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: 10 * 1024 * 1024 })
+    vi.mocked(getImportUploadLimits).mockResolvedValue(limitsOf(10 * 1024 * 1024))
     vi.mocked(createImportReview).mockResolvedValue(createdReview)
     vi.mocked(cancelImportReview).mockResolvedValue(undefined)
     vi.mocked(cancelActiveImportReview).mockResolvedValue(undefined)
@@ -285,7 +286,7 @@ describe('ImportPage', () => {
       [10 * 1024, 10 * 1024 + 1, 'Choose a file of up to 10 KB'],
       [1536 * 1024, 2 * 1024 * 1024, 'Choose a file of up to 1.5 MB'],
     ])('with a limit of %i bytes, refuses a %i byte file on the file field', async (limit, size, message) => {
-      vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: limit })
+      vi.mocked(getImportUploadLimits).mockResolvedValue(limitsOf(limit))
 
       const user = await choose(fileOf(size))
 
@@ -303,7 +304,7 @@ describe('ImportPage', () => {
     })
 
     it('accepts a file of exactly the limit', async () => {
-      vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: 1_000 })
+      vi.mocked(getImportUploadLimits).mockResolvedValue(limitsOf(1_000))
 
       await choose(fileOf(1_000))
 
@@ -314,7 +315,7 @@ describe('ImportPage', () => {
     })
 
     it('clears the error when a smaller file is chosen', async () => {
-      vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: 1_000 })
+      vi.mocked(getImportUploadLimits).mockResolvedValue(limitsOf(1_000))
       const user = await choose(fileOf(2_000))
       expect(await screen.findByRole('alert')).toBeInTheDocument()
 
@@ -327,19 +328,19 @@ describe('ImportPage', () => {
     })
 
     it('refuses a file chosen before the limit arrived', async () => {
-      let arrive: (limit: { maxFileSizeBytes: number }) => void = () => {}
-      vi.mocked(getImportFileSizeLimit).mockReturnValue(new Promise((resolve) => { arrive = resolve }))
+      let arrive: (limits: ReturnType<typeof limitsOf>) => void = () => {}
+      vi.mocked(getImportUploadLimits).mockReturnValue(new Promise((resolve) => { arrive = resolve }))
       await choose(fileOf(2_000))
       await waitFor(() => expect(reviewButton()).toBeEnabled())
 
-      await act(async () => arrive({ maxFileSizeBytes: 1_000 }))
+      await act(async () => arrive(limitsOf(1_000)))
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Choose a file of up to 0.97 KB')
       expect(reviewButton()).toBeDisabled()
     })
 
     it('leaves the size to the server when the limit cannot be read', async () => {
-      vi.mocked(getImportFileSizeLimit).mockRejectedValue(new Error('Network failed'))
+      vi.mocked(getImportUploadLimits).mockRejectedValue(new Error('Network failed'))
 
       const user = await choose(fileOf(11 * 1024 * 1024))
 
@@ -352,10 +353,167 @@ describe('ImportPage', () => {
 
     it('reads the limit again on each visit', async () => {
       const { queryClient, unmount } = renderPage()
-      await waitFor(() => expect(getImportFileSizeLimit).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(getImportUploadLimits).toHaveBeenCalledTimes(1))
       unmount()
       await waitFor(() =>
-        expect(queryClient.getQueryData(['importFileSizeLimit'])).toBeUndefined())
+        expect(queryClient.getQueryData(['importUploadLimits'])).toBeUndefined())
+    })
+  })
+
+  describe('file contents', () => {
+    const limits = { maxFileSizeBytes: 10 * 1024 * 1024, maxRowsPerImport: 2 }
+    const rows = (...lines: string[]) => ['Date,Description,Amount', ...lines].join('\n')
+    const row = '2026-01-15,Market,10.00'
+    const badDate = rows(row, '15/01/2026,Market,10.00')
+    const badDateMessage =
+      'A transaction date does not match the selected date format. (Row 3, field: TransactionDate)'
+
+    beforeEach(() => {
+      vi.mocked(getImportUploadLimits).mockResolvedValue(limits)
+    })
+
+    async function review(contents: string) {
+      const rendered = await pageWithFile(remembering, contents)
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+      await rendered.user.click(reviewButton())
+      return rendered
+    }
+
+    it.each([
+      ['too many rows', rows(row, row, row), 'The file exceeds the configured row limit. (Row 4)'],
+      ['a date in another format', badDate, badDateMessage],
+      ['a card number', rows('2026-01-15,Paid 4111 1111 1111 1111,10.00'),
+        'A transaction description must be non-empty, at most 200 characters, and must not contain financial identifiers. (Row 2, field: Description)'],
+      ['a bad amount', rows('2026-01-15,Market,ten'),
+        'A transaction amount is invalid. (Row 2, field: Amount)'],
+      ['a stray quote', rows('2026-01-15,Mar"ket,10.00'),
+        'The file is malformed or does not match the selected delimiter.'],
+      ['no transaction rows', rows(), 'The file does not contain any transaction rows.'],
+    ])('refuses %s on the file field without sending it', async (_, contents, message) => {
+      await review(contents)
+
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      const input = screen.getByLabelText(fileLabel)
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAccessibleDescription(expect.stringContaining(message) as unknown as string)
+      expect(chooseButton()).toHaveAccessibleDescription(message)
+      expect(screen.getAllByText(message)).toHaveLength(1)
+      expect(createImportReview).not.toHaveBeenCalled()
+    })
+
+    it('says a saved configuration does not match a file it cannot read', async () => {
+      await review(badDate)
+
+      expect(await screen.findByText(mismatchMessage)).toBeInTheDocument()
+    })
+
+    it('sends a file the server would accept', async () => {
+      await review(rows(row, row))
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalled())
+      expect(screen.queryByText(/does not match|row limit/)).not.toBeInTheDocument()
+    })
+
+    it('shows progress while the file is checked and sent', async () => {
+      vi.mocked(createImportReview).mockReturnValue(new Promise(() => {}))
+
+      await review(rows(row))
+
+      expect(await screen.findByRole('button', { name: 'Creating Review…' })).toBeDisabled()
+    })
+
+    it('leaves the row limit to the server when the limits cannot be read', async () => {
+      vi.mocked(getImportUploadLimits).mockRejectedValue(new Error('Network failed'))
+
+      await review(rows(row, row, row))
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalled())
+    })
+
+    it('still checks the contents when the limits cannot be read', async () => {
+      vi.mocked(getImportUploadLimits).mockRejectedValue(new Error('Network failed'))
+
+      await review(badDate)
+
+      expect(await screen.findByText(badDateMessage)).toBeInTheDocument()
+      expect(createImportReview).not.toHaveBeenCalled()
+    })
+
+    it('reads the limits again after refusing a file, in case they changed', async () => {
+      vi.mocked(getImportUploadLimits).mockResolvedValueOnce(limits)
+        .mockResolvedValue({ ...limits, maxRowsPerImport: 3 })
+      const { user } = await review(rows(row, row, row))
+      expect(await screen.findByText(/row limit/)).toBeInTheDocument()
+
+      await waitFor(() => expect(getImportUploadLimits).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+      await user.click(reviewButton())
+
+      await waitFor(() => expect(createImportReview).toHaveBeenCalled())
+    })
+
+    it('clears the failure when another file is chosen', async () => {
+      const { user } = await review(badDate)
+      expect(await screen.findByText(badDateMessage)).toBeInTheDocument()
+      await waitFor(() => expect(chooseButton()).toBeEnabled())
+
+      await user.upload(screen.getByLabelText(fileLabel),
+        new File([rows(row)], 'good.csv', { type: 'text/csv' }))
+
+      expect(await screen.findByText('Selected file: good.csv')).toBeInTheDocument()
+      expect(screen.queryByText(badDateMessage)).not.toBeInTheDocument()
+      expect(screen.getByLabelText(fileLabel)).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('clears the failure when a value of the configuration changes', async () => {
+      const { user } = await review(badDate)
+      expect(await screen.findByText(badDateMessage)).toBeInTheDocument()
+      await waitFor(() => expect(picker()).toBeEnabled())
+
+      await user.selectOptions(field('Date Format'), 'dd/MM/yyyy')
+
+      expect(screen.queryByText(badDateMessage)).not.toBeInTheDocument()
+    })
+
+    it('clears the failure when another configuration is selected', async () => {
+      const { user } = await review(badDate)
+      expect(await screen.findByText(badDateMessage)).toBeInTheDocument()
+      await waitFor(() => expect(picker()).toBeEnabled())
+
+      await user.selectOptions(picker(), bankwest.id)
+
+      expect(screen.queryByText(badDateMessage)).not.toBeInTheDocument()
+    })
+
+    it('reports a file that cannot be read, without sending it', async () => {
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(remembering)
+      const file = new File([rows(row)], 'transactions.csv', { type: 'text/csv' })
+      Object.defineProperty(file, 'arrayBuffer', {
+        value: () => Promise.reject(new Error('gone')),
+      })
+      const user = userEvent.setup()
+      renderPage()
+      await waitFor(() => expect(chooseButton()).toBeEnabled())
+      await listed(myBank.id)
+      await user.upload(screen.getByLabelText(fileLabel), file)
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+
+      await user.click(reviewButton())
+
+      expect(await screen.findByText('The selected file could not be read.')).toBeInTheDocument()
+      expect(createImportReview).not.toHaveBeenCalled()
+    })
+
+    it('shows a rejection of the contents by the server on the file field', async () => {
+      vi.mocked(createImportReview).mockRejectedValue(new ApiError(400, {
+        detail: 'A transaction date does not match the selected date format.',
+        errors: { rowNumber: ['2'], field: ['TransactionDate'] },
+      }))
+
+      await review(rows(row))
+
+      await waitFor(() => expect(chooseButton()).toHaveAccessibleDescription(
+        'A transaction date does not match the selected date format. (Row 2, field: TransactionDate)'))
     })
   })
 
@@ -807,7 +965,8 @@ describe('ImportPage', () => {
 
       await waitFor(() => expect(picker()).toBeDisabled())
       if (next) {
-        expect(await screen.findByRole('alert')).toHaveTextContent('The selected CSV header is invalid.')
+        expect(await screen.findByRole('alert'))
+          .toHaveTextContent('The file does not contain a header row.')
       }
       expect(nameBox()).toBeDisabled()
       expect(reviewButton()).toBeDisabled()
@@ -1066,7 +1225,8 @@ describe('ImportPage', () => {
     })
 
     it('creates a new configuration from a changed system configuration under a new name', async () => {
-      const { user } = await pageWithFile(rememberingBankwest, bankwestCsv)
+      const { user } = await pageWithFile(
+        rememberingBankwest, bankwestCsv.replace('15/01/2025', '01/15/2025'))
 
       await rename(user, '  Bankwest Credit ')
       await user.selectOptions(field('Date Format'), 'MM/dd/yyyy')

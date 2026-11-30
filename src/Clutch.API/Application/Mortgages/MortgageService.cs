@@ -3,6 +3,7 @@ using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Accounts;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Mortgages;
+using Clutch.API.Domain.Shared;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,7 @@ public sealed class MortgageService(
     TimeProvider timeProvider,
     ILogger<MortgageService> logger)
 {
-    private const string NameIndexName = "IX_Mortgages_OwnerUserId_Name";
+    private const string NameIndexName = "IX_Mortgages_OwnerUserId_NameKey";
     public const string ChangedProblemType = "/problems/mortgage-changed";
 
     public async Task<IReadOnlyList<Mortgage>> ListAsync(
@@ -307,12 +308,15 @@ public sealed class MortgageService(
         string ownerUserId,
         string name,
         Guid? excludingId,
-        CancellationToken cancellationToken) =>
-        dbContext.Mortgages.AnyAsync(
+        CancellationToken cancellationToken)
+    {
+        var key = NameKey.For(name.Trim());
+        return dbContext.Mortgages.AnyAsync(
             mortgage => mortgage.OwnerUserId == ownerUserId
-                && mortgage.Name == name
+                && mortgage.NameKey == key
                 && (excludingId == null || mortgage.Id != excludingId),
             cancellationToken);
+    }
 
     private async Task<ApiProblemException> ChangedOrGoneAsync(
         string ownerUserId,

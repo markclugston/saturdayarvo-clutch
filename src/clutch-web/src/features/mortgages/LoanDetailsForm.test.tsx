@@ -218,6 +218,30 @@ describe('LoanDetailsForm (new mortgage)', () => {
       expect(server.requests.filter((request) => request.method === 'POST')).toHaveLength(0)
     })
 
+    it.each(['Home', ' HOME ', 'home'])(
+      'refuses the name "%s" of another mortgage on the Name field and sends nothing',
+      async (name) => {
+        const user = setupUser()
+        renderWithProviders(
+          <LoanDetailsForm
+            onDeleted={() => {}}
+            onGone={() => {}}
+            onReload={async () => null}
+            onReloadAll={async () => {}}
+            onSaved={() => {}}
+            onUnauthorized={() => {}}
+            otherNames={['Holiday house', 'Home']}
+          />,
+        )
+        await fillForm(user, { ...validValues, name })
+
+        await submit(user)
+
+        expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('A mortgage with this name already exists')
+        expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true')
+        expect(server.requests.filter((request) => request.method === 'POST')).toHaveLength(0)
+      })
+
     it('sends a duplicate name and shows the server message under Name', async () => {
       const user = setupUser()
       renderForm()

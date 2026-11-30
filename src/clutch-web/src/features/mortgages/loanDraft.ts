@@ -1,4 +1,6 @@
 import type { Mortgage, MortgageInput } from '@/lib/api/schemas'
+import { nameKey } from '@/lib/nameKey'
+import { trimLikeServer } from '@/lib/serverText'
 import type { ScheduleInputs } from './scheduleCalculation'
 import {
   finalRepaymentDate,
@@ -109,14 +111,17 @@ function decimalPlaces(value: string): number {
   return fraction.replace(/0+$/, '').length
 }
 
-export function validateDraft(draft: LoanDraft, today: string): DraftErrors {
+/** `otherNames` are the names of the owner's other mortgages, which this one must differ from. */
+export function validateDraft(draft: LoanDraft, today: string, otherNames: string[] = []): DraftErrors {
   const errors: DraftErrors = {}
 
-  const name = draft.name.trim()
+  const name = trimLikeServer(draft.name)
   if (name === '') {
     errors.name = 'Enter a name'
   } else if (name.length > 100) {
     errors.name = 'Enter a name of up to 100 characters'
+  } else if (otherNames.some((other) => nameKey(trimLikeServer(other)) === nameKey(name))) {
+    errors.name = 'A mortgage with this name already exists'
   }
 
   const balance = parseNumber(draft.openingBalance)
@@ -213,7 +218,7 @@ export function draftToInput(draft: LoanDraft): { input: MortgageInput; rowKeys:
   const rows = draft.rows.filter((row) => !isEmptyRow(row))
   return {
     input: {
-      name: draft.name.trim(),
+      name: trimLikeServer(draft.name),
       openingBalance: Number(draft.openingBalance.trim()),
       duration: Number(draft.duration.trim()),
       disbursalDate: draft.disbursalDate,

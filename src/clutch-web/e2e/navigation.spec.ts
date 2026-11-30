@@ -69,8 +69,8 @@ async function mockApi(page: Page, options: MockOptions = {}) {
         maxRowsPerImport: 1000,
         maxImportAttemptsPerUserPerMinute: 5,
       } })
-    } else if (path === '/api/import-limits/file-size') {
-      await route.fulfill({ json: { maxFileSizeBytes: 1000000 } })
+    } else if (path === '/api/import-limits/upload') {
+      await route.fulfill({ json: { maxFileSizeBytes: 1000000, maxRowsPerImport: 1000 } })
     } else {
       await route.fulfill({ status: 404, json: { title: `Unexpected request: ${path}` } })
     }

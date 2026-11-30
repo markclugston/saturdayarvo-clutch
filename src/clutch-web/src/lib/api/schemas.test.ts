@@ -3,7 +3,7 @@ import {
   AccountCsvFileConfigurationsSchema,
   AccountSchema,
   AssetInputSchema,
-  ImportFileSizeLimitSchema,
+  ImportUploadLimitsSchema,
   AssetListSchema,
   AvailableBalanceItemSchema,
   ConfirmImportResponseSchema,
@@ -244,16 +244,25 @@ describe('API schemas', () => {
   })
 })
 
-describe('ImportFileSizeLimitSchema', () => {
-  it('reads the maximum file size', () => {
-    expect(ImportFileSizeLimitSchema.parse({ maxFileSizeBytes: 10485760 }))
-      .toEqual({ maxFileSizeBytes: 10485760 })
+describe('ImportUploadLimitsSchema', () => {
+  const limits = { maxFileSizeBytes: 10485760, maxRowsPerImport: 10000 }
+
+  it('reads the upload limits', () => {
+    expect(ImportUploadLimitsSchema.parse(limits)).toEqual(limits)
   })
 
-  it.each([{}, { maxFileSizeBytes: 0 }, { maxFileSizeBytes: -1 }, { maxFileSizeBytes: 1.5 }, { maxFileSizeBytes: '10' }])(
-    'rejects %j', (value) => {
-      expect(ImportFileSizeLimitSchema.safeParse(value).success).toBe(false)
-    })
+  it.each([
+    {},
+    { maxFileSizeBytes: 1 },
+    { maxRowsPerImport: 1 },
+    { ...limits, maxFileSizeBytes: 0 },
+    { ...limits, maxFileSizeBytes: -1 },
+    { ...limits, maxFileSizeBytes: 1.5 },
+    { ...limits, maxRowsPerImport: 0 },
+    { ...limits, maxRowsPerImport: '10' },
+  ])('rejects %j', (value) => {
+    expect(ImportUploadLimitsSchema.safeParse(value).success).toBe(false)
+  })
 })
 
 describe('asset schemas', () => {

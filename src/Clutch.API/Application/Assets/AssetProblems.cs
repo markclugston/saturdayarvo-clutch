@@ -56,12 +56,19 @@ internal static class AssetProblems
             "End the other edit or wait for it to finish before deleting the asset.",
             EditActiveCode);
 
-    public static ApiProblemException TargetRequired() =>
-        Coded(
+    public static ApiProblemException TargetRequired()
+    {
+        const string provideTarget = "Provide the exact edit ID returned by edit status.";
+        return new ApiProblemException(
             StatusCodes.Status400BadRequest,
             "An asset edit target is required.",
-            "Provide the exact edit ID returned by edit status.",
-            "AssetEditTargetRequired");
+            provideTarget,
+            new Dictionary<string, string[]>
+            {
+                ["code"] = ["AssetEditTargetRequired"],
+                ["editId"] = [provideTarget],
+            });
+    }
 
     public static ApiProblemException StatusUnavailable() =>
         Coded(

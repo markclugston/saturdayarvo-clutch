@@ -97,6 +97,34 @@ test('account description and currency errors show on their fields', async ({ pa
   expect(api.writes).toHaveLength(1)
 })
 
+// specs/039-close-remaining-gaps: the sign-in input rules.
+test('sign-in errors show on their fields in place of the browser\'s own', async ({ page }) => {
+  const api = await mockApi(page, false)
+  await page.goto('/')
+  const email = page.getByLabel('Email')
+  const password = page.getByLabel('Password')
+  const signIn = page.getByRole('button', { name: 'Sign In' })
+
+  await email.fill('not-an-address')
+  await signIn.click()
+  await expect(email).toHaveAccessibleDescription('Enter a valid email address of up to 256 characters')
+  await expect(password).toHaveAccessibleDescription('Enter your password')
+  await expect(email).toBeFocused()
+  await expect(email).toHaveAttribute('aria-invalid', 'true')
+  await expectAccessibleInBothThemes(page)
+  expect(api.writes).toEqual([])
+
+  api.rejection = { email: ['Enter a valid email address of up to 256 characters.'] }
+  await email.fill('person@example.com')
+  await password.fill('anything')
+  await signIn.click()
+  await expect(email).toHaveAccessibleDescription('Enter a valid email address of up to 256 characters.')
+  await expect(email).toBeFocused()
+  await expect(password).toHaveValue('anything')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(api.writes.map((write) => write.path)).toEqual(['/api/security/login'])
+})
+
 test('registration errors show on their fields', async ({ page }) => {
   const api = await mockApi(page, false)
   await page.goto('/')
@@ -126,4 +154,13 @@ test('registration errors show on their fields', async ({ page }) => {
   await expect(password).toHaveValue('Not-a-real!Password-1')
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(api.writes.map((write) => write.path)).toEqual(['/api/security/register'])
+
+  // specs/040-close-open-gaps: only the server knows an address is registered.
+  api.rejection = { email: ['An account with this email already exists.'] }
+  await password.fill('Not-a-real!Password-2')
+  await create.click()
+  await expect(email).toHaveAccessibleDescription('An account with this email already exists.')
+  await expect(email).toBeFocused()
+  await expect(email).toHaveValue('person@example.com')
+  await expectAccessibleInBothThemes(page)
 })

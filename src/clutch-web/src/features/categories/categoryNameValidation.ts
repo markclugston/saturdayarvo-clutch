@@ -1,6 +1,7 @@
 // The browser copy of the category name rules (CategoryNameValidator and CategoryNodeService on
 // the server). The server enforces them again.
 import type { CategoryNode } from '@/lib/api/schemas'
+import { nameKey } from '@/lib/nameKey'
 import { trimLikeServer } from '@/lib/serverText'
 
 export const maximumNameLength = 100
@@ -22,19 +23,8 @@ export function validateCategoryName(name: string, siblings: string[]): string |
     return 'Enter a name of 1 to 100 characters'
   }
 
-  const compared = upperLikeServer(trimmed)
-  return siblings.some((sibling) => upperLikeServer(sibling) === compared)
+  const compared = nameKey(trimmed)
+  return siblings.some((sibling) => nameKey(sibling) === compared)
     ? 'Another item in the same place already has this name'
     : undefined
-}
-
-// The server ignores case one character at a time (OrdinalIgnoreCase): a character never becomes
-// several, and the dotless i and long s are not an i or an s.
-function upperLikeServer(value: string): string {
-  return Array.from(value, (character) => {
-    const upper = character.toUpperCase()
-    return character === 'ı' || character === 'ſ' || upper.length !== character.length
-      ? character
-      : upper
-  }).join('')
 }

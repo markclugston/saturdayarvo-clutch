@@ -155,6 +155,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasMaxLength(Mortgage.MaximumNameLength)
                 .UseCollation("Latin1_General_100_CI_AS")
                 .IsRequired();
+            entity.Property(mortgage => mortgage.NameKey)
+                .HasMaxLength(Mortgage.MaximumNameLength)
+                .UseCollation("Latin1_General_100_BIN2")
+                .IsRequired();
             entity.Property(mortgage => mortgage.OpeningBalance)
                 .HasColumnType("decimal(19,2)");
             entity.Property(mortgage => mortgage.DisbursalDate)
@@ -177,7 +181,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasForeignKey(mortgage => mortgage.AccountId)
                 .OnDelete(DeleteBehavior.SetNull);
             entity.HasIndex(mortgage => mortgage.AccountId);
-            entity.HasIndex(mortgage => new { mortgage.OwnerUserId, mortgage.Name })
+            entity.HasIndex(mortgage => new { mortgage.OwnerUserId, mortgage.NameKey })
                 .IsUnique();
             entity.HasIndex(mortgage => new { mortgage.OwnerUserId, mortgage.CreatedAtUtc });
             entity.HasMany(mortgage => mortgage.InterestRateChanges)
@@ -274,6 +278,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(node => node.Name)
                 .HasMaxLength(CategoryNameValidator.MaximumLength)
                 .IsRequired();
+            // Compared byte for byte, so storage refuses exactly the names the key makes equal.
+            entity.Property(node => node.NameKey)
+                .HasMaxLength(CategoryNameValidator.MaximumLength)
+                .UseCollation("Latin1_General_100_BIN2")
+                .IsRequired();
             entity.Property(node => node.Position);
             entity.Ignore(node => node.IsGroup);
             entity.HasOne<ApplicationUser>()
@@ -285,7 +294,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasForeignKey(node => node.ParentId)
                 .OnDelete(DeleteBehavior.NoAction);
             entity.HasIndex(node => new { node.OwnerUserId, node.ParentId });
-            entity.HasIndex(node => new { node.OwnerUserId, node.ParentId, node.Name })
+            entity.HasIndex(node => new { node.OwnerUserId, node.ParentId, node.NameKey })
                             .IsUnique()
                             .HasFilter(null);
                         entity.HasIndex(node => new { node.OwnerUserId, node.ParentId, node.Position })
@@ -325,9 +334,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(configuration => configuration.Id).ValueGeneratedNever();
             entity.Property(configuration => configuration.OwnerUserId)
                 .HasMaxLength(450);
+            // The name's collation orders the list; its key is what must be unique.
             entity.Property(configuration => configuration.Name)
                 .HasMaxLength(CsvFileConfigurationName.MaximumLength)
                 .UseCollation("Latin1_General_100_CI_AS")
+                .IsRequired();
+            entity.Property(configuration => configuration.NameKey)
+                .HasMaxLength(CsvFileConfigurationName.MaximumLength)
+                .UseCollation("Latin1_General_100_BIN2")
                 .IsRequired();
             entity.Property(configuration => configuration.SchemaVersion).IsRequired();
             entity.Property(configuration => configuration.MappingJson).IsRequired();
@@ -340,7 +354,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .ValueGeneratedNever();
             entity.Ignore(configuration => configuration.IsSystem);
             // Unfiltered, so system names (null owner) are unique too.
-            entity.HasIndex(configuration => new { configuration.OwnerUserId, configuration.Name })
+            entity.HasIndex(configuration => new { configuration.OwnerUserId, configuration.NameKey })
                 .IsUnique()
                 .HasFilter(null);
             entity.HasOne<ApplicationUser>()

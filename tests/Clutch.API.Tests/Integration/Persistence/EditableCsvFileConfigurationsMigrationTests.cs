@@ -1,5 +1,6 @@
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
+using Clutch.API.Domain.Shared;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
@@ -73,7 +74,8 @@ public sealed class EditableCsvFileConfigurationsMigrationTests(SqlServerFixture
                     "FK_Accounts_CsvFileConfigurations_CsvFileConfigurationId",
                     "FK_CsvFileConfigurations_AspNetUsers_OwnerUserId",
                     "IX_Accounts_CsvFileConfigurationId",
-                    "IX_CsvFileConfigurations_OwnerUserId_Name",
+                    // Moved from the name to its key by the later migration NameKeys.
+                    "IX_CsvFileConfigurations_OwnerUserId_NameKey",
                     "PK_CsvFileConfigurations",
                 ],
                 await NamesLikeAsync(dbContext, "%CsvFileConfiguration%"));
@@ -228,7 +230,7 @@ public sealed class EditableCsvFileConfigurationsMigrationTests(SqlServerFixture
         string? ownerUserId,
         string name) =>
         dbContext.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO CsvFileConfigurations (Id, OwnerUserId, Name, SchemaVersion, MappingJson, CreatedAtUtc) VALUES ({id}, {ownerUserId}, {name}, {1}, {MappingJson}, {DateTimeOffset.UtcNow})");
+            $"INSERT INTO CsvFileConfigurations (Id, OwnerUserId, Name, NameKey, SchemaVersion, MappingJson, CreatedAtUtc) VALUES ({id}, {ownerUserId}, {name}, {NameKey.For(name)}, {1}, {MappingJson}, {DateTimeOffset.UtcNow})");
 
     private static async Task<Seed> SeedPrecedingSchemaAsync(AppDbContext dbContext)
     {

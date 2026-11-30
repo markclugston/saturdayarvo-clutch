@@ -19,6 +19,29 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 
+it('says on the Email field that an account already exists, and offers sign-in', async () => {
+  vi.mocked(register).mockRejectedValue(new ApiError(400, {
+    title: 'The registration details are invalid.',
+    detail: 'Correct the highlighted fields and try again.',
+    errors: { email: ['An account with this email already exists.'] },
+  }))
+  const { user, email, secret, submit } = await setup()
+  await user.type(email, 'user@example.com')
+  await user.type(secret, password)
+
+  await user.click(submit)
+
+  await waitFor(() =>
+    expect(email).toHaveAccessibleDescription('An account with this email already exists.'))
+  expect(email).toHaveAttribute('aria-invalid', 'true')
+  expect(email).toHaveFocus()
+  expect(email).toHaveValue('user@example.com')
+  expect(secret).toHaveValue(password)
+  expect(screen.queryByText('Correct the highlighted fields and try again.')).not.toBeInTheDocument()
+  expect(signIn).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Already Registered? Sign In' })).toBeInTheDocument()
+})
+
 async function setup({ registering = true } = {}) {
   const user = userEvent.setup()
   renderWithQueryClient(<AuthPage />)
@@ -157,6 +180,57 @@ it('shows a registration rejection that names no field for the whole form', asyn
   expect(await screen.findByRole('alert')).toHaveTextContent('Check that your password meets the requirements')
   expect(email).not.toBeInvalid()
   expect(secret).not.toBeInvalid()
+})
+
+it.each([
+  ['', password, emailMessage, undefined],
+  ['not-an-address', password, emailMessage, undefined],
+  ['user@example.com', '', undefined, 'Enter your password'],
+  ['user@example.com', '   ', undefined, 'Enter your password'],
+  ['user@example.com', 'p'.repeat(257), undefined, 'Use at most 256 characters'],
+])('at sign-in, refuses "%s" with "%s" on the field and sends nothing', async (
+  typedEmail, typedPassword, emailError, passwordError,
+) => {
+  const { user, email, secret, submit } = await setup({ registering: false })
+  fireEvent.change(email, { target: { value: typedEmail } })
+  // Set directly, as `maxLength` stops typing past 256 characters.
+  fireEvent.change(secret, { target: { value: typedPassword } })
+
+  await user.click(submit)
+
+  for (const [field, message] of [[email, emailError], [secret, passwordError]] as const) {
+    if (message) {
+      expect(field).toHaveAccessibleDescription(message)
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+    } else {
+      expect(field).not.toHaveAttribute('aria-invalid')
+    }
+  }
+  expect(emailError ? email : secret).toHaveFocus()
+  expect(signIn).not.toHaveBeenCalled()
+})
+
+it('shows the server’s sign-in errors on their fields and keeps what was typed', async () => {
+  vi.mocked(signIn).mockRejectedValue(new ApiError(400, {
+    title: 'The sign-in details are invalid.',
+    detail: 'Correct the highlighted fields and try again.',
+    errors: {
+      email: ['Enter a valid email address of up to 256 characters.'],
+      password: ['Enter your password.'],
+    },
+  }))
+  const { user, email, secret, submit } = await setup({ registering: false })
+  await user.type(email, 'user@example.com')
+  await user.type(secret, password)
+
+  await user.click(submit)
+
+  await waitFor(() => expect(email).toHaveAccessibleDescription(`${emailMessage}.`))
+  expect(secret).toHaveAccessibleDescription('Enter your password.')
+  expect(email).toHaveFocus()
+  expect(email).toHaveValue('user@example.com')
+  expect(secret).toHaveValue(password)
+  expect(screen.queryByText('Correct the highlighted fields and try again.')).not.toBeInTheDocument()
 })
 
 it('keeps sign-in failures non-specific and checks no registration rule', async () => {

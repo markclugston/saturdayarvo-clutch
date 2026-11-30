@@ -1,5 +1,7 @@
 // The UI copy of the CSV file configuration rules. The server enforces them again.
 import { containsFinancialIdentifier } from '@/lib/financialIdentifier'
+import { nameKey } from '@/lib/nameKey'
+import { trimLikeServer } from '@/lib/serverText'
 import type { ImportMapping } from './api'
 
 export type CsvFileConfigurationFields = {
@@ -84,7 +86,7 @@ export function isStepTwoComplete(fields: CsvFileConfigurationFields): boolean {
     'configurationName', 'dateColumn', 'descriptionColumn', 'dateFormat', 'numberFormat',
     ...layoutFields[fields.amountMode],
   ]
-  return required.every((name) => fields[name].trim() !== '')
+  return required.every((name) => trimLikeServer(fields[name]) !== '')
 }
 
 /**
@@ -99,7 +101,7 @@ export function isSameConfiguration(
     'dateColumn', 'descriptionColumn', 'dateFormat', 'amountMode', 'balanceColumn', 'numberFormat',
     ...(fields.amountMode === '' ? [] : layoutFields[fields.amountMode]),
   ]
-  return fields.configurationName.trim() === saved.configurationName.trim()
+  return trimLikeServer(fields.configurationName) === trimLikeServer(saved.configurationName)
     && compared.every((name) => fields[name] === saved[name])
 }
 
@@ -127,14 +129,14 @@ export function validateCsvFileConfiguration(
 ): CsvFileConfigurationErrors {
   const errors: CsvFileConfigurationErrors = {}
 
-  const name = fields.configurationName.trim()
+  const name = trimLikeServer(fields.configurationName)
   if (name === '') {
     errors.configurationName = 'Enter a configuration name.'
   } else if (name.length > maximumLength) {
     errors.configurationName = tooLong
   } else if (containsFinancialIdentifier(name)) {
     errors.configurationName = identifier
-  } else if (existingNames.some((existing) => existing.trim().toLowerCase() === name.toLowerCase())) {
+  } else if (existingNames.some((existing) => nameKey(trimLikeServer(existing)) === nameKey(name))) {
     errors.configurationName = 'A configuration with this name already exists. Enter a different name.'
   }
 

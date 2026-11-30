@@ -1153,7 +1153,7 @@ public sealed class ImportReviewService(
         }
 
         // The whole file is at fault, so there is no row or column to name.
-        if (exception.Code is "EmptyFile" or "MalformedCsv" or "FileSizeLimitExceeded")
+        if (exception.Code is "EmptyFile" or "MalformedCsv" or "InvalidHeader" or "FileSizeLimitExceeded")
         {
             errors["file"] = [exception.Message];
         }

@@ -34,6 +34,9 @@ public sealed class CsvFileConfiguration
 
     public string Name { get; private set; } = string.Empty;
 
+    /// <summary>What no two visible configurations may share: see <see cref="Shared.NameKey"/>.</summary>
+    public string NameKey { get; private set; } = string.Empty;
+
     public int SchemaVersion { get; private set; }
 
     public string MappingJson { get; private set; } = string.Empty;
@@ -92,6 +95,7 @@ public sealed class CsvFileConfiguration
         }
 
         Name = name.Trim();
+        NameKey = Shared.NameKey.For(Name);
         SchemaVersion = schemaVersion;
         MappingJson = mappingJson;
     }

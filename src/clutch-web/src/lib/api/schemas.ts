@@ -168,8 +168,9 @@ export const ImportLimitsSchema = z.object({
   maxImportAttemptsPerUserPerMinute: z.number().int().positive(),
 })
 
-/** The one import limit any signed-in user may read. */
-export const ImportFileSizeLimitSchema = ImportLimitsSchema.pick({ maxFileSizeBytes: true })
+/** The import limits any signed-in user may read. */
+export const ImportUploadLimitsSchema = ImportLimitsSchema.pick(
+  { maxFileSizeBytes: true, maxRowsPerImport: true })
 
 export const CsrfTokenSchema = z.object({
   requestToken: z.string().min(1),

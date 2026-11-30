@@ -16,9 +16,11 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Service registration, middleware, health endpoints, OpenTelemetry meters | `src/Clutch.API/Program.cs` |
 | EF Core, Identity, auth cookies | `src/Clutch.API/Infrastructure/DependencyInjection.cs` |
 | Sign-in, session and CSRF endpoints | `src/Clutch.API/Api/Security/` |
+| Names that must differ by more than letter case (categories, mortgages, CSV file configurations) | `src/Clutch.API/Domain/Shared/NameKey.cs`; `src/clutch-web/src/lib/nameKey.ts` |
 | Sign-in and registration rate limits; request body size limits per endpoint | `src/Clutch.API/Api/Security/SecurityRateLimits.cs`; `src/Clutch.API/Api/Endpoints/RequestBodyLimit.cs` |
 | Error responses (ProblemDetails) | `src/Clutch.API/Api/ProblemDetails/` |
-| Request bodies read value by value, so a wrong-typed one names its field | `src/Clutch.API/Api/Endpoints/JsonBody.cs` |
+| Request bodies and query values read one by one, so a wrong-typed one names its field | `src/Clutch.API/Api/Endpoints/JsonBody.cs`, `QueryValue.cs` |
+| Import file content rules, on the server and in the browser | `src/Clutch.API/Infrastructure/Imports/CsvImportParser.cs`; `src/clutch-web/src/features/imports/importContentValidation.ts`, `parseCsv.ts` |
 | Samples that hold a browser validation rule to its server copy | `src/clutch-web/src/test/*Samples.json`, read by .NET tests through `tests/Clutch.API.Tests/ParitySamples.cs` |
 | Endpoint pattern | any file in `src/Clutch.API/Api/Endpoints/` |
 | Use cases, metrics per area | `src/Clutch.API/Application/<Area>/` (e.g. `Imports/ImportMetrics.cs`) |

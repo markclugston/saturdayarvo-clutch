@@ -11,11 +11,11 @@ using Shared = Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
 namespace Clutch.API.Tests.Integration.Imports;
 
-// specs/038-close-validation-gaps/contracts/validation-errors.md "Maximum import file size".
+// specs/039-close-remaining-gaps/contracts/validation-errors.md "GET /api/import-limits/upload".
 [Collection(SqlServerCollection.Name)]
 public sealed class ImportFileSizeLimitTests(SqlServerFixture fixture)
 {
-    private const string Path = "/api/import-limits/file-size";
+    private const string Path = "/api/import-limits/upload";
 
     [Fact]
     [Trait("Category", "SqlServer")]
@@ -30,20 +30,20 @@ public sealed class ImportFileSizeLimitTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task A_user_reads_only_the_current_file_size_including_a_changed_one()
+    public async Task A_user_reads_only_the_current_upload_limits_including_changed_ones()
     {
         using var client = await Shared.SignedInClientAsync(fixture.Factory);
 
         try
         {
             await SaveLimitsAsync(ImportLimits.Default);
-            await AssertFileSizeAsync(client, ImportLimits.Default.MaxFileSizeBytes);
+            await AssertUploadLimitsAsync(client, ImportLimits.Default);
 
             // As an administrator's change would be stored.
             await SaveLimitsAsync(new ImportLimits(1_000, 7, 8));
-            await AssertFileSizeAsync(client, 1_000);
+            await AssertUploadLimitsAsync(client, new ImportLimits(1_000, 7, 8));
 
-            // The other limits stay administrator-only.
+            // The attempt limit stays administrator-only.
             using var all = await client.GetAsync("/api/admin/import-limits");
             Assert.Equal(HttpStatusCode.Forbidden, all.StatusCode);
         }
@@ -53,15 +53,18 @@ public sealed class ImportFileSizeLimitTests(SqlServerFixture fixture)
         }
     }
 
-    private static async Task AssertFileSizeAsync(HttpClient client, int expected)
+    private static async Task AssertUploadLimitsAsync(HttpClient client, ImportLimits expected)
     {
         using var response = await client.GetAsync(Path);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var property = Assert.Single(body.EnumerateObject());
-        Assert.Equal("maxFileSizeBytes", property.Name);
-        Assert.Equal(expected, property.Value.GetInt32());
+        Assert.Equal(
+            [
+                ("maxFileSizeBytes", expected.MaxFileSizeBytes),
+                ("maxRowsPerImport", expected.MaxRowsPerImport),
+            ],
+            body.EnumerateObject().Select(property => (property.Name, property.Value.GetInt32())));
     }
 
     private async Task SaveLimitsAsync(ImportLimits limits)

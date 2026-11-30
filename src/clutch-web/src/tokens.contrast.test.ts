@@ -1,3 +1,5 @@
+// This test reads files, so it needs Node's types, which the browser code is built without.
+/// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'

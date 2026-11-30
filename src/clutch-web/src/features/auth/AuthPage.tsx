@@ -9,8 +9,7 @@ import { FloatingField } from '@/components/ui/floating-field'
 import { ApiError } from '@/lib/api/client'
 import { register, signIn } from './api'
 import { maximumCredentialLength, validateEmail, validatePassword } from './registrationValidation'
-
-type FieldErrors = { email?: string; password?: string }
+import { validateSignIn, type SignInErrors as FieldErrors } from './signInValidation'
 
 export function AuthPage({ inert = false }: { inert?: boolean }) {
   const queryClient = useQueryClient()
@@ -44,17 +43,11 @@ export function AuthPage({ inert = false }: { inert?: boolean }) {
       return
     }
 
-    // Sign-in checks no registration rule and stays non-specific.
-    if (!isRegistering) {
-      authMutation.mutate()
-      return
-    }
-
     const form = event.currentTarget
-    const found: FieldErrors = {
-      email: validateEmail(email),
-      password: joined(validatePassword(password), '. '),
-    }
+    // Sign-in checks no registration rule: only that something well formed was typed.
+    const found: FieldErrors = isRegistering
+      ? { email: validateEmail(email), password: joined(validatePassword(password), '. ') }
+      : validateSignIn(email, password)
     showErrors(form, found)
     if (found.email || found.password) {
       authMutation.reset()
@@ -86,8 +79,8 @@ export function AuthPage({ inert = false }: { inert?: boolean }) {
               Your account and transaction data are private to you.
             </p>
           </div>
-          {/* Registration shows its own field errors; sign-in keeps the browser's checks. */}
-          <form className="space-y-4" noValidate={isRegistering} onSubmit={submit}>
+          {/* The form shows its own field errors in place of the browser's checks. */}
+          <form className="space-y-4" noValidate onSubmit={submit}>
             <FloatingField
               autoComplete="email"
               error={errors.email}

@@ -13,6 +13,8 @@ namespace Clutch.API.Infrastructure.Imports;
 public sealed class CsvImportParser
 {
     private const int MaximumCellLength = 4096;
+    private const int MaximumColumnCount = 100;
+    private const int MaximumColumnNameLength = 200;
 
     public async Task<CsvImportResult> ParseAsync(
         Stream source,
@@ -76,6 +78,14 @@ public sealed class CsvImportParser
                 throw new ImportValidationException(
                     "EmptyFile",
                     "The file does not contain a header row.");
+            }
+
+            if (header.Length > MaximumColumnCount
+                || header.Any(name => name.Trim().Length is 0 or > MaximumColumnNameLength))
+            {
+                throw new ImportValidationException(
+                    "InvalidHeader",
+                    "The header row must name every column, with up to 100 columns of 200 characters or fewer.");
             }
 
             ImportMappingValidator.Validate(mapping, header.Length);

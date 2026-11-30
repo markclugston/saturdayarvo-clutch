@@ -6,8 +6,8 @@ import {
   createImportReview,
   deleteCsvFileConfiguration,
   getAccountCsvFileConfigurations,
-  getImportFileSizeLimit,
   getImportStatus,
+  getImportUploadLimits,
   type ImportMapping,
 } from './api'
 
@@ -291,21 +291,22 @@ it('deletes one configuration by its ID', async () => {
   )
 })
 
-it('reads the maximum file size', async () => {
-  const fetchMock = vi.fn(async () => Response.json({ maxFileSizeBytes: 10485760 }))
+it('reads the upload limits', async () => {
+  const limits = { maxFileSizeBytes: 10485760, maxRowsPerImport: 10000 }
+  const fetchMock = vi.fn(async () => Response.json(limits))
   vi.stubGlobal('fetch', fetchMock)
 
-  await expect(getImportFileSizeLimit()).resolves.toEqual({ maxFileSizeBytes: 10485760 })
+  await expect(getImportUploadLimits()).resolves.toEqual(limits)
   expect(fetchMock).toHaveBeenCalledWith(
-    '/api/import-limits/file-size',
+    '/api/import-limits/upload',
     expect.objectContaining({ method: 'GET', credentials: 'same-origin' }),
   )
 })
 
-it('refuses a maximum file size it cannot use', async () => {
+it('refuses upload limits it cannot use', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ maxFileSizeBytes: 0 })))
 
-  await expect(getImportFileSizeLimit()).rejects.toMatchObject({
+  await expect(getImportUploadLimits()).rejects.toMatchObject({
     problem: { title: 'The server returned an invalid response.' },
   })
 })

@@ -120,7 +120,8 @@ vi.mock('@/features/accounts/api', () => ({
 vi.mock('@/features/imports/api', () => ({
   createImportReview: vi.fn(),
   getAccountCsvFileConfigurations: vi.fn(),
-  getImportFileSizeLimit: vi.fn(async () => ({ maxFileSizeBytes: 10 * 1024 * 1024 })),
+  getImportUploadLimits: vi.fn(async () => (
+    { maxFileSizeBytes: 10 * 1024 * 1024, maxRowsPerImport: 10_000 })),
   getImportStatus: vi.fn(),
   confirmImportReview: vi.fn(),
   cancelImportReview: vi.fn(),

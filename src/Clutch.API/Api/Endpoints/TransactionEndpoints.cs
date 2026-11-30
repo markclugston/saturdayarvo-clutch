@@ -13,7 +13,7 @@ public static class TransactionEndpoints
             async (
                 Guid accountId,
                 string? cursor,
-                int? pageSize,
+                string? pageSize,
                 ClaimsPrincipal principal,
                 TransactionService transactionService,
                 CancellationToken cancellationToken) =>
@@ -28,7 +28,7 @@ public static class TransactionEndpoints
                     ownerUserId,
                     accountId,
                     cursor,
-                    pageSize,
+                    QueryValue.WholeNumber(pageSize, "pageSize"),
                     cancellationToken);
                 return Results.Ok(response);
             })

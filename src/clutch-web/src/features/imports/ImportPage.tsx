@@ -8,13 +8,14 @@ import { getAccount, getCurrencies } from '@/features/accounts/api'
 import { periodBalancesQueryKey } from '@/features/mortgages/api'
 import { ApiError } from '@/lib/api/client'
 import type { CsvFileConfiguration, CurrencyAmountFormat, ImportReview } from '@/lib/api/schemas'
+import { trimLikeServer } from '@/lib/serverText'
 import {
   cancelActiveImportReview,
   cancelImportReview,
   confirmImportReview,
   createImportReview,
   getAccountCsvFileConfigurations,
-  getImportFileSizeLimit,
+  getImportUploadLimits,
   type CsvFileConfigurationSelection,
   type ImportMapping,
 } from './api'
@@ -32,6 +33,7 @@ import {
   type CsvFileConfigurationFields,
 } from './csvFileConfigurationValidation'
 import { DeleteCsvFileConfigurationDialog } from './DeleteCsvFileConfigurationDialog'
+import { checkImportFile, type ImportContentRules } from './importContentValidation'
 import { csvFileConfigurationFieldIds, ImportMappingForm } from './ImportMappingForm'
 import { ImportReviewTable } from './ImportReviewTable'
 import { readCsvHeaders } from './readCsvHeaders'
@@ -54,8 +56,15 @@ const everyAccountsConfigurations = { queryKey: ['accountCsvFileConfigurations']
 /** Unsaved changes in the panel, and the version of the user configuration they started from. */
 type Draft = { fields: CsvFileConfigurationFields; version: number | null }
 
-/** A review request, with the panel's values as they were when it was sent. */
-type ReviewRequest = { selection: CsvFileConfigurationSelection; sent: CsvFileConfigurationFields }
+/**
+ * A review request, with the panel's values as they were when it was sent and the rules the file
+ * is checked against first.
+ */
+type ReviewRequest = {
+  selection: CsvFileConfigurationSelection
+  sent: CsvFileConfigurationFields
+  rules: ImportContentRules
+}
 
 type ImportPageProps = {
   accountId: string
@@ -99,11 +108,11 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     gcTime: 0,
   })
   const listed = configurationsQuery.data
-  // If it cannot be read, the size is left to the server.
-  const fileSizeLimitQuery = useQuery({
-    queryKey: ['importFileSizeLimit'],
-    queryFn: getImportFileSizeLimit,
-    // Read afresh on each visit, as an administrator may have changed it.
+  // If they cannot be read, the size and row limits are left to the server.
+  const uploadLimitsQuery = useQuery({
+    queryKey: ['importUploadLimits'],
+    queryFn: getImportUploadLimits,
+    // Read afresh on each visit, as an administrator may have changed them.
     gcTime: 0,
   })
   // Fixed at the first load, so a later refresh never moves the user's selection. A configuration
@@ -120,9 +129,20 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   }
   const createReviewMutation = useMutation({
     onMutate: pauseStatus,
-    mutationFn: ({ selection }: ReviewRequest) => {
+    mutationFn: async ({ selection, rules }: ReviewRequest) => {
       if (!file) {
         throw new Error('Choose a CSV file before creating a review.')
+      }
+
+      const refused = await checkImportFile(file, rules)
+      if (refused) {
+        // Checked against values read earlier, so read them again in case they have changed.
+        void queryClient.invalidateQueries({ queryKey: ['importUploadLimits'] })
+        if (!('configurationName' in selection)) {
+          void queryClient.invalidateQueries(everyAccountsConfigurations)
+        }
+
+        throw refused
       }
 
       return createImportReview(accountId, file, selection)
@@ -313,11 +333,14 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
   }
 
-  const maximumFileSize = fileSizeLimitQuery.data?.maxFileSizeBytes
+  const maximumFileSize = uploadLimitsQuery.data?.maxFileSizeBytes
   const sizeError = chosenSize !== null && maximumFileSize !== undefined && chosenSize > maximumFileSize
     ? `Choose a file of up to ${formatFileSize(maximumFileSize)}`
     : null
+  // A rejection of the file's contents, by the browser or the server, belongs to the file.
+  const fileRejected = isFileRejection(reviewError)
   const shownFileError = sizeError ?? fileError
+    ?? (fileRejected ? getErrorMessage(reviewError!) : null)
   // The header row of a file too large to send is not used.
   const usableHeaders = sizeError ? null : headers
   const numberFormats = currency.amountFormats.map((format) => format.id)
@@ -369,7 +392,8 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   // Errors already shown on a control, or by the mismatch message, are not repeated.
   const showReviewError = reviewError !== null
     && !reportedOnPicker
-    && !((serverErrors || serverMismatch) && !errorRow(reviewError))
+    && !fileRejected
+    && !(serverErrors || serverMismatch)
   const pickerError = problem
     ? configurationMessages[problem]
     : selected?.mapping === null && draft === null ? configurationMessages.unreadable : undefined
@@ -385,6 +409,11 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
 
   function changeFields(next: CsvFileConfigurationFields) {
     setProblem(null)
+    // The file was judged by the values as they were.
+    if (fileRejected) {
+      createReviewMutation.reset()
+    }
+
     // Changes made while the drop-down shows nothing describe a new configuration.
     if (!selected && chosenId) {
       setChosenId('')
@@ -407,7 +436,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     }
 
     const values = {
-      configurationName: fields.configurationName.trim(),
+      configurationName: trimLikeServer(fields.configurationName),
       mapping: toImportMapping(fields),
     }
     if (!selected) {
@@ -431,7 +460,20 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       return
     }
 
-    createReviewMutation.mutate({ selection: selectionToSend(), sent: fields })
+    createReviewMutation.mutate(
+      { selection: selectionToSend(), sent: fields, rules: contentRules() })
+  }
+
+  /** What the file must satisfy. Call it for fields that pass validation. */
+  function contentRules(): ImportContentRules {
+    const mapping = toImportMapping(fields)
+    return {
+      mapping,
+      currency: currency!,
+      amountFormat: currency!.amountFormats.find((format) => format.id === mapping.numberFormat)!,
+      currencyCodes: currenciesQuery.data!.map(({ code }) => code),
+      maximumRows: uploadLimitsQuery.data?.maxRowsPerImport,
+    }
   }
 
   function handleConfigurationRemoved() {
@@ -628,7 +670,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
               <p aria-live="polite" className="text-sm">Selected file: {file.name}</p>
             )}
             <p className="text-sm text-fg-secondary" id="csv-file-description">
-              Only the header row is read in your browser. The server validates the entire file.
+              Your browser checks the file before sending it. The server checks it again.
             </p>
           </div>
           {readingHeaders && <p className="text-fg-secondary" role="status">Reading CSV headers…</p>}
@@ -745,6 +787,12 @@ function errorCode(error: Error | null): string | undefined {
 
 function errorRow(error: Error | null): string | undefined {
   return error instanceof ApiError ? error.problem.errors?.rowNumber?.[0] : undefined
+}
+
+/** Whether the file itself, or one of its rows, was refused. */
+function isFileRejection(error: Error | null): boolean {
+  return errorRow(error) !== undefined
+    || (error instanceof ApiError && error.problem.errors?.file !== undefined)
 }
 
 /** The server's failures for the panel's values, keyed by field, if it reported any. */

@@ -12,7 +12,7 @@ public sealed class CategoryNode
         Id = Guid.NewGuid();
         OwnerUserId = ownerUserId;
         ParentId = parentId;
-        Name = name.Trim();
+        SetName(name);
         Position = position;
     }
 
@@ -23,6 +23,9 @@ public sealed class CategoryNode
     public Guid? ParentId { get; private set; }
 
     public string Name { get; private set; } = string.Empty;
+
+    /// <summary>What no two siblings may share: the name with letter case removed.</summary>
+    public string NameKey { get; private set; } = string.Empty;
 
     public int Position { get; private set; }
 
@@ -55,7 +58,13 @@ public sealed class CategoryNode
             return false;
         }
 
-        Name = name!.Trim();
+        SetName(name!);
         return true;
+    }
+
+    private void SetName(string name)
+    {
+        Name = name.Trim();
+        NameKey = Shared.NameKey.For(Name);
     }
 }

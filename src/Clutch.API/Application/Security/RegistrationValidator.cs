@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Identity;
 
 namespace Clutch.API.Application.Security;
@@ -11,6 +12,13 @@ public static class RegistrationValidator
 {
     public const int MaximumLength = 256;
 
+    // Both are said at sign-in too.
+    internal static readonly string EmailMessage =
+        $"Enter a valid email address of up to {MaximumLength} characters.";
+
+    internal static readonly string TooLongPasswordMessage =
+        $"Use at most {MaximumLength} characters.";
+
     /// <summary>The messages for each failing field; empty when both are valid.</summary>
     public static IReadOnlyDictionary<string, string[]> Validate(
         string? email,
@@ -20,7 +28,7 @@ public static class RegistrationValidator
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (!IsValidEmail(email, options.User.AllowedUserNameCharacters))
         {
-            errors["email"] = [$"Enter a valid email address of up to {MaximumLength} characters."];
+            errors["email"] = [EmailMessage];
         }
 
         var failures = PasswordFailures(password ?? string.Empty, options.Password);
@@ -33,7 +41,9 @@ public static class RegistrationValidator
     }
 
     // The email is also the user name, so Identity's user name characters apply to it.
-    private static bool IsValidEmail(string? email, string? allowedCharacters) =>
+    internal static bool IsValidEmail(
+        [NotNullWhen(true)] string? email,
+        string? allowedCharacters) =>
         !string.IsNullOrWhiteSpace(email)
         && email.Length <= MaximumLength
         && new EmailAddressAttribute().IsValid(email)
@@ -51,7 +61,7 @@ public static class RegistrationValidator
 
         if (password.Length > MaximumLength)
         {
-            failures.Add($"Use at most {MaximumLength} characters.");
+            failures.Add(TooLongPasswordMessage);
         }
 
         if (rules.RequireUppercase && !password.Any(char.IsAsciiLetterUpper))

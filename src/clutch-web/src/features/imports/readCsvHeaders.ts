@@ -1,33 +1,33 @@
-import Papa from 'papaparse'
+import { checkHeader } from './importContentValidation'
+import { csvRecords, decodeCsv } from './parseCsv'
 
-const maximumHeaderCount = 100
-const maximumHeaderLength = 200
+/** Enough for any header the rules allow, so a large file is not read twice over. */
+const headerSliceBytes = 256 * 1024
 
-export function readCsvHeaders(file: File): Promise<string[]> {
-  return new Promise((resolve, reject) => {
-    Papa.parse<string[]>(file, {
-      preview: 1,
-      dynamicTyping: false,
-      skipEmptyLines: false,
-      complete: (result) => {
-        const headers = result.data[0]
-        if (
-          result.errors.length > 0
-          || !Array.isArray(headers)
-          || headers.length === 0
-          || headers.length > maximumHeaderCount
-          || headers.some(
-            (header) =>
-              header.trim().length === 0 || header.length > maximumHeaderLength,
-          )
-        ) {
-          reject(new Error('The selected CSV header is invalid.'))
-          return
-        }
+/** The header names the server would read, or its reason for refusing them. */
+export async function readCsvHeaders(file: File): Promise<string[]> {
+  let record = await firstRecord(file.slice(0, headerSliceBytes))
+  // Cut off by the slice, so only the whole file can say.
+  if (file.size > headerSliceBytes && !record?.terminated) {
+    record = await firstRecord(file)
+  }
 
-        resolve(headers.map((header) => header.trim()))
-      },
-      error: () => reject(new Error('The selected CSV header could not be read.')),
-    })
-  })
+  const header = checkHeader(record?.fields)
+  if (!Array.isArray(header)) {
+    throw new Error(header.message)
+  }
+
+  return header
+}
+
+async function firstRecord(contents: Blob) {
+  let bytes: Uint8Array
+  try {
+    bytes = new Uint8Array(await contents.arrayBuffer())
+  } catch {
+    throw new Error('The selected file could not be read.')
+  }
+
+  // Bad bytes are reported when the whole file is checked.
+  return csvRecords(decodeCsv(bytes, true)!).next().value ?? undefined
 }
