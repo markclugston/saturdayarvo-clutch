@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { useActualBalances } from './actualBalances'
 import { formatCents } from './formatCents'
 import { formatDisplayDate } from './loanDraft'
-import { finalRepaymentDate, type PaymentFrequency } from './repaymentDates'
+import { repaymentDate, type PaymentFrequency } from './repaymentDates'
 import type { ScheduledPeriod } from './scheduleCalculation'
 
 function findScrollParent(element: HTMLElement): HTMLElement | null {
@@ -55,7 +55,7 @@ type BalanceColumns = {
   }[]
 }
 
-/** The repayment date shown for a period: the disbursal date plus that many intervals (022 FR-001). */
+/** The repayment date shown for a period: the disbursal date plus that many intervals (022 FR-001), off weekends. */
 type PeriodDates = { disbursalDate?: string; paymentFrequency?: PaymentFrequency }
 
 /**
@@ -168,7 +168,7 @@ function periodDate(period: number, { disbursalDate, paymentFrequency }: PeriodD
   if (disbursalDate === undefined || paymentFrequency === undefined) {
     return ''
   }
-  const date = finalRepaymentDate(disbursalDate, period, paymentFrequency)
+  const date = repaymentDate(disbursalDate, period, paymentFrequency)
   return date === null ? '' : formatDisplayDate(date)
 }
 

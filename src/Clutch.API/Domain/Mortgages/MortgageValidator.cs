@@ -67,7 +67,7 @@ public static class MortgageValidator
             && periods is not null
             && frequency is not null;
         DateOnly? finalDate = headerValid
-            ? RepaymentDates.FinalRepaymentDate(firstDate!.Value, periods!.Value, frequency!.Value)
+            ? RepaymentDates.RepaymentDate(firstDate!.Value, periods!.Value, frequency!.Value)
             : null;
 
         var changes = new List<RateChangeValue>();

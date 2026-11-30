@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
 import type { PeriodBalances } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
+import { AmortizationSchedule } from './AmortizationSchedule'
 import { BurnDownChart } from './BurnDownChart'
 import { forecastBalances } from './forecastBalances'
 import { formatCents } from './formatCents'
@@ -181,7 +182,7 @@ describe('BurnDownChart with a schedule', () => {
     renderPlotted()
 
     expect(screen.getByRole('img')).toHaveAccessibleName(
-      'Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 29 Nov 2053.',
+      'Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 1 Dec 2053.',
     )
     expect(screen.queryByText('The burn down will appear once the schedule is calculated.')).not.toBeInTheDocument()
   })
@@ -312,7 +313,7 @@ describe('BurnDownChart with an Actual Balance', () => {
     expect(legend('actual')).toBeNull()
     expect(legend('schedule')?.querySelector('rect')).toHaveAttribute('x', '400')
     expect(svg()).toHaveAccessibleName(
-      'Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 29 Nov 2053.',
+      'Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 1 Dec 2053.',
     )
     const html = plain.container.firstElementChild?.outerHTML
     plain.unmount()
@@ -580,6 +581,55 @@ describe('BurnDownChart with an Actual Balance', () => {
     expect(screen.getByText('The burn down will appear once the schedule is calculated.')).toBeInTheDocument()
   })
 
+  // 041 FR-005, SC-004, US2 scenario 1.
+  it('plots each Actual Balance at the moved date the schedule table shows, with no December point', async () => {
+    // Period 3 is calculated Sunday 29 Nov 2026 and moved to Monday 30 Nov; period 4 is 29 Dec 2026.
+    const recent = { ...inputs, disbursalDate: '2026-08-29', duration: 5 }
+    const rows = calculateSchedule(recent) ?? []
+    setBalances(['343000.00', '342000.00', '341841.51'])
+    const shared = {
+      accountId: account.id,
+      disbursalDate: recent.disbursalDate,
+      duration: recent.duration,
+      paymentFrequency: recent.paymentFrequency,
+      schedule: rows,
+    }
+    renderWithProviders(
+      <>
+        <BurnDownChart {...shared} openingBalanceCents={recent.openingBalanceCents} saved />
+        <AmortizationSchedule {...shared} />
+      </>,
+    )
+    // The table is replaced once the account is known, so it is looked up again until it has the balances.
+    await waitFor(() => expect(screen.getByRole('table')).toHaveTextContent('$341,841.51'))
+    await waitFor(() => expect(svg().querySelector('path[data-series="actual"][data-part="line"]')).not.toBeNull())
+    const table = screen.getByRole('table')
+
+    expect(svg().getAttribute('aria-label')).toMatch(
+      / Actual Balance: from \$343,000\.00 on 29 Sep 2026 to \$341,841\.51 on 30 Nov 2026\./,
+    )
+    const group = screen.getByRole('group', { name: 'Burndown Values' })
+    const label = () => document.querySelector('[data-slot="burndown-label"]')
+    const plotted = () => {
+      const names = Array.from(label()?.querySelectorAll('dt') ?? []).map((cell) => cell.textContent)
+      const amounts = Array.from(label()?.querySelectorAll('dd') ?? []).map((cell) => cell.textContent)
+      return [label()?.querySelector('p')?.textContent, amounts[names.indexOf('Actual Balance')] ?? '']
+    }
+    // The first press shows the Disbursal Date; each next one shows a schedule row.
+    fireEvent.keyDown(group, { key: 'ArrowRight' })
+    const chartRows = rows.map(() => {
+      fireEvent.keyDown(group, { key: 'ArrowRight' })
+      return plotted()
+    })
+    const tableRows = within(table).getAllByRole('row').slice(1).map((row) => {
+      const cells = within(row).getAllByRole('cell').map((cell) => cell.textContent)
+      return [cells[1], cells[3]]
+    })
+
+    expect(chartRows).toEqual(tableRows)
+    expect(tableRows.slice(2, 4)).toEqual([['30 Nov 2026', '$341,841.51'], ['29 Dec 2026', '']])
+  })
+
   it('renders 1,560 periods with balances within 500 ms (SC-004)', async () => {
     const weekly = { ...inputs, duration: 1560, paymentFrequency: 'Weekly' as const }
     const longSchedule = calculateSchedule(weekly) ?? []
@@ -775,7 +825,7 @@ describe('BurnDownChart hover label', () => {
 
     for (const [name, date] of [
       ['ArrowRight', '29 Nov 2023'], ['Home', '29 Nov 2023'], ['PageDown', '29 Nov 2023'],
-      ['ArrowLeft', '29 Nov 2053'], ['End', '29 Nov 2053'], ['PageUp', '29 Nov 2053'],
+      ['ArrowLeft', '1 Dec 2053'], ['End', '1 Dec 2053'], ['PageUp', '1 Dec 2053'],
     ] as const) {
       key('Escape')
       expect(label()).toBeNull()
@@ -798,15 +848,15 @@ describe('BurnDownChart hover label', () => {
     key('PageDown')
     expect(label()).toHaveTextContent('29 Nov 2024')
     key('PageDown')
-    expect(label()).toHaveTextContent('29 Nov 2025')
+    expect(label()).toHaveTextContent('1 Dec 2025')
     key('PageUp')
     expect(label()).toHaveTextContent('29 Nov 2024')
     key('End')
-    expect(label()).toHaveTextContent('29 Nov 2053')
+    expect(label()).toHaveTextContent('1 Dec 2053')
     key('ArrowRight')
-    expect(label()).toHaveTextContent('29 Nov 2053')
+    expect(label()).toHaveTextContent('1 Dec 2053')
     key('PageDown')
-    expect(label()).toHaveTextContent('29 Nov 2053')
+    expect(label()).toHaveTextContent('1 Dec 2053')
     key('Home')
     expect(label()).toHaveTextContent('29 Nov 2023')
 
@@ -920,7 +970,7 @@ describe('BurnDownChart hover label', () => {
       hover(index)
       expect(label()).not.toBeNull()
     }
-    expect(label()).toHaveTextContent('29 Nov 2053')
+    expect(label()).toHaveTextContent('1 Dec 2053')
   })
 
   it('has no label, band, rings or keyboard stop for invalid Details', () => {

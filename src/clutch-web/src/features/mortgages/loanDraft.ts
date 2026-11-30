@@ -6,6 +6,7 @@ import {
   finalRepaymentDate,
   formatMessageDate,
   parseDate,
+  repaymentDate,
   type PaymentFrequency,
 } from './repaymentDates'
 
@@ -156,7 +157,7 @@ export function validateDraft(draft: LoanDraft, today: string, otherNames: strin
 
   const headerValid = !errors.disbursalDate && !errors.duration && !errors.paymentFrequency
   const final = headerValid && periods !== null && draft.paymentFrequency !== ''
-    ? finalRepaymentDate(draft.disbursalDate, periods, draft.paymentFrequency)
+    ? repaymentDate(draft.disbursalDate, periods, draft.paymentFrequency)
     : null
 
   const rows = draft.rows.filter((row) => !isEmptyRow(row))

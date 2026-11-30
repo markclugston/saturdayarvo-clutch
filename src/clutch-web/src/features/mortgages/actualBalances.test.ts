@@ -4,7 +4,7 @@ import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
 import { balancePoints, useActualBalances } from './actualBalances'
-import type { ScheduledPeriod } from './scheduleCalculation'
+import { calculateSchedule, type ScheduledPeriod } from './scheduleCalculation'
 import { installFakeApi, type FakeServer } from './testSupport'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({
@@ -25,6 +25,22 @@ describe('balancePoints', () => {
       { date: '2026-03-01', amount: '980.00', value: 980 },
       { date: '2026-05-01', amount: '10.50', value: 10.5 },
     ])
+  })
+
+  // 041 FR-005: the point takes the moved date of its Bank Schedule row.
+  it('places a balance at its period moved date', () => {
+    const calculated = calculateSchedule({
+      openingBalanceCents: 50_000_000,
+      disbursalDate: '2023-11-29',
+      duration: 360,
+      paymentFrequency: 'Monthly',
+      rateChanges: [{ annualRatePercent: 6, effectiveDate: '2023-11-29' }],
+    }) ?? []
+
+    const points = balancePoints([...Array<null>(35).fill(null), '341841.51'], calculated)
+
+    // 29 Nov 2026 is a Sunday.
+    expect(points).toEqual([{ date: '2026-11-30', amount: '341841.51', value: 341841.51 }])
   })
 
   it('never adds a point at the Disbursal Date', () => {

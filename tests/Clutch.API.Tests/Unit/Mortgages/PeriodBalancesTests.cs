@@ -8,19 +8,69 @@ public sealed class PeriodBalancesTests
 
     private static BalancePoint P(DateOnly date, decimal balance) => new(date, balance);
 
-    // 022: period k ends on its date D(k) = disbursal + k intervals and starts the day after D(k - 1).
+    // 022: period k ends on its date D(k) and starts the day after D(k - 1). 041: D(k) is the disbursal date plus
+    // k intervals, moved to the following Monday when that is a Saturday or Sunday.
     [Fact]
     public void Each_period_ends_on_its_repayment_date_and_period_1_is_open_at_the_start()
     {
         var periods = PeriodBalances.MortgagePeriods(D(2024, 1, 31), 3, PaymentFrequency.Monthly).ToList();
 
+        // No 31 Feb or 31 Apr, so those roll to the 1st (041 FR-008); 31 Mar 2024 is a Sunday.
         Assert.Equal(
             [
-                new BalancePeriod(DateOnly.MinValue, D(2024, 2, 29)),
-                new BalancePeriod(D(2024, 3, 1), D(2024, 3, 31)),
-                new BalancePeriod(D(2024, 4, 1), D(2024, 4, 30)),
+                new BalancePeriod(DateOnly.MinValue, D(2024, 3, 1)),
+                new BalancePeriod(D(2024, 3, 2), D(2024, 4, 1)),
+                new BalancePeriod(D(2024, 4, 2), D(2024, 5, 1)),
             ],
             periods);
+    }
+
+    // 041 FR-004, FR-008: no 29 Feb 2025, so the period ends on Saturday 1 Mar moved to Monday 3 Mar.
+    [Fact]
+    public void A_missing_day_period_ends_on_the_rolled_and_moved_date_and_the_next_starts_the_day_after()
+    {
+        var periods = PeriodBalances.MortgagePeriods(D(2023, 11, 29), 16, PaymentFrequency.Monthly).ToList();
+
+        // 29 Jan 2025 is a Wednesday, 29 Mar 2025 a Saturday.
+        Assert.Equal(new BalancePeriod(D(2025, 1, 30), D(2025, 3, 3)), periods[14]);
+        Assert.Equal(new BalancePeriod(D(2025, 3, 4), D(2025, 3, 31)), periods[15]);
+    }
+
+    [Fact]
+    public void A_balance_on_the_rolled_date_is_in_the_February_period()
+    {
+        var points = new[] { P(D(2025, 1, 29), 480m), P(D(2025, 3, 3), 470m) };
+
+        var balances = PeriodBalances.Lookup(
+            points, PeriodBalances.MortgagePeriods(D(2023, 11, 29), 360, PaymentFrequency.Monthly));
+
+        Assert.Equal(15, balances.Count);
+        Assert.Equal(480m, balances[13]);
+        Assert.Equal(470m, balances[14]);
+    }
+
+    // 041 FR-002, FR-004: only the weekend date moves; the next one is still counted from the disbursal date.
+    [Fact]
+    public void A_weekend_period_ends_on_the_following_Monday_and_the_next_starts_the_day_after()
+    {
+        var periods = PeriodBalances.MortgagePeriods(D(2023, 11, 29), 37, PaymentFrequency.Monthly).ToList();
+
+        // 29 Oct 2026 is a Thursday, 29 Nov 2026 a Sunday, 29 Dec 2026 a Tuesday.
+        Assert.Equal(new BalancePeriod(D(2026, 10, 30), D(2026, 11, 30)), periods[35]);
+        Assert.Equal(new BalancePeriod(D(2026, 12, 1), D(2026, 12, 29)), periods[36]);
+    }
+
+    // 041 SC-001 (spec US1 scenario 2): the Monday repayment belongs to the period it was moved into.
+    [Fact]
+    public void A_balance_on_the_moved_date_is_in_that_period_and_the_next_period_is_blank()
+    {
+        var points = new[] { P(D(2026, 10, 29), 342_000m), P(D(2026, 11, 30), 341_841.51m) };
+
+        var balances = PeriodBalances.Lookup(
+            points, PeriodBalances.MortgagePeriods(D(2023, 11, 29), 360, PaymentFrequency.Monthly));
+
+        Assert.Equal(36, balances.Count);
+        Assert.Equal(341_841.51m, balances[35]);
     }
 
     [Fact]
@@ -35,10 +85,11 @@ public sealed class PeriodBalancesTests
         Assert.Equal(D(2023, 12, 29), periods[0].End);
         Assert.Equal(D(2023, 12, 30), periods[1].Start);
         Assert.Equal(D(2024, 1, 29), periods[1].End);
-        Assert.Equal(D(2053, 11, 29), periods[^1].End);
+        // 29 Nov 2053 is a Saturday.
+        Assert.Equal(D(2053, 12, 1), periods[^1].End);
         for (var k = 1; k <= 360; k++)
         {
-            Assert.Equal(RepaymentDates.FinalRepaymentDate(disbursal, k, PaymentFrequency.Monthly), periods[k - 1].End);
+            Assert.Equal(RepaymentDates.RepaymentDate(disbursal, k, PaymentFrequency.Monthly), periods[k - 1].End);
         }
     }
 
@@ -172,7 +223,7 @@ public sealed class PeriodBalancesTests
 
         var balances = PeriodBalances.Lookup(points, periods);
 
-        // Period 1 [.., 1 Feb] holds the point; period 2 starts after it.
+        // Period 1 [.., 2 Feb] (1 Feb 2026 is a Sunday) holds the point; period 2 starts after it.
         Assert.Equal<decimal?>([50m], balances);
     }
 
@@ -254,9 +305,10 @@ public sealed class PeriodBalancesTests
         Assert.Equal<decimal?>([10m, 30m], balances);
     }
 
-    // 022 shifted the repayment date rule by one interval; the 020 fallback windows must not move.
+    // 022 shifted the repayment date rule by one interval and 041 moves weekend repayment dates; the 020 fallback
+    // windows must not move (28 Feb and 31 May 2026 are weekends).
     [Fact]
-    public void Monthly_fallback_windows_are_unchanged_by_the_022_repayment_date_rule()
+    public void Monthly_fallback_windows_are_unchanged_by_the_repayment_date_rule()
     {
         Assert.Equal(
             [

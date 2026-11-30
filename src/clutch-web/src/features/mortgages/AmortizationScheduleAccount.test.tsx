@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -50,11 +50,48 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
     expect(table).toHaveAttribute('aria-rowcount', '4')
     const rows = within(table).getAllByRole('row').slice(1)
       .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))
+    // 1 Feb 2026 and 1 Mar 2026 are Sundays (041 FR-003).
     expect(rows).toEqual([
-      ['1', '1 Feb 2026', 'Not yet calculated', '$1,000.00', ''],
-      ['2', '1 Mar 2026', 'Not yet calculated', '$990.00', ''],
+      ['1', '2 Feb 2026', 'Not yet calculated', '$1,000.00', ''],
+      ['2', '2 Mar 2026', 'Not yet calculated', '$990.00', ''],
       ['3', '1 Apr 2026', 'Not yet calculated', '$980.00', ''],
     ])
+  })
+
+  // 041 US1 scenario 2, SC-001: the balances are the server's for the moved dates; period 36 is 30 Nov 2026.
+  it('shows the Monday balance beside the moved date of period 36 and none for period 37', async () => {
+    server.balances = {
+      currencyCode: 'AUD',
+      periodCount: 360,
+      balances: [...Array<null>(35).fill(null), '341841.51'],
+    }
+    renderWithProviders(
+      <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+        <AmortizationSchedule
+          accountId={account.id}
+          disbursalDate="2023-11-29"
+          duration={360}
+          paymentFrequency="Monthly"
+        />
+      </div>,
+    )
+    await screen.findByRole('columnheader', { name: 'Actual Balance' })
+    const rowOf = (period: number) => {
+      const row = within(screen.getByRole('table')).getAllByRole('row')
+        .find((item) => item.getAttribute('aria-rowindex') === String(period + 1))
+      return within(row as HTMLElement).getAllByRole('cell').map((cell) => cell.textContent)
+    }
+    const scroller = screen.getByTestId('scroller')
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function mock(this: HTMLElement) {
+      return { top: this === scroller ? 0 : -40 * 36 } as DOMRect
+    })
+    fireEvent.scroll(scroller)
+    vi.restoreAllMocks()
+
+    await waitFor(() => expect(rowOf(36)[3]).toBe('$341,841.51'))
+    expect(rowOf(36).slice(0, 2)).toEqual(['36', '30 Nov 2026'])
+    expect(rowOf(37).slice(0, 2)).toEqual(['37', '29 Dec 2026'])
+    expect(rowOf(37)[3]).toBe('')
   })
 
   it('keeps the dates and shows the balance error when the request is refused for a mortgage past 31 Dec 9999', async () => {
@@ -94,7 +131,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
 
     expect(screen.getAllByRole('columnheader')).toHaveLength(3)
     expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '4')
-    expect(within(screen.getAllByRole('row')[1] as HTMLElement).getAllByRole('cell')[1]).toHaveTextContent('1 Feb 2026')
+    expect(within(screen.getAllByRole('row')[1] as HTMLElement).getAllByRole('cell')[1]).toHaveTextContent('2 Feb 2026')
     expect(server.balanceRequests).toHaveLength(0)
   })
 
@@ -192,7 +229,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
     await waitFor(() => expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '4'))
     const firstRow = within(screen.getByRole('table')).getAllByRole('row')[1] as HTMLElement
     expect(within(firstRow).getAllByRole('cell').map((cell) => cell.textContent).slice(0, 3))
-      .toEqual(['1', '1 Feb 2026', 'Not yet calculated'])
+      .toEqual(['1', '2 Feb 2026', 'Not yet calculated'])
   })
 })
 
@@ -204,8 +241,8 @@ describe('AmortizationSchedule with a Mortgage Account and a calculated schedule
     server.accounts = [account]
     server.balances = { currencyCode: 'AUD', periodCount: 2, balances: ['1000.50', '980.00'] }
     const schedule = [
-      { period: 1, date: '2026-02-01', openingCents: 100000, interestCents: 500, repaymentCents: 50500, closingCents: 50000 },
-      { period: 2, date: '2026-03-01', openingCents: 50000, interestCents: 250, repaymentCents: 50250, closingCents: 0 },
+      { period: 1, date: '2026-02-02', openingCents: 100000, interestCents: 500, repaymentCents: 50500, closingCents: 50000 },
+      { period: 2, date: '2026-03-02', openingCents: 50000, interestCents: 250, repaymentCents: 50250, closingCents: 0 },
     ]
     renderWithProviders(
       <AmortizationSchedule
@@ -222,9 +259,9 @@ describe('AmortizationSchedule with a Mortgage Account and a calculated schedule
     const table = screen.getByRole('table')
     const rows = within(table).getAllByRole('row').slice(1)
     expect(within(rows[0] as HTMLElement).getAllByRole('cell').map((cell) => cell.textContent))
-      .toEqual(['1', '1 Feb 2026', '$500.00', '$1,000.50', ''])
+      .toEqual(['1', '2 Feb 2026', '$500.00', '$1,000.50', ''])
     expect(within(rows[1] as HTMLElement).getAllByRole('cell').map((cell) => cell.textContent))
-      .toEqual(['2', '1 Mar 2026', '$0.00', '$980.00', ''])
+      .toEqual(['2', '2 Mar 2026', '$0.00', '$980.00', ''])
   })
 })
 

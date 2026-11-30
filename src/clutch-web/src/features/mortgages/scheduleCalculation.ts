@@ -1,4 +1,4 @@
-import { daysBetween, finalRepaymentDate, type PaymentFrequency } from './repaymentDates'
+import { daysBetween, repaymentDate, type PaymentFrequency } from './repaymentDates'
 
 export type ScheduleInputs = {
   openingBalanceCents: number
@@ -51,7 +51,7 @@ export function calculateSchedule(inputs: ScheduleInputs): ScheduledPeriod[] | n
 
   const dates: string[] = [disbursalDate]
   for (let period = 1; period <= duration; period += 1) {
-    const date = finalRepaymentDate(disbursalDate, period, paymentFrequency)
+    const date = repaymentDate(disbursalDate, period, paymentFrequency)
     if (date === null) {
       return null
     }

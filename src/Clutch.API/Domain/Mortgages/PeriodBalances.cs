@@ -9,10 +9,10 @@ public readonly record struct BalancePeriod(DateOnly Start, DateOnly End);
 // Pure period-end lookup: balances are read from transactions, never calculated.
 public static class PeriodBalances
 {
-    // Periods 1 to duration of a mortgage. Period k is dated D(k), the disbursal date plus k payment intervals,
-    // and its window ends on D(k) so the lookup reads the end-of-day balance on that date. Period k starts the
-    // day after D(k - 1); period 1 is open at the start. Stops before a date that would pass 31 Dec 9999
-    // (unreachable for validated input).
+    // Periods 1 to duration of a mortgage. Period k is dated D(k), its repayment date (the disbursal date plus k
+    // payment intervals, moved off a weekend to the Monday), and its window ends on D(k) so the lookup reads the
+    // end-of-day balance on that date. Period k starts the day after D(k - 1); period 1 is open at the start.
+    // Stops before a date that would pass 31 Dec 9999 (unreachable for validated input).
     public static IEnumerable<BalancePeriod> MortgagePeriods(
         DateOnly disbursalDate,
         int duration,
@@ -21,7 +21,7 @@ public static class PeriodBalances
         var start = DateOnly.MinValue;
         for (var period = 1; period <= duration; period++)
         {
-            if (RepaymentDates.FinalRepaymentDate(disbursalDate, period, frequency) is not { } date)
+            if (RepaymentDates.RepaymentDate(disbursalDate, period, frequency) is not { } date)
             {
                 yield break;
             }

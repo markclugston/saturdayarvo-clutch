@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calculateSchedule, type ScheduleInputs } from './scheduleCalculation'
-import { daysBetween, finalRepaymentDate } from './repaymentDates'
+import { daysBetween, repaymentDate } from './repaymentDates'
 
 function inputs(patch: Partial<ScheduleInputs> = {}): ScheduleInputs {
   return {
@@ -48,11 +48,19 @@ describe('calculateSchedule: single rate (US1)', () => {
     }
   })
 
-  it('dates each period like finalRepaymentDate', () => {
-    const periods = schedule({ paymentFrequency: 'Weekly', duration: 10 })
+  // 041 FR-003, FR-005.
+  it.each(['Weekly', 'Fortnightly', 'Monthly'] as const)('dates each %s period like repaymentDate', (paymentFrequency) => {
+    const periods = schedule({ paymentFrequency, duration: 40 })
     periods.forEach((period, index) => {
-      expect(period.date).toBe(finalRepaymentDate('2023-11-29', index + 1, 'Weekly'))
+      expect(period.date).toBe(repaymentDate('2023-11-29', index + 1, paymentFrequency))
     })
+  })
+
+  it('gives a weekend period its moved date and counts the next from the disbursal date', () => {
+    const periods = schedule()
+    expect([periods[34]?.date, periods[35]?.date, periods[36]?.date])
+      .toEqual(['2026-10-29', '2026-11-30', '2026-12-29'])
+    expect(periods[359]?.date).toBe('2053-12-01')
   })
 
   it.each([
@@ -125,7 +133,7 @@ describe('calculateSchedule: rate changes (US2)', () => {
   const change = (annualRatePercent: number, effectiveDate: string) => ({ annualRatePercent, effectiveDate })
 
   it('applies 5.50% from period 25 and recalculates the repayment over the remaining 336', () => {
-    const date24 = finalRepaymentDate('2023-11-29', 24, 'Monthly') ?? ''
+    const date24 = repaymentDate('2023-11-29', 24, 'Monthly') ?? ''
     const periods = schedule({ rateChanges: [change(6, '2023-11-29'), change(5.5, date24)] })
     const single = schedule()
     expect(periods[23]?.closingCents).toBe(single[23]?.closingCents)
@@ -175,9 +183,22 @@ describe('calculateSchedule: rate changes (US2)', () => {
   })
 
   it('ignores a change on the final repayment date', () => {
-    const final = finalRepaymentDate('2023-11-29', 360, 'Monthly') ?? ''
+    const final = repaymentDate('2023-11-29', 360, 'Monthly') ?? ''
     const periods = schedule({ rateChanges: [change(6, '2023-11-29'), change(9, final)] })
     expect(periods).toEqual(schedule())
+  })
+
+  // 041: the rate change period boundaries are the moved dates. Period 24 is calculated Saturday 29 Nov 2025 and
+  // taken Monday 1 Dec 2025, so a change on Sunday 30 Nov falls inside period 24.
+  it('charges a change between a calculated date and its moved date to the period that ends on the moved date', () => {
+    const periods = schedule({ rateChanges: [change(6, '2023-11-29'), change(9, '2025-11-30')] })
+    const single = schedule()
+    expect(periods[22]).toEqual(single[22])
+    const opening = periods[23]?.openingCents ?? 0
+    const days = daysBetween('2025-10-29', '2025-12-01')
+    expect(days).toBe(33)
+    expect(periods[23]?.interestCents).toBe(Math.round(opening * (0.06 / 12 * 32 / 33 + 0.09 / 12 * 1 / 33)))
+    expectInvariants(periods)
   })
 
   it('lets the balance rise after a mid-period rise above the kept repayment, then recalculates', () => {

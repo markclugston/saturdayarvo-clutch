@@ -162,6 +162,36 @@ describe('final repayment date boundary (disbursal date plus Duration intervals)
   ])('Effective Date %s against a 360 Monthly final repayment of 1 Jan 2030', (date, expected) => {
     expect(validateNewRateChange(header({}), '4', date, today)).toEqual(expected)
   })
+
+  // 041 FR-007: 29 Jan 2050 is a Saturday, so the range ends on Monday 31 Jan 2050.
+  const moved = { effectiveDate: 'Choose a date from 29 Jan 2020 to 31 Jan 2050' }
+  it.each([
+    ['2050-01-29', {}],
+    ['2050-01-30', {}],
+    ['2050-01-31', {}],
+    ['2050-02-01', moved],
+  ])('Effective Date %s against a final repayment moved from Saturday 29 Jan 2050', (date, expected) => {
+    expect(validateNewRateChange(header({ disbursalDate: '2020-01-29' }), '4', date, today)).toEqual(expected)
+  })
+
+  it('gives a saved row past the moved final repayment date the same range message', () => {
+    const draft = header({
+      disbursalDate: '2020-01-29',
+      rows: [newRow('5', '2020-01-29'), newRow('4', '2050-01-31'), newRow('3', '2050-02-01')],
+    })
+
+    expect(validateDraft(draft, today)).toEqual({ [`${draft.rows[2]?.key}.effectiveDate`]: moved.effectiveDate })
+  })
+
+  // 041 FR-007, FR-008: no 31 Apr 2025, so the final repayment rolls from Wednesday 30 Apr to Thursday 1 May 2025.
+  it.each([
+    ['2025-04-30', {}],
+    ['2025-05-01', {}],
+    ['2025-05-02', { effectiveDate: 'Choose a date from 31 Jan 2025 to 1 May 2025' }],
+  ])('Effective Date %s against a final repayment rolled past the missing 31 Apr 2025', (date, expected) => {
+    const draft = header({ disbursalDate: '2025-01-31', duration: '3' })
+    expect(validateNewRateChange(draft, '4', date, today)).toEqual(expected)
+  })
 })
 
 describe('accountId in the draft', () => {

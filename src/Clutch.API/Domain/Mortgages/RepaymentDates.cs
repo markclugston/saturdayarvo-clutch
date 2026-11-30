@@ -2,9 +2,38 @@ namespace Clutch.API.Domain.Mortgages;
 
 public static class RepaymentDates
 {
-    // Date of repayment `periods` (the last of `periods` repayments): the disbursal date plus `periods` payment
-    // intervals, so repayment 1 is one interval after disbursal. Null when it would be later than 31 Dec 9999
-    // or `periods` is below 1. Monthly dates are anchored on the disbursal day and clamp to the end of the month.
+    // The date repayment `periods` is taken: its scheduled date, or the following Monday when that is a Saturday
+    // or Sunday (public holidays are not considered). The scheduled date is the calculated date, except that a
+    // monthly disbursal day missing from the month (clamped by FinalRepaymentDate) rolls to the 1st of the next
+    // month. Each repayment moves on its own. Null exactly when the calculated date is; neither the roll (at most
+    // 1 Dec 9999) nor the move passes 31 Dec 9999, a Friday.
+    public static DateOnly? RepaymentDate(
+        DateOnly disbursalDate,
+        long periods,
+        PaymentFrequency frequency)
+    {
+        if (FinalRepaymentDate(disbursalDate, periods, frequency) is not { } date)
+        {
+            return null;
+        }
+
+        if (frequency == PaymentFrequency.Monthly && date.Day != disbursalDate.Day)
+        {
+            date = new DateOnly(date.Year, date.Month, 1).AddMonths(1);
+        }
+
+        return date.DayOfWeek switch
+        {
+            DayOfWeek.Saturday => date.AddDays(2),
+            DayOfWeek.Sunday => date.AddDays(1),
+            _ => date,
+        };
+    }
+
+    // Calculated date of repayment `periods` (the last of `periods` repayments): the disbursal date plus
+    // `periods` payment intervals, so repayment 1 is one interval after disbursal. Null when it would be later
+    // than 31 Dec 9999 or `periods` is below 1. Monthly dates are anchored on the disbursal day and clamp to the
+    // end of the month.
     public static DateOnly? FinalRepaymentDate(
         DateOnly disbursalDate,
         long periods,

@@ -479,7 +479,8 @@ test('calculated bank schedule: values, rate change, invalid edit and burndown l
 
     // Burndown: a plotted line with a value-describing text alternative.
     const chart = timeline(page).getByRole('img', { name: /balance over time/i })
-    await expect(chart).toHaveAccessibleName(/falling from \$500,000\.00 on 29 Nov 2023 to \$0\.00 on 29 Nov 2053/)
+    // 041: 29 Nov 2053 is a Saturday, so the final repayment is on Monday 1 Dec 2053.
+    await expect(chart).toHaveAccessibleName(/falling from \$500,000\.00 on 29 Nov 2023 to \$0\.00 on 1 Dec 2053/)
     await expect(chart.locator('path[data-part="line"]')).toHaveCount(1)
 
     // Schedule: calculated balances, never saved.
@@ -551,7 +552,7 @@ test('burndown hover label: pointer and keyboard show the schedule values, Escap
     await expect(chart.locator('circle[data-part="ring"]')).toHaveCount(1)
     // Pointer at the right edge: the final repayment.
     await page.mouse.move(box.x + box.width - 0.25, box.y + box.height / 2)
-    await expect(label).toContainText('29 Nov 2053')
+    await expect(label).toContainText('1 Dec 2053')
     await expect(label).toContainText('$0.00')
     // Leaving the plot hides a pointer-moved label.
     await page.mouse.move(box.x + box.width / 2, box.y - 40)
@@ -572,7 +573,7 @@ test('burndown hover label: pointer and keyboard show the schedule values, Escap
     await page.keyboard.press('PageDown')
     await expect(label).toContainText('29 Jan 2025')
     await page.keyboard.press('End')
-    await expect(label).toContainText('29 Nov 2053')
+    await expect(label).toContainText('1 Dec 2053')
     await page.keyboard.press('Escape')
     await expect(label).toHaveCount(0)
     await expect(values).toBeFocused()

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AmortizationSchedule } from './AmortizationSchedule'
+import { finalRepaymentDate } from './repaymentDates'
 
 const monthly = { disbursalDate: '2023-11-29', paymentFrequency: 'Monthly' as const }
 
@@ -58,15 +59,82 @@ describe('AmortizationSchedule', () => {
 
     scrollToRow(350)
 
-    expect(cells(360)).toEqual(['360', '29 Nov 2053', 'Not yet calculated'])
+    // 29 Nov 2053 is a Saturday.
+    expect(cells(360)).toEqual(['360', '1 Dec 2053', 'Not yet calculated'])
     expect(screen.queryByText('361', { selector: 'td' })).not.toBeInTheDocument()
   })
 
-  it('keeps the disbursal day and clamps to the month end', () => {
+  // 041 FR-008: no month-end clamping; a missing day rolls to the 1st of the next month.
+  it('keeps the disbursal day and rolls a day missing from the month to the 1st of the next', () => {
     render(<AmortizationSchedule disbursalDate="2024-01-31" duration={3} paymentFrequency="Monthly" />)
 
-    expect([cells(1)[1], cells(2)[1], cells(3)[1]]).toEqual(['29 Feb 2024', '31 Mar 2024', '30 Apr 2024'])
+    // No 31 Feb or 31 Apr; 31 Mar 2024 is a Sunday.
+    expect([cells(1)[1], cells(2)[1], cells(3)[1]]).toEqual(['1 Mar 2024', '1 Apr 2024', '1 May 2024'])
   })
+
+  // 041 US1 scenario 6, SC-005.
+  it('rolls the missing 29 Feb 2025 to Saturday 1 Mar and moves it to Monday 3 Mar', () => {
+    render(
+      <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+        <AmortizationSchedule duration={360} {...monthly} />
+      </div>,
+    )
+
+    scrollToRow(15)
+
+    // 29 Jan 2025 is a Wednesday; 29 Mar 2025 a Saturday.
+    expect([cells(14)[1], cells(15)[1], cells(16)[1]]).toEqual(['29 Jan 2025', '3 Mar 2025', '31 Mar 2025'])
+  })
+
+  // 041 US1 scenario 7.
+  it('shows 1 May 2025, not 30 Apr 2025, for April when disbursed on the 31st', () => {
+    render(<AmortizationSchedule disbursalDate="2025-01-31" duration={3} paymentFrequency="Monthly" />)
+
+    expect(cells(3)[1]).toBe('1 May 2025')
+  })
+
+  // 041 US1 scenarios 1 and 5.
+  it('moves a weekend date to the following Monday and still counts later dates from the disbursal date', () => {
+    render(
+      <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+        <AmortizationSchedule duration={360} {...monthly} />
+      </div>,
+    )
+
+    scrollToRow(36)
+
+    // 29 Nov 2026 is a Sunday.
+    expect([cells(35)[1], cells(36)[1], cells(37)[1]]).toEqual(['29 Oct 2026', '30 Nov 2026', '29 Dec 2026'])
+  })
+
+  // 041 US1 scenario 3.
+  it('moves a Saturday date two days to the Monday', () => {
+    render(<AmortizationSchedule disbursalDate="2025-10-29" duration={1} paymentFrequency="Monthly" />)
+
+    // 29 Nov 2025 is a Saturday.
+    expect(cells(1)[1]).toBe('1 Dec 2025')
+  })
+
+  // 041 FR-006, SC-002, SC-003, US1 scenario 4: seven disbursal days cover every day of the week.
+  it.each(['Weekly', 'Fortnightly', 'Monthly'] as const)(
+    'shows no weekend date for %s and leaves weekday dates unchanged',
+    (paymentFrequency) => {
+      for (let day = 1; day <= 7; day += 1) {
+        const disbursalDate = `2024-01-0${day}`
+        const view = render(
+          <AmortizationSchedule disbursalDate={disbursalDate} duration={12} paymentFrequency={paymentFrequency} />,
+        )
+        for (let period = 1; period <= 12; period += 1) {
+          const calculated = new Date(`${finalRepaymentDate(disbursalDate, period, paymentFrequency)}T00:00:00Z`)
+          const shown = new Date(`${cells(period)[1]} 00:00:00 UTC`)
+          expect([0, 6]).not.toContain(shown.getUTCDay())
+          const shift = ({ 0: 1, 6: 2 } as Partial<Record<number, number>>)[calculated.getUTCDay()] ?? 0
+          expect(shown.getTime()).toBe(calculated.getTime() + shift * 86_400_000)
+        }
+        view.unmount()
+      }
+    },
+  )
 
   it.each([
     ['Weekly', ['8 Jan 2024', '15 Jan 2024']],
@@ -125,7 +193,8 @@ describe('AmortizationSchedule', () => {
     expect(rows[0]).toHaveAttribute('aria-rowindex', '1')
     expect(rows[0]?.closest('thead')).toHaveClass('sticky')
     expect(screen.getByText('501')).toBeInTheDocument()
-    expect(cells(501)[1]).toBe('29 Aug 2065')
+    // 29 Aug 2065 is a Saturday.
+    expect(cells(501)[1]).toBe('31 Aug 2065')
     expect(screen.queryByText('2', { selector: 'td' })).not.toBeInTheDocument()
   })
 
@@ -179,7 +248,7 @@ describe('AmortizationSchedule', () => {
 
     scrollListToRow(500, listTop)
 
-    expect(cells(501)[1]).toBe('29 Aug 2065')
+    expect(cells(501)[1]).toBe('31 Aug 2065')
     expect(screen.queryByText('2', { selector: 'td' })).not.toBeInTheDocument()
   })
 

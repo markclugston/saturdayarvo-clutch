@@ -30,7 +30,7 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
         await SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 1, 10), 1000m);
         await SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 2, 1), 950m);
         await SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 2, 2), 900.5m);
-        await SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 2, 6), 800m);
+        await SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 2, 3), 800m);
 
         using var response = await GetAsync(client, $"accountId={accountId}&{Schedule()}");
 
@@ -38,9 +38,9 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
         var body = (await response.Content.ReadFromJsonAsync<BalancesDto>())!;
         Assert.Equal("AUD", body.CurrencyCode);
         Assert.Equal(6, body.PeriodCount);
-        // Period 1 is dated 1 Feb (end of that day: 950; 2 Feb is ignored); period 2 is 1 Mar: 800.
-        // The latest transaction (6 Feb) is shown in period 2; later periods omitted.
-        Assert.Equal<string?>(["950.00", "800.00"], body.Balances);
+        // 041 FR-004: 1 Feb 2026 is a Sunday, so period 1 is dated Monday 2 Feb (end of that day: 900.50; 3 Feb is
+        // ignored). Period 2 is dated 2 Mar and shows the latest transaction (3 Feb); later periods omitted.
+        Assert.Equal<string?>(["900.50", "800.00"], body.Balances);
     }
 
     // Payment N is the disbursal date plus N intervals (022 FR-007): 9999-12-10 + 3 weeks = 9999-12-31.

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { balancePoints } from './actualBalances'
 import { forecastBalances } from './forecastBalances'
+import { calculateSchedule } from './scheduleCalculation'
 
 /** 2-decimal balances starting at `start` dollars and falling by each reduction in turn. */
 function falling(start: number, reductions: number[]): string[] {
@@ -16,6 +18,24 @@ function firstForecast(result: (string | null)[]) {
 }
 
 describe('forecastBalances', () => {
+  // 041 FR-005: forecast rows are plotted at their Bank Schedule rows' moved dates.
+  it('places forecast values at the moved dates', () => {
+    const calculated = calculateSchedule({
+      openingBalanceCents: 50_000_000,
+      disbursalDate: '2023-11-29',
+      duration: 360,
+      paymentFrequency: 'Monthly',
+      rateChanges: [{ annualRatePercent: 6, effectiveDate: '2023-11-29' }],
+    }) ?? []
+    const balances = [...Array<null>(33).fill(null), '350000.00', '345000.00']
+
+    const points = balancePoints(forecastBalances(balances, 'Monthly', 360), calculated)
+
+    // 29 Nov 2026 is a Sunday.
+    expect(points.slice(0, 2).map((point) => [point.date, point.amount]))
+      .toEqual([['2026-11-30', '340000.00'], ['2026-12-29', '335000.00']])
+  })
+
   it.each([
     ['Monthly', 12],
     ['Fortnightly', 26],

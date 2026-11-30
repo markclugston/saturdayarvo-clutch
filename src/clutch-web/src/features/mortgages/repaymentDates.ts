@@ -71,7 +71,7 @@ export function formatMessageDate(value: string): string {
   return `${parts.day} ${MONTH_NAMES[parts.month - 1] ?? ''} ${pad(parts.year, 4)}`
 }
 
-// Date of repayment `periods` (the last of `periods` repayments) as yyyy-MM-dd: the disbursal date plus
+// Calculated date of repayment `periods` (the last of `periods` repayments) as yyyy-MM-dd: the disbursal date plus
 // `periods` payment intervals, so repayment 1 is one interval after disbursal. Null when later than
 // 31 Dec 9999 or the inputs are invalid. Monthly dates are anchored on the disbursal day, clamped to month end.
 export function finalRepaymentDate(
@@ -105,6 +105,34 @@ export function finalRepaymentDate(
     return null
   }
   return toIso(fromUtcMilliseconds(startMs + steps * daysPerPeriod * DAY_MS))
+}
+
+/** Days to the following Monday by UTC day of week (0 is Sunday). */
+const WEEKEND_SHIFT: Partial<Record<number, number>> = { 0: 1, 6: 2 }
+
+// The date repayment `periods` is taken: its scheduled date, or the following Monday when that is a Saturday
+// or Sunday (public holidays are not considered). The scheduled date is the calculated date, except that a
+// monthly disbursal day missing from the month (clamped by finalRepaymentDate) rolls to the 1st of the next
+// month. Each repayment moves on its own. Null exactly when the calculated date is; neither the roll (at most
+// 1 Dec 9999) nor the move passes 31 Dec 9999, a Friday.
+export function repaymentDate(
+  disbursalDate: string,
+  periods: number,
+  frequency: PaymentFrequency,
+): string | null {
+  const calculated = finalRepaymentDate(disbursalDate, periods, frequency)
+  const parts = calculated === null ? null : parseDate(calculated)
+  const first = parseDate(disbursalDate)
+  if (!parts || !first) {
+    return null
+  }
+  // December has 31 days, so a clamped month is never December and month + 1 stays in the year.
+  const scheduled = frequency === 'Monthly' && parts.day !== first.day
+    ? { year: parts.year, month: parts.month + 1, day: 1 }
+    : parts
+  const milliseconds = utcMilliseconds(scheduled)
+  const shift = WEEKEND_SHIFT[new Date(milliseconds).getUTCDay()] ?? 0
+  return toIso(fromUtcMilliseconds(milliseconds + shift * DAY_MS))
 }
 
 // Whole UTC calendar days from `from` to `to` (negative when `to` is earlier); NaN for an unreadable date.

@@ -256,6 +256,62 @@ public sealed class MortgageValidatorTests
         }
     }
 
+    // 041 FR-007: 29 Jan 2050 is a Saturday, so the range ends on Monday 31 Jan 2050.
+    [Theory]
+    [InlineData("2050-01-29", true)]
+    [InlineData("2050-01-30", true)]
+    [InlineData("2050-01-31", true)]
+    [InlineData("2050-02-01", false)]
+    public void Effective_date_range_ends_on_the_final_repayment_date_moved_off_a_weekend(
+        string effectiveDate,
+        bool accepted)
+    {
+        var errors = Errors(Valid(first: "2020-01-29", rows:
+        [
+            new RateChangeCandidate(5m, "2020-01-29"),
+            new RateChangeCandidate(4m, effectiveDate),
+        ]));
+
+        if (accepted)
+        {
+            Assert.Empty(errors);
+        }
+        else
+        {
+            Assert.Equal(
+                "Choose a date from 29 Jan 2020 to 31 Jan 2050",
+                errors["interestRateChanges[1].effectiveDate"]);
+        }
+    }
+
+    // 041 FR-007, FR-008: disbursed 31 Jan 2025 for 3 months, there is no 31 Apr, so the final repayment rolls
+    // from Wednesday 30 Apr 2025 to Thursday 1 May 2025 and the range ends there.
+    [Theory]
+    [InlineData("2025-04-30", true)]
+    [InlineData("2025-05-01", true)]
+    [InlineData("2025-05-02", false)]
+    public void Effective_date_range_ends_on_the_final_repayment_date_rolled_past_a_missing_day(
+        string effectiveDate,
+        bool accepted)
+    {
+        var errors = Errors(Valid(periods: 3m, first: "2025-01-31", rows:
+        [
+            new RateChangeCandidate(5m, "2025-01-31"),
+            new RateChangeCandidate(4m, effectiveDate),
+        ]));
+
+        if (accepted)
+        {
+            Assert.Empty(errors);
+        }
+        else
+        {
+            Assert.Equal(
+                "Choose a date from 31 Jan 2025 to 1 May 2025",
+                errors["interestRateChanges[1].effectiveDate"]);
+        }
+    }
+
     [Fact]
     public void Out_of_range_dates_use_the_invariant_formatted_range_message()
     {
