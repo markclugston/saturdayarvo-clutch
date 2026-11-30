@@ -69,17 +69,13 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
         var weakBody = await weakPassword.Content.ReadAsStringAsync();
         var duplicateBody = await duplicate.Content.ReadAsStringAsync();
-        using var weakProblem = JsonDocument.Parse(weakBody);
-        using var duplicateProblem = JsonDocument.Parse(duplicateBody);
-        Assert.Equal(
-            weakProblem.RootElement.GetProperty("title").GetString(),
-            duplicateProblem.RootElement.GetProperty("title").GetString());
-        Assert.Equal(
-            weakProblem.RootElement.GetProperty("detail").GetString(),
-            duplicateProblem.RootElement.GetProperty("detail").GetString());
-        Assert.Contains("password meets the requirements", weakBody, StringComparison.Ordinal);
+        // A broken rule is named; an existing email with a valid password gets generic guidance.
+        // RegistrationValidationTests shows an existing email and a new one answer alike.
+        Assert.Contains("Use at least 12 characters.", weakBody, StringComparison.Ordinal);
+        Assert.Contains("password meets the requirements", duplicateBody, StringComparison.Ordinal);
         Assert.DoesNotContain(email, weakBody, StringComparison.Ordinal);
         Assert.DoesNotContain("weak", weakBody, StringComparison.Ordinal);
+        Assert.DoesNotContain(email, duplicateBody, StringComparison.Ordinal);
     }
 
     [Fact]

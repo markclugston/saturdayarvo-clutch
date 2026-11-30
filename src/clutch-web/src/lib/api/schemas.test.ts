@@ -3,6 +3,7 @@ import {
   AccountCsvFileConfigurationsSchema,
   AccountSchema,
   AssetInputSchema,
+  ImportFileSizeLimitSchema,
   AssetListSchema,
   AvailableBalanceItemSchema,
   ConfirmImportResponseSchema,
@@ -241,6 +242,18 @@ describe('API schemas', () => {
       expect(MortgageInputSchema.safeParse({ ...input, openingBalance: 1000000000000 }).success).toBe(false)
     })
   })
+})
+
+describe('ImportFileSizeLimitSchema', () => {
+  it('reads the maximum file size', () => {
+    expect(ImportFileSizeLimitSchema.parse({ maxFileSizeBytes: 10485760 }))
+      .toEqual({ maxFileSizeBytes: 10485760 })
+  })
+
+  it.each([{}, { maxFileSizeBytes: 0 }, { maxFileSizeBytes: -1 }, { maxFileSizeBytes: 1.5 }, { maxFileSizeBytes: '10' }])(
+    'rejects %j', (value) => {
+      expect(ImportFileSizeLimitSchema.safeParse(value).success).toBe(false)
+    })
 })
 
 describe('asset schemas', () => {

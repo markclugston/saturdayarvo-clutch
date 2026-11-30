@@ -1,4 +1,5 @@
 // The UI copy of the CSV file configuration rules. The server enforces them again.
+import { containsFinancialIdentifier } from '@/lib/financialIdentifier'
 import type { ImportMapping } from './api'
 
 export type CsvFileConfigurationFields = {
@@ -272,37 +273,4 @@ export function fieldsFromMapping(
     balanceColumn: text(mapping.balanceColumn),
     numberFormat: numberFormats.includes(mapping.numberFormat) ? mapping.numberFormat : '',
   }
-}
-
-// The account description rule (AccountDescriptionValidator on the server).
-const cardDigitGroups = /(?<![\p{L}\p{N}])[0-9]+(?:[ -]+[0-9]+)*(?![\p{L}\p{N}])/gu
-const accountLabels = /(?<![\p{L}\p{N}])(?:account(?:\s*(?:number|no\.?|#))?|acct(?:\s*(?:number|no\.?|#))?|bsb\s*\/\s*(?:account|acct)|(?:account|acct)\s*\/\s*bsb|bsb)\s*[:#-]?\s*([0-9][0-9\s.,/-]*[0-9])/giu
-const cardLabels = /(?<![\p{L}\p{N}])(?:card(?:holder)?(?:\s*(?:number|no\.?|#))?|(?:credit|debit)\s+card|pan)\s*[:#-]?\s*([0-9][0-9 -]*[0-9])/giu
-
-function containsFinancialIdentifier(value: string): boolean {
-  const digitsOf = (text: string) => text.replace(/[^0-9]/g, '')
-  return [...value.matchAll(accountLabels)].some((match) => digitsOf(match[1]!).length >= 6)
-    || [...value.matchAll(cardLabels)].some((match) => {
-      const length = digitsOf(match[1]!).length
-      return length >= 13 && length <= 19
-    })
-    || [...value.matchAll(cardDigitGroups)].some((match) => isCardNumber(digitsOf(match[0])))
-}
-
-function isCardNumber(digits: string): boolean {
-  if ([13, 16, 19].includes(digits.length) && digits.startsWith('4')) {
-    return true
-  }
-
-  if (digits.length === 15 && /^3[47]/.test(digits)) {
-    return true
-  }
-
-  if (digits.length !== 16) {
-    return false
-  }
-
-  const firstTwo = Number(digits.slice(0, 2))
-  const firstFour = Number(digits.slice(0, 4))
-  return (firstTwo >= 51 && firstTwo <= 55) || (firstFour >= 2221 && firstFour <= 2720)
 }

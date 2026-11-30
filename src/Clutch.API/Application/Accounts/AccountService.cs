@@ -23,11 +23,10 @@ public sealed class AccountService(AppDbContext dbContext)
         CancellationToken cancellationToken)
     {
         var validationErrors = new Dictionary<string, string[]>();
-        if (!AccountDescriptionValidator.IsValid(description))
+        var descriptionError = AccountDescriptionValidator.Validate(description);
+        if (descriptionError != AccountDescriptionError.None)
         {
-            validationErrors.Add(
-                "description",
-                ["Enter a valid description without sensitive identifiers."]);
+            validationErrors.Add("description", [DescriptionMessage(descriptionError)]);
         }
 
         if (!Currency.TryGet(currencyCode, out _))
@@ -74,7 +73,7 @@ public sealed class AccountService(AppDbContext dbContext)
 
         if (!account.TryUpdateDescription(description))
         {
-            throw InvalidAccountDescription();
+            throw InvalidAccountDescription(AccountDescriptionValidator.Validate(description));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -94,15 +93,26 @@ public sealed class AccountService(AppDbContext dbContext)
             "Provide a supported currency and a description without financial identifiers.",
             errors);
 
-    private static ApiProblemException InvalidAccountDescription() =>
+    private static ApiProblemException InvalidAccountDescription(AccountDescriptionError error) =>
         new(
             StatusCodes.Status400BadRequest,
             "The account description is invalid.",
             "Enter a non-empty description without sensitive identifiers.",
             new Dictionary<string, string[]>
             {
-                ["description"] = ["Enter a valid description without sensitive identifiers."],
+                ["description"] = [DescriptionMessage(error)],
             });
+
+    // The submitted text is never repeated: it may hold the identifier being refused.
+    private static string DescriptionMessage(AccountDescriptionError error) =>
+        error switch
+        {
+            AccountDescriptionError.Blank => "Enter an account description.",
+            AccountDescriptionError.TooLong => "Enter a description of up to 200 characters.",
+            AccountDescriptionError.ContainsIdentifier =>
+                "Remove account and card numbers from the description.",
+            _ => throw new ArgumentOutOfRangeException(nameof(error)),
+        };
 
     private static ApiProblemException AccountNotFound() =>
         new(

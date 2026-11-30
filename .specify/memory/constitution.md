@@ -1,15 +1,15 @@
 <!--
 Sync Impact Report
-- Version: 1.9.0 → 1.10.0 (MINOR: WEB-001 gains a whole-number entry rule)
-- Changed: WEB-001. Rationale: Import Limits shows unformatted numbers; only % and $ entry
-  controls were covered
+- Version: 1.10.0 → 1.11.0 (MINOR: SEC-004 treats validation gaps as tracked vulnerabilities)
+- Changed: SEC-004. Rationale: client/server validation gaps found by 038-close-validation-gaps
+  were not tracked anywhere
 - Added/removed sections: none
-- Follow-up (feature 036): Import Limits and Mortgage Duration fields; clutch-ui-style,
-  clutch-frontend, code map, assumptions.md, .github
+- Follow-up: clutch-security-review (record gaps, tick off fixed items),
+  clutch-constitution-check completion checklist, .github sync
 -->
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.10.0 | **Last Amended**: 2026-11-29
+**Version**: 1.11.0 | **Last Amended**: 2026-11-30
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
@@ -69,6 +69,7 @@ Each heading names the skill holding the process for that requirement. The proce
 - Validation must be complete and correct: every field and rule that defines valid data is enforced, in both places.
 - Failed server validation must return an error to the caller that identifies each failing field and why it failed.
 - Validation errors must not disclose server-side implementation details or anything the OWASP guidance prohibits exposing (stack traces, internal paths, types, queries, framework or version information).
+- A data validation gap is a vulnerability: a field or rule enforced in the UI but not on the server or the reverse, a rule that differs between them, or a server failure that does not name the failing field and why. Every gap must be recorded in `specs/vulnerability-roadmap.md` when found, and ticked off, naming the feature that fixed it, when it is addressed.
 
 ## WEB-001 Frontend · `clutch-frontend`, `clutch-ui-style`
 - TypeScript required.

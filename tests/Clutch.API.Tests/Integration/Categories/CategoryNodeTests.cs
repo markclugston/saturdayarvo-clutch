@@ -75,6 +75,39 @@ public sealed class CategoryNodeTests(SqlServerFixture fixture)
         Assert.NotEqual(food.Id, again.Id);
     }
 
+    // specs/038-close-validation-gaps/contracts/validation-errors.md "Category name".
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData(null, HttpStatusCode.BadRequest, "Enter a name of 1 to 100 characters.")]
+    [InlineData("   ", HttpStatusCode.BadRequest, "Enter a name of 1 to 100 characters.")]
+    [InlineData(101, HttpStatusCode.BadRequest, "Enter a name of 1 to 100 characters.")]
+    [InlineData("TAKEN", HttpStatusCode.Conflict, "Another item in the same place already has this name.")]
+    public async Task Add_and_rename_name_the_failing_name_field(
+        object? value,
+        HttpStatusCode status,
+        string message)
+    {
+        // A number stands for a name of that many characters.
+        var name = value is int length ? new string('a', length) : (string?)value;
+        using var client = await CreateSignedInClientAsync();
+        await CreateAsync(client, "Taken", null);
+        var other = await CreateAsync(client, "Other", null);
+
+        using var add = await SendAsync(client, HttpMethod.Post, "/api/category-nodes", new { name });
+        using var rename = await SendAsync(client, HttpMethod.Patch, $"/api/category-nodes/{other.Id}", new { name });
+
+        foreach (var response in new[] { add, rename })
+        {
+            Assert.Equal(status, response.StatusCode);
+            var problem = await response.Content.ReadFromJsonAsync<ProblemResponse>();
+            var error = Assert.Single(problem!.Errors);
+            Assert.Equal("name", error.Key);
+            Assert.Equal([message], error.Value);
+        }
+
+        Assert.Equal(["Taken", "Other"], (await GetTreeAsync(client)).Select(node => node.Name));
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task Nodes_are_isolated_per_user()
@@ -152,4 +185,6 @@ public sealed class CategoryNodeTests(SqlServerFixture fixture)
     private sealed record NodeResponse(Guid Id, Guid? ParentId, string Name, int Depth);
 
     private sealed record ImpactResponse(int ItemCount);
+
+    private sealed record ProblemResponse(Dictionary<string, string[]> Errors);
 }

@@ -53,7 +53,8 @@ test('categories journey: create, nest, rename, reload, themes and delete', asyn
     await page.getByLabel('Name', { exact: true }).fill('food')
     await page.getByLabel('Parent').selectOption({ value: '' })
     await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText('same place')
+    await expect(page.getByLabel('Name', { exact: true }))
+      .toHaveAccessibleDescription('Another item in the same place already has this name')
     await page.getByLabel('Name', { exact: true }).fill('')
 
     const fontSize = (text: string) => item(text)

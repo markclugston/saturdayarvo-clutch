@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Text.Json;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Mortgages;
 using Clutch.API.Domain.Mortgages;
@@ -61,7 +60,7 @@ public static class MortgageEndpoints
         });
 
         group.MapPost("", async (
-            MortgageRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             MortgageService service,
             CancellationToken cancellationToken) =>
@@ -71,13 +70,15 @@ public static class MortgageEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var mortgage = await service.CreateAsync(ownerUserId, request.ToCandidate(), cancellationToken);
+            var (candidate, _) = await ReadRequestAsync(request, cancellationToken);
+            var mortgage = await service.CreateAsync(ownerUserId, candidate, cancellationToken);
             return Results.Created($"/api/mortgages/{mortgage.Id}", MortgageResponse.From(mortgage));
-        });
+        })
+        .Accepts<MortgageRequest>("application/json");
 
         group.MapPut("/{id:guid}", async (
             Guid id,
-            MortgageRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             MortgageService service,
             CancellationToken cancellationToken) =>
@@ -87,7 +88,8 @@ public static class MortgageEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            if (request.Version is not { } version)
+            var (candidate, sentVersion) = await ReadRequestAsync(request, cancellationToken);
+            if (sentVersion is not { } version)
             {
                 throw MissingVersion();
             }
@@ -96,10 +98,11 @@ public static class MortgageEndpoints
                 ownerUserId,
                 id,
                 version,
-                request.ToCandidate(),
+                candidate,
                 cancellationToken);
             return Results.Ok(MortgageResponse.From(mortgage));
-        });
+        })
+        .Accepts<MortgageRequest>("application/json");
 
         group.MapDelete("/{id:guid}", async (
             Guid id,
@@ -132,56 +135,43 @@ public static class MortgageEndpoints
             "Provide the version of the mortgage you are changing.",
             new Dictionary<string, string[]> { ["version"] = ["Provide the mortgage version"] });
 
-    // Numbers arrive as raw JSON and dates as text so a badly shaped value becomes a field error
-    // from the validator rather than a generic JSON error.
+    /// <summary>
+    /// The mortgage in the body and the version sent with it, once every value has the right type.
+    /// </summary>
+    private static async Task<(MortgageCandidate Candidate, int? Version)> ReadRequestAsync(
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var body = await JsonBody.ReadAsync(request, cancellationToken);
+        var candidate = new MortgageCandidate(
+            body.Text("name"),
+            body.Number("openingBalance"),
+            body.Number("duration"),
+            body.Text("disbursalDate"),
+            body.Text("paymentFrequency"),
+            body.List(
+                "interestRateChanges",
+                change => new RateChangeCandidate(
+                    change?.Number("newInterestRate"),
+                    change?.Text("effectiveDate"))) ?? [],
+            body.Text("accountId"));
+        var version = body.WholeNumber("version");
+        body.ThrowIfWrongTypes();
+        return (candidate, version);
+    }
+
+    // The body's shape, for the API description; ReadRequestAsync reads it.
     private sealed record MortgageRequest(
         string? Name,
-        JsonElement? OpeningBalance,
-        JsonElement? Duration,
+        decimal? OpeningBalance,
+        decimal? Duration,
         string? DisbursalDate,
         string? PaymentFrequency,
         List<RateChangeRequest?>? InterestRateChanges,
         int? Version,
-        string? AccountId)
-    {
-        public MortgageCandidate ToCandidate() =>
-            new(
-                Name,
-                ToDecimal(OpeningBalance),
-                ToDecimal(Duration),
-                DisbursalDate,
-                PaymentFrequency,
-                (InterestRateChanges ?? [])
-                    .Select(change => change is null
-                        ? new RateChangeCandidate(null, null)
-                        : new RateChangeCandidate(ToDecimal(change.NewInterestRate), change.EffectiveDate))
-                    .ToList(),
-                AccountId);
-    }
+        string? AccountId);
 
-    private sealed record RateChangeRequest(JsonElement? NewInterestRate, string? EffectiveDate);
-
-    private static decimal? ToDecimal(JsonElement? element)
-    {
-        if (element is not { ValueKind: JsonValueKind.Number } number)
-        {
-            return null;
-        }
-
-        if (number.TryGetDecimal(out var value))
-        {
-            return value;
-        }
-
-        // Too large (or too small) for decimal: keep the sign so it fails the matching bound.
-        return double.TryParse(
-            number.GetRawText(),
-            NumberStyles.Float,
-            CultureInfo.InvariantCulture,
-            out var approximate) && Math.Abs(approximate) < 1
-            ? 0m
-            : number.GetRawText().StartsWith('-') ? decimal.MinValue : decimal.MaxValue;
-    }
+    private sealed record RateChangeRequest(decimal? NewInterestRate, string? EffectiveDate);
 
     private sealed record InterestRateChangeResponse(decimal NewInterestRate, string EffectiveDate);
 

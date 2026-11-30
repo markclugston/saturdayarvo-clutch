@@ -33,6 +33,21 @@ public sealed class CategoryNodeTests
         Assert.False(CategoryNode.TryCreate("user", null, new string('a', 101), 1, out _));
     }
 
+    // The comparison CategoryNodeService uses for sibling names; the browser copy runs the same
+    // samples (categoryNameValidation.test.ts).
+    [Fact]
+    public void Sibling_name_comparison_agrees_with_the_shared_samples()
+    {
+        var samples = ParitySamples.Read<NameSample[]>("categoryNameSamples.json");
+
+        Assert.NotEmpty(samples);
+        Assert.All(samples, sample => Assert.True(
+            sample.Same == string.Equals(sample.Left, sample.Right, StringComparison.OrdinalIgnoreCase),
+            $"Expected {sample.Same} for {sample.Left} and {sample.Right}"));
+    }
+
+    private sealed record NameSample(string Left, string Right, bool Same);
+
     [Fact]
     public void Rename_validates_and_keeps_position()
     {

@@ -28,4 +28,9 @@
     <ProjectReference Include="..\..\src\Clutch.API\Clutch.API.csproj" />
   </ItemGroup>
 
+  <!-- Samples the browser tests also run, so both copies of a validation rule are held together. -->
+  <ItemGroup>
+    <None Include="..\..\src\clutch-web\src\test\*Samples.json" Link="Samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

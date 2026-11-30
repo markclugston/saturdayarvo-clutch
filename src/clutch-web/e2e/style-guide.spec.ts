@@ -225,6 +225,8 @@ type Mock = {
   morePages: boolean
   /** What reading an account's available balances finds (033). */
   availableBalances: 'ok' | 'empty' | 'error'
+  /** The maximum import file size the browser reads (038). */
+  maxFileSizeBytes: number
   /** When the mocked route received the saved-view request (ms since epoch). */
   loanPayoffTimelineRequestedAt?: number
 }
@@ -244,6 +246,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     longLists: false,
     morePages: false,
     availableBalances: 'ok',
+    maxFileSizeBytes: 1000000,
     ...options,
   }
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
@@ -404,6 +407,9 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     if (path === '/api/category-nodes') return route.fulfill({ json: categoryNodes })
     if (/^\/api\/category-nodes\/[^/]+\/deletion-impact$/.test(path)) return route.fulfill({ json: { itemCount: 1 } })
     if (path === '/api/admin/import-limits') return route.fulfill({ json: limits })
+    if (path === '/api/import-limits/file-size') {
+      return route.fulfill({ json: { maxFileSizeBytes: mock.maxFileSizeBytes } })
+    }
     return route.fulfill({ status: 404, json: { title: `Unexpected request: ${path}` } })
   })
   return mock
@@ -762,6 +768,43 @@ const states: StateDef[] = [
   {
     name: 'accounts', mock: signedIn,
     reach: async (page) => { await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible() },
+  },
+  {
+    name: 'accounts-field-errors', mock: signedIn,
+    reach: async (page) => {
+      await page.getByRole('button', { name: 'Add Account' }).click()
+      await expect(page.getByText('Enter an account description')).toBeVisible()
+      await expect(page.getByLabel('Account Description')).toBeFocused()
+    },
+  },
+  {
+    name: 'sign-up-field-errors', manualDark: true, mock: { session: 'unauthorized' },
+    reach: async (page) => {
+      await page.getByRole('button', { name: 'New Here? Create an Account' }).click()
+      await page.getByRole('button', { name: 'Create Account', exact: true }).click()
+      await expect(page.getByText(/^Enter a valid email address/)).toBeVisible()
+      await expect(page.getByLabel('Email')).toBeFocused()
+    },
+  },
+  {
+    name: 'categories-field-errors', mock: signedIn,
+    reach: async (page) => {
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Categories' }).click()
+      await page.getByRole('button', { name: 'Rename Groceries' }).click()
+      await page.getByLabel('New name for Groceries').fill(' ')
+      await page.getByRole('button', { name: 'Save' }).click()
+      await page.getByRole('button', { name: 'Add', exact: true }).click()
+      await expect(page.getByText('Enter a name of 1 to 100 characters')).toHaveCount(2)
+      await page.mouse.move(600, 400)
+    },
+  },
+  {
+    name: 'import-file-too-large', mock: { ...signedIn, maxFileSizeBytes: 10 },
+    reach: async (page) => {
+      await openImportScreen(page)
+      await page.locator('#csv-file').setInputFiles(csv)
+      await expect(page.getByRole('alert')).toContainText('Choose a file of up to 0.0097 KB')
+    },
   },
   {
     name: 'accounts-create-errors', mock: signedIn,

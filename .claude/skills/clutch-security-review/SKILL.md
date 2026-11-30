@@ -34,6 +34,7 @@ Security findings block completion until they are remediated and verified.
 - Enforce every field and rule in the UI, with errors shown there, and again on the server at the earliest opportunity.
 - A server validation failure names each failing field and why, through the established ProblemDetails handling.
 - Validation errors disclose no implementation details.
+- A validation gap is a vulnerability: a field or rule checked on one side only, a rule that differs between UI and server, or a server failure that does not name the field and why. Record every gap found, in any phase (spec, analyze, review), in `specs/vulnerability-roadmap.md` as below, even when the current feature will fix it.
 
 ## Independent review procedure
 
@@ -65,3 +66,14 @@ Append it to `specs/vulnerability-roadmap.md` as an unticked item:
 
 Skip it if an unticked item already covers it. Then tell the user in one line of the report that it
 was added, naming its severity and location.
+
+## Ticking off roadmap items
+
+When a feature fixes an item, tick it at completion review, once its fix is verified:
+
+```markdown
+[x] (<severity>) `<file or type>`: <unchanged text>. Found by <feature folder>; fixed in <feature folder>.
+```
+
+Tick only what the feature fully fixes. If it fixes part of an item, leave it unticked and narrow its
+text to what remains.

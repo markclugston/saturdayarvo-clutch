@@ -27,7 +27,7 @@ public static class CategoryNodeEndpoints
         });
 
         group.MapPost("", async (
-            CreateCategoryNodeRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             CategoryNodeService service,
             CancellationToken cancellationToken) =>
@@ -37,19 +37,25 @@ public static class CategoryNodeEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var name = body.Text("name");
+            var parentId = body.Identifier("parentId");
+            body.ThrowIfWrongTypes();
+
             var item = await service.CreateAsync(
                 ownerUserId,
-                request.ParentId,
-                request.Name,
+                parentId,
+                name,
                 cancellationToken);
             return Results.Created(
                 $"/api/category-nodes/{item.Node.Id}",
                 CategoryNodeResponse.FromItem(item));
-        });
+        })
+        .Accepts<CreateCategoryNodeRequest>("application/json");
 
         group.MapPatch("/{id:guid}", async (
             Guid id,
-            RenameCategoryNodeRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             CategoryNodeService service,
             CancellationToken cancellationToken) =>
@@ -59,9 +65,14 @@ public static class CategoryNodeEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var item = await service.RenameAsync(ownerUserId, id, request.Name, cancellationToken);
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var name = body.Text("name");
+            body.ThrowIfWrongTypes();
+
+            var item = await service.RenameAsync(ownerUserId, id, name, cancellationToken);
             return Results.Ok(CategoryNodeResponse.FromItem(item));
-        });
+        })
+        .Accepts<RenameCategoryNodeRequest>("application/json");
 
         group.MapGet("/{id:guid}/deletion-impact", async (
             Guid id,
@@ -96,6 +107,7 @@ public static class CategoryNodeEndpoints
         return endpoints;
     }
 
+    // The bodies' shapes, for the API description; the endpoints read them.
     private sealed record CreateCategoryNodeRequest(string? Name, Guid? ParentId);
 
     private sealed record RenameCategoryNodeRequest(string? Name);

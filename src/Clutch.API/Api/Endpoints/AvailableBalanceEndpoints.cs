@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Clutch.API.Application.AvailableBalances;
 using Clutch.API.Domain.Accounts;
 
@@ -30,7 +29,7 @@ public static class AvailableBalanceEndpoints
 
         group.MapPost("", async (
             Guid accountId,
-            AvailableBalanceRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             AvailableBalanceService service,
             CancellationToken cancellationToken) =>
@@ -43,10 +42,11 @@ public static class AvailableBalanceEndpoints
             var created = await service.CreateAsync(
                 ownerUserId,
                 accountId,
-                ToCandidate(request),
+                await ReadCandidateAsync(request, cancellationToken),
                 cancellationToken);
             return Results.Created($"/api/accounts/{accountId}/available-balances/{created.Id}", created);
-        });
+        })
+        .Accepts<AvailableBalanceRequest>("application/json");
 
         group.MapDelete("/{availableBalanceId:guid}", async (
             Guid accountId,
@@ -67,27 +67,13 @@ public static class AvailableBalanceEndpoints
         return endpoints;
     }
 
-    private static AvailableBalanceCandidate ToCandidate(AvailableBalanceRequest request) =>
-        new(ReadText(request.BalanceDate), AssetEndpoints.ToDecimal(request.Amount));
-
-    /// <summary>
-    /// Null when the value is not a string, or cannot be decoded as text (a lone surrogate, or bad
-    /// UTF-8), so the validator reports it against its field.
-    /// </summary>
-    private static string? ReadText(JsonElement? element)
+    private static async Task<AvailableBalanceCandidate> ReadCandidateAsync(
+        HttpRequest request,
+        CancellationToken cancellationToken)
     {
-        if (element is not { ValueKind: JsonValueKind.String } text)
-        {
-            return null;
-        }
-
-        try
-        {
-            return text.GetString();
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
+        var body = await JsonBody.ReadAsync(request, cancellationToken);
+        var candidate = new AvailableBalanceCandidate(body.Text("balanceDate"), body.Number("amount"));
+        body.ThrowIfWrongTypes();
+        return candidate;
     }
 }

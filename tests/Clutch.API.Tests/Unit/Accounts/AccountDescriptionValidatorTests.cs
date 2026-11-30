@@ -91,4 +91,55 @@ public sealed class AccountDescriptionValidatorTests
         Assert.False(AccountDescriptionValidator.IsValid(" "));
         Assert.False(AccountDescriptionValidator.IsValid(new string('a', 201)));
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\u0085")]
+    public void Validate_reports_a_blank_description(string? description)
+    {
+        Assert.Equal(AccountDescriptionError.Blank, AccountDescriptionValidator.Validate(description));
+    }
+
+    [Fact]
+    public void Validate_accepts_200_characters_and_reports_201_as_too_long()
+    {
+        Assert.Equal(
+            AccountDescriptionError.None,
+            AccountDescriptionValidator.Validate(new string('a', 200)));
+        Assert.Equal(
+            AccountDescriptionError.TooLong,
+            AccountDescriptionValidator.Validate(new string('a', 201)));
+        Assert.Equal(
+            AccountDescriptionError.TooLong,
+            AccountDescriptionValidator.Validate(" " + new string('a', 200)));
+    }
+
+    [Theory]
+    [InlineData("Visa 4111 1111 1111 1111")]
+    [InlineData("Account number 12345678")]
+    [InlineData("BSB 062-000")]
+    public void Validate_reports_a_financial_identifier(string description)
+    {
+        Assert.Equal(
+            AccountDescriptionError.ContainsIdentifier,
+            AccountDescriptionValidator.Validate(description));
+        Assert.False(AccountDescriptionValidator.IsValid(description));
+    }
+
+    // The browser copy of the rule runs the same samples (src/lib/financialIdentifier.test.ts).
+    [Fact]
+    public void Identifier_detection_agrees_with_the_shared_samples()
+    {
+        var samples = ParitySamples.Read<IdentifierSample[]>("financialIdentifierSamples.json");
+
+        Assert.NotEmpty(samples);
+        Assert.All(samples, sample => Assert.True(
+            sample.ContainsIdentifier
+                == AccountDescriptionValidator.ContainsFinancialIdentifier(sample.Text),
+            $"Expected {sample.ContainsIdentifier} for {System.Text.Json.JsonSerializer.Serialize(sample.Text)}"));
+    }
+
+    private sealed record IdentifierSample(string Text, bool ContainsIdentifier);
 }

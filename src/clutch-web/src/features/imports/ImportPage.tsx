@@ -14,6 +14,7 @@ import {
   confirmImportReview,
   createImportReview,
   getAccountCsvFileConfigurations,
+  getImportFileSizeLimit,
   type CsvFileConfigurationSelection,
   type ImportMapping,
 } from './api'
@@ -68,6 +69,8 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const [headers, setHeaders] = useState<string[] | null>(null)
   const [readingHeaders, setReadingHeaders] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
+  /** The size of the file last chosen, known before its header row has been read. */
+  const [chosenSize, setChosenSize] = useState<number | null>(null)
   const [review, setReview] = useState<ImportReview | null>(null)
   const [confirmDuplicates, setConfirmDuplicates] = useState(false)
   const [importedCount, setImportedCount] = useState<number | null>(null)
@@ -96,6 +99,13 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     gcTime: 0,
   })
   const listed = configurationsQuery.data
+  // If it cannot be read, the size is left to the server.
+  const fileSizeLimitQuery = useQuery({
+    queryKey: ['importFileSizeLimit'],
+    queryFn: getImportFileSizeLimit,
+    // Read afresh on each visit, as an administrator may have changed it.
+    gcTime: 0,
+  })
   // Fixed at the first load, so a later refresh never moves the user's selection. A configuration
   // entered before the list arrived stays a new one.
   if (chosenId === null && listed) {
@@ -121,6 +131,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       setReview(createdReview)
       setFile(null)
       setHeaders(null)
+      setChosenSize(null)
       setConfirmDuplicates(false)
       if (fileInput.current) {
         fileInput.current.value = ''
@@ -302,6 +313,13 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
   }
 
+  const maximumFileSize = fileSizeLimitQuery.data?.maxFileSizeBytes
+  const sizeError = chosenSize !== null && maximumFileSize !== undefined && chosenSize > maximumFileSize
+    ? `Choose a file of up to ${formatFileSize(maximumFileSize)}`
+    : null
+  const shownFileError = sizeError ?? fileError
+  // The header row of a file too large to send is not used.
+  const usableHeaders = sizeError ? null : headers
   const numberFormats = currency.amountFormats.map((format) => format.id)
   // Configurations that could not be retrieved are never offered or shown as selected.
   const configurations = configurationsQuery.isError ? [] : listed?.configurations ?? []
@@ -313,13 +331,13 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   // With nothing selected there is nothing the panel could be equal to.
   const changed = savedFields === null
     || (draft !== null && !isSameConfiguration(draft.fields, savedFields))
-  const fileReady = file !== null && headers !== null
+  const fileReady = file !== null && usableHeaders !== null
   const inputsDisabled = !fileReady || busy
   const canSubmit = fileReady && isStepTwoComplete(fields) && canStart
 
   function validate(): CsvFileConfigurationErrors {
     const errors = validateCsvFileConfiguration(fields, {
-      headerCount: headers?.length ?? null,
+      headerCount: usableHeaders?.length ?? null,
       numberFormats,
       existingNames: otherConfigurationNames(configurations, selected?.id ?? null),
     })
@@ -344,8 +362,8 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     : {}
   const serverMismatch = !sentChanges && isFileMismatch(reviewError)
   // Said of the selected configuration only: changed values are judged on their own fields.
-  const mismatch = !changed && (serverMismatch || (selected?.mapping != null && headers !== null
-    && !isMappingCompatible(selected.mapping, headers, currency.amountFormats)))
+  const mismatch = !changed && (serverMismatch || (selected?.mapping != null && usableHeaders !== null
+    && !isMappingCompatible(selected.mapping, usableHeaders, currency.amountFormats)))
   const reportedOnPicker = sent?.selection.configurationId !== undefined
     && configurationProblemCodes[errorCode(reviewError) ?? ''] !== undefined
   // Errors already shown on a control, or by the mismatch message, are not repeated.
@@ -428,6 +446,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     setFile(null)
     setHeaders(null)
     setReadingHeaders(false)
+    setChosenSize(selectedFile?.size ?? null)
     if (!selectedFile) {
       return
     }
@@ -583,6 +602,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
               <label htmlFor="csv-file">Step 1: Select A CSV File To Import</label>
             </CardTitle>
             <Button
+              aria-describedby={shownFileError ? 'csv-file-error' : undefined}
               disabled={!canStart}
               onClick={() => fileInput.current?.click()}
               type="button"
@@ -593,7 +613,10 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
             <input
               ref={fileInput}
               accept=".csv,text/csv"
-              aria-describedby="csv-file-description"
+              aria-describedby={shownFileError
+                ? 'csv-file-description csv-file-error'
+                : 'csv-file-description'}
+              aria-invalid={shownFileError ? true : undefined}
               className="sr-only"
               disabled={!canStart}
               id="csv-file"
@@ -601,13 +624,15 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
               tabIndex={-1}
               type="file"
             />
-            {file && <p aria-live="polite" className="text-sm">Selected file: {file.name}</p>}
+            {file && !sizeError && (
+              <p aria-live="polite" className="text-sm">Selected file: {file.name}</p>
+            )}
             <p className="text-sm text-fg-secondary" id="csv-file-description">
               Only the header row is read in your browser. The server validates the entire file.
             </p>
           </div>
           {readingHeaders && <p className="text-fg-secondary" role="status">Reading CSV headers…</p>}
-          {fileError && <ErrorMessage>{fileError}</ErrorMessage>}
+          {shownFileError && <ErrorMessage id="csv-file-error">{shownFileError}</ErrorMessage>}
           <CardTitle as="h2">Step 2: Select The Configuration of The CSV File</CardTitle>
           <CsvFileConfigurationPicker
             configurations={configurations}
@@ -642,7 +667,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
             disabled={inputsDisabled}
             errors={errors}
             fields={fields}
-            headers={headers}
+            headers={usableHeaders}
             kind={selected ? (selected.isSystem ? 'system' : 'user') : null}
             onChange={changeFields}
             savedFields={savedFields ?? undefined}
@@ -686,6 +711,15 @@ function getErrorMessage(error: Error): string {
   ].filter(Boolean).join(', ')
 
   return location ? `${message} (${location})` : message
+}
+
+/** In KB below 1 MB, rounded down so a file of the size shown is never refused. */
+function formatFileSize(bytes: number): string {
+  const megabyte = 1024 * 1024
+  const [size, unit] = bytes < megabyte ? [bytes / 1024, 'KB'] : [bytes / megabyte, 'MB']
+  // A very small limit keeps two figures rather than showing as 0.
+  const digits = size < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 }
+  return `${size.toLocaleString('en-US', { ...digits, roundingMode: 'floor' })} ${unit}`
 }
 
 function focusElement(id: string) {

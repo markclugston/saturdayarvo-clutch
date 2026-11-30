@@ -1,9 +1,11 @@
-using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Clutch.API.Api.Endpoints;
+using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Application.Security;
 using Clutch.API.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace Clutch.API.Api.Security;
 
@@ -24,26 +26,34 @@ public static class SecurityEndpoints
         }).AllowAnonymous();
 
         group.MapPost("/register", async (
-            RegisterRequest request,
-            UserManager<ApplicationUser> userManager) =>
+            HttpRequest request,
+            UserManager<ApplicationUser> userManager,
+            IOptions<IdentityOptions> identityOptions,
+            CancellationToken cancellationToken) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Email)
-                || request.Email.Length > 256
-                || !new EmailAddressAttribute().IsValid(request.Email)
-                || string.IsNullOrWhiteSpace(request.Password)
-                || request.Password.Length > 256)
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var email = body.Text("email");
+            var password = body.Text("password");
+            body.ThrowIfWrongTypes();
+
+            // Checked before the account is looked for, so a broken rule answers alike whether or
+            // not the email is registered.
+            var errors = RegistrationValidator.Validate(email, password, identityOptions.Value);
+            if (errors.Count > 0)
             {
-                return Results.Problem(
-                    title: "The registration details are invalid.",
-                    statusCode: StatusCodes.Status400BadRequest);
+                throw new ApiProblemException(
+                    StatusCodes.Status400BadRequest,
+                    "The registration details are invalid.",
+                    "Correct the highlighted fields and try again.",
+                    errors);
             }
 
             var user = new ApplicationUser
             {
-                UserName = request.Email,
-                Email = request.Email,
+                UserName = email,
+                Email = email,
             };
-            var result = await userManager.CreateAsync(user, request.Password);
+            var result = await userManager.CreateAsync(user, password!);
             if (!result.Succeeded)
             {
                 return Results.Problem(
@@ -53,7 +63,8 @@ public static class SecurityEndpoints
             }
 
             return Results.Created("/api/security/session", new RegistrationResponse(user.Id));
-        }).AllowAnonymous().RequireRateLimiting(SecurityRateLimits.RegistrationPolicy);
+        }).AllowAnonymous().RequireRateLimiting(SecurityRateLimits.RegistrationPolicy)
+            .Accepts<RegisterRequest>("application/json");
 
         group.MapGet("/session", async (
             ClaimsPrincipal principal,
@@ -76,21 +87,28 @@ public static class SecurityEndpoints
         }).RequireAuthorization();
 
         group.MapPost("/login", async (
-            LoginRequest request,
+            HttpRequest request,
             UserManager<ApplicationUser> userManager,
-            SignInManager<ApplicationUser> signInManager) =>
+            SignInManager<ApplicationUser> signInManager,
+            CancellationToken cancellationToken) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Email)
-                || request.Email.Length > 256
-                || string.IsNullOrWhiteSpace(request.Password)
-                || request.Password.Length > 256)
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var email = body.Text("email");
+            var password = body.Text("password");
+
+            // A wrong-typed value gets the same failure as any other: sign-in names no field.
+            if (body.HasWrongTypes
+                || string.IsNullOrWhiteSpace(email)
+                || email.Length > RegistrationValidator.MaximumLength
+                || string.IsNullOrWhiteSpace(password)
+                || password.Length > RegistrationValidator.MaximumLength)
             {
                 return Results.Problem(
                     title: "The sign-in details are invalid.",
                     statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var user = await userManager.FindByEmailAsync(request.Email);
+            var user = await userManager.FindByEmailAsync(email);
             if (user is null)
             {
                 return Results.Problem(
@@ -100,7 +118,7 @@ public static class SecurityEndpoints
 
             var result = await signInManager.PasswordSignInAsync(
                 user,
-                request.Password,
+                password,
                 isPersistent: false,
                 lockoutOnFailure: true);
             if (!result.Succeeded)
@@ -111,7 +129,8 @@ public static class SecurityEndpoints
             }
 
             return Results.NoContent();
-        }).AllowAnonymous().RequireRateLimiting(SecurityRateLimits.SignInPolicy);
+        }).AllowAnonymous().RequireRateLimiting(SecurityRateLimits.SignInPolicy)
+            .Accepts<LoginRequest>("application/json");
 
         group.MapPost("/logout", async (SignInManager<ApplicationUser> signInManager) =>
         {
@@ -124,6 +143,7 @@ public static class SecurityEndpoints
 
     private sealed record CsrfTokenResponse(string RequestToken);
 
+    // The bodies' shapes, for the API description; the endpoints read them.
     private sealed record RegisterRequest(string Email, string Password);
 
     private sealed record LoginRequest(string Email, string Password);

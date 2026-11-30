@@ -6,6 +6,7 @@ import {
   createImportReview,
   deleteCsvFileConfiguration,
   getAccountCsvFileConfigurations,
+  getImportFileSizeLimit,
   getImportStatus,
   type ImportMapping,
 } from './api'
@@ -288,6 +289,25 @@ it('deletes one configuration by its ID', async () => {
     `/api/csv-file-configurations/${configurationId}`,
     expect.objectContaining({ method: 'DELETE' }),
   )
+})
+
+it('reads the maximum file size', async () => {
+  const fetchMock = vi.fn(async () => Response.json({ maxFileSizeBytes: 10485760 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await expect(getImportFileSizeLimit()).resolves.toEqual({ maxFileSizeBytes: 10485760 })
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/import-limits/file-size',
+    expect.objectContaining({ method: 'GET', credentials: 'same-origin' }),
+  )
+})
+
+it('refuses a maximum file size it cannot use', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ maxFileSizeBytes: 0 })))
+
+  await expect(getImportFileSizeLimit()).rejects.toMatchObject({
+    problem: { title: 'The server returned an invalid response.' },
+  })
 })
 
 it('preserves why a configuration could not be deleted', async () => {

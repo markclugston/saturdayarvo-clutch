@@ -1,0 +1,11 @@
+[
+  { "left": "Groceries", "right": "groceries", "same": true },
+  { "left": "FOOD", "right": "Food", "same": true },
+  { "left": "Café", "right": "CAFÉ", "same": true },
+  { "left": "Σίγμα", "right": "ΣΊΓΜΑ", "same": true },
+  { "left": "Food", "right": "Foods", "same": false },
+  { "left": "Café", "right": "Cafe", "same": false },
+  { "left": "straße", "right": "STRASSE", "same": false },
+  { "left": "ı", "right": "I", "same": false },
+  { "left": "ſ", "right": "S", "same": false }
+]

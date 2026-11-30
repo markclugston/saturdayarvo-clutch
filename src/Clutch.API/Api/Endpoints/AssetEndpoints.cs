@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Security.Claims;
-using System.Text.Json;
 using Clutch.API.Application.Assets;
 using Clutch.API.Domain.Assets;
 
@@ -31,7 +29,7 @@ public static class AssetEndpoints
         });
 
         group.MapPost("", async (
-            AssetRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             AssetService service,
             CancellationToken cancellationToken) =>
@@ -41,13 +39,15 @@ public static class AssetEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var asset = await service.CreateAsync(ownerUserId, request.ToCandidate(), cancellationToken);
+            var (candidate, _) = await ReadRequestAsync(request, cancellationToken);
+            var asset = await service.CreateAsync(ownerUserId, candidate, cancellationToken);
             return Results.Created($"/api/assets/{asset.Id}", asset);
-        });
+        })
+        .Accepts<AssetRequest>("application/json");
 
         group.MapPut("/{id:guid}", async (
             Guid id,
-            AssetRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             AssetService service,
             CancellationToken cancellationToken) =>
@@ -57,14 +57,16 @@ public static class AssetEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            var (candidate, editId) = await ReadRequestAsync(request, cancellationToken);
             var asset = await service.SaveAsync(
                 ownerUserId,
                 id,
-                ParseId(request.EditId),
-                request.ToCandidate(),
+                ParseId(editId),
+                candidate,
                 cancellationToken);
             return Results.Ok(asset);
-        });
+        })
+        .Accepts<AssetRequest>("application/json");
 
         group.MapDelete("/{id:guid}", async (
             Guid id,
@@ -174,49 +176,36 @@ public static class AssetEndpoints
     private static Guid? ParseId(string? value) =>
         Guid.TryParse(value, out var id) && id != Guid.Empty ? id : null;
 
-    // Values arrive as raw JSON and ids and dates as text, so a badly shaped one becomes a field
-    // error from the validator rather than a generic JSON error.
+    /// <summary>
+    /// The asset in the body and the edit id sent with it, once every value has the right type.
+    /// </summary>
+    private static async Task<(AssetCandidate Candidate, string? EditId)> ReadRequestAsync(
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var body = await JsonBody.ReadAsync(request, cancellationToken);
+        var candidate = new AssetCandidate(
+            body.Text("name"),
+            body.Text("description"),
+            body.Text("currencyCode"),
+            body.List(
+                "valuations",
+                item => new ValuationCandidate(
+                    item?.Text("id"),
+                    item?.Number("value"),
+                    item?.Text("valuationDate"))) ?? []);
+        var editId = body.Text("editId");
+        body.ThrowIfWrongTypes();
+        return (candidate, editId);
+    }
+
+    // The body's shape, for the API description; ReadRequestAsync reads it.
     private sealed record AssetRequest(
         string? Name,
         string? Description,
         string? CurrencyCode,
         List<ValuationRequest?>? Valuations,
-        string? EditId)
-    {
-        public AssetCandidate ToCandidate() =>
-            new(
-                Name,
-                Description,
-                CurrencyCode,
-                (Valuations ?? [])
-                    .Select(item => item is null
-                        ? new ValuationCandidate(null, null, null)
-                        : new ValuationCandidate(item.Id, ToDecimal(item.Value), item.ValuationDate))
-                    .ToList());
-    }
+        string? EditId);
 
-    private sealed record ValuationRequest(string? Id, JsonElement? Value, string? ValuationDate);
-
-    // Shared with the available balance endpoints.
-    internal static decimal? ToDecimal(JsonElement? element)
-    {
-        if (element is not { ValueKind: JsonValueKind.Number } number)
-        {
-            return null;
-        }
-
-        if (number.TryGetDecimal(out var value))
-        {
-            return value;
-        }
-
-        // Too large (or too small) for decimal: keep the sign so it fails the matching bound.
-        return double.TryParse(
-            number.GetRawText(),
-            NumberStyles.Float,
-            CultureInfo.InvariantCulture,
-            out var approximate) && Math.Abs(approximate) < 1
-            ? 0m
-            : number.GetRawText().StartsWith('-') ? decimal.MinValue : decimal.MaxValue;
-    }
+    private sealed record ValuationRequest(string? Id, decimal? Value, string? ValuationDate);
 }

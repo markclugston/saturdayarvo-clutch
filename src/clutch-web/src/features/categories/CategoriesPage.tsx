@@ -1,6 +1,7 @@
 import { Feather, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
@@ -11,15 +12,15 @@ import {
   getCategoryNodes,
   renameCategoryNode,
 } from './api'
+import { maximumNameLength, siblingNames, validateCategoryName } from './categoryNameValidation'
 import { DeleteCategoryDialog } from './DeleteCategoryDialog'
-import { getErrorMessage } from './getErrorMessage'
-
-const maxNameLength = 100
+import { getErrorMessage, getNameError, namesNoField } from './getErrorMessage'
 
 export function CategoriesPage() {
   const queryClient = useQueryClient()
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [renameError, setRenameError] = useState<string>()
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const renameButtons = useRef(new Map<string, HTMLButtonElement>())
   const lastRenamedId = useRef<string | null>(null)
@@ -64,9 +65,33 @@ export function CategoriesPage() {
     },
   })
 
+  /** Shows the error and moves to the name field, which then reads its message out. */
+  function showRenameError(id: string, found: string | undefined) {
+    // Rendered first, so the field is already described by its message when it takes focus.
+    flushSync(() => setRenameError(found))
+    if (found) {
+      document.getElementById(`rename-${id}`)?.focus()
+    }
+  }
+
   function submitRename(event: FormEvent<HTMLFormElement>, node: CategoryNode) {
     event.preventDefault()
-    renameMutation.mutate({ id: node.id, value: renameValue })
+    if (renameMutation.isPending) {
+      return
+    }
+
+    const siblings = siblingNames(nodesQuery.data ?? [], node.parentId, node.id)
+    const found = validateCategoryName(renameValue, siblings)
+    showRenameError(node.id, found)
+    if (found) {
+      renameMutation.reset()
+      return
+    }
+
+    renameMutation.mutate(
+      { id: node.id, value: renameValue },
+      { onError: (error) => showRenameError(node.id, getNameError(error)) },
+    )
   }
 
   if (nodesQuery.isPending) {
@@ -132,20 +157,26 @@ export function CategoriesPage() {
                   >
                   <form
                     className="flex flex-wrap items-center gap-2"
+                    noValidate
                     onSubmit={(event) => submitRename(event, node)}
                   >
                     <label className="sr-only" htmlFor={`rename-${node.id}`}>
                       New name for {node.name}
                     </label>
                     <input
+                      aria-describedby={renameError ? `rename-${node.id}-error` : undefined}
+                      aria-invalid={renameError ? true : undefined}
                       id={`rename-${node.id}`}
                       autoComplete="off"
                       autoFocus
                       className="max-w-full min-w-0 rounded-control bg-raised px-3 py-1 text-fg focus-visible:focus-ring"
-                      maxLength={maxNameLength}
+                      maxLength={maximumNameLength}
                       required
                       value={renameValue}
-                      onChange={(event) => setRenameValue(event.currentTarget.value)}
+                      onChange={(event) => {
+                        setRenameValue(event.currentTarget.value)
+                        setRenameError(undefined)
+                      }}
                     />
                     <Button
                       disabled={renameMutation.isPending}
@@ -165,7 +196,12 @@ export function CategoriesPage() {
                     >
                       Cancel
                     </Button>
-                    {renameMutation.isError && (
+                    {renameError && (
+                      <ErrorMessage className="basis-full" id={`rename-${node.id}-error`}>
+                        {renameError}
+                      </ErrorMessage>
+                    )}
+                    {renameMutation.isError && namesNoField(renameMutation.error) && (
                       <ErrorMessage>{getErrorMessage(renameMutation.error)}</ErrorMessage>
                     )}
                   </form>
@@ -185,6 +221,7 @@ export function CategoriesPage() {
                       aria-label={`Rename ${node.name}`}
                       onClick={() => {
                         renameMutation.reset()
+                        setRenameError(undefined)
                         setRenamingId(node.id)
                         setRenameValue(node.name)
                       }}

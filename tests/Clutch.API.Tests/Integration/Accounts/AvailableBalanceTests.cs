@@ -69,11 +69,9 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
     [Trait("Category", "SqlServer")]
     [InlineData("{}", "Enter an amount", "Enter a valid date")]
     [InlineData("""{"balanceDate":null,"amount":null}""", "Enter an amount", "Enter a valid date")]
-    [InlineData("""{"balanceDate":20260101,"amount":"12.50"}""", "Enter an amount", "Enter a valid date")]
-    [InlineData("""{"balanceDate":{},"amount":[1]}""", "Enter an amount", "Enter a valid date")]
     [InlineData("""{"balanceDate":"2999-01-01","amount":1.005}""", "Enter at most 2 decimal places", "Enter a date that is not in the future")]
-    [InlineData("""{"balanceDate":"01/01/2026","amount":1e400}""", "Enter an amount between -999,999,999,999.99 and 999,999,999,999.99", "Enter a valid date")]
-    [InlineData("""{"balanceDate":"","amount":-1e400}""", "Enter an amount between -999,999,999,999.99 and 999,999,999,999.99", "Enter a valid date")]
+    [InlineData("""{"balanceDate":"01/01/2026","amount":1000000000000}""", "Enter an amount between -999,999,999,999.99 and 999,999,999,999.99", "Enter a valid date")]
+    [InlineData("""{"balanceDate":"","amount":-1000000000000}""", "Enter an amount between -999,999,999,999.99 and 999,999,999,999.99", "Enter a valid date")]
     public async Task Invalid_input_names_each_field_and_stores_nothing(
         string json,
         string amountMessage,
@@ -94,7 +92,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
     [Trait("Category", "SqlServer")]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_date_that_is_not_text_is_rejected_as_invalid_and_stores_nothing(bool badByte)
+    public async Task A_date_that_cannot_be_decoded_makes_the_body_invalid_and_stores_nothing(bool badByte)
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var description = $"Undecodable date account x{Guid.NewGuid():N}";
@@ -102,7 +100,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
 
         using var response = await PostUndecodableDateAsync(client, accountId, badByte);
 
-        await AssertErrorsAsync(response, ("balanceDate", "Enter a valid date"));
+        await WrongTypeTestSupport.AssertMalformedAsync(response);
         Assert.Empty(await ListAsync(client, accountId));
         Assert.Empty(await AuditsAsync(description));
     }

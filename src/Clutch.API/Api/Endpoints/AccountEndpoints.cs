@@ -35,7 +35,7 @@ public static class AccountEndpoints
         });
 
         group.MapPost("", async (
-            CreateAccountRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             AccountService accountService,
             CancellationToken cancellationToken) =>
@@ -46,15 +46,21 @@ public static class AccountEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var description = body.Text("description");
+            var currencyCode = body.Text("currencyCode");
+            body.ThrowIfWrongTypes();
+
             var account = await accountService.CreateAsync(
                 ownerUserId,
-                request.Description,
-                request.CurrencyCode,
+                description,
+                currencyCode,
                 cancellationToken);
             return Results.Created(
                 $"/api/accounts/{account.Id}",
                 AccountResponse.FromDomain(account));
-        });
+        })
+        .Accepts<CreateAccountRequest>("application/json");
 
         group.MapGet("/{accountId:guid}", async (
             Guid accountId,
@@ -76,7 +82,7 @@ public static class AccountEndpoints
 
         group.MapPatch("/{accountId:guid}", async (
             Guid accountId,
-            UpdateAccountDescriptionRequest request,
+            HttpRequest request,
             ClaimsPrincipal principal,
             AccountService accountService,
             CancellationToken cancellationToken) =>
@@ -87,17 +93,23 @@ public static class AccountEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var description = body.Text("description");
+            body.ThrowIfWrongTypes();
+
             var account = await accountService.UpdateDescriptionAsync(
                 ownerUserId,
                 accountId,
-                request.Description,
+                description,
                 cancellationToken);
             return Results.Ok(AccountResponse.FromDomain(account));
-        });
+        })
+        .Accepts<UpdateAccountDescriptionRequest>("application/json");
 
         return endpoints;
     }
 
+    // The bodies' shapes, for the API description; the endpoints read them.
     private sealed record CreateAccountRequest(string? Description, string? CurrencyCode);
 
     private sealed record UpdateAccountDescriptionRequest(string? Description);

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
@@ -10,6 +11,7 @@ import { parseDate } from '@/features/mortgages/repaymentDates'
 import { ApiError } from '@/lib/api/client'
 import type { Account, AvailableBalanceItem, Currency } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
+import { maximumDescriptionLength, validateAccountDescription } from './accountDescriptionValidation'
 import { updateAccountDescription } from './api'
 import { useAvailableBalances, useCreateAvailableBalance } from './useAvailableBalances'
 
@@ -65,17 +67,25 @@ export function AccountDetailsForm({ account, currency }: AccountDetailsFormProp
     setErrors((current) => ({ ...current, [field]: undefined }))
   }
 
+  /** Shows the errors and moves to the first failing field, which then reads its message out. */
+  function showErrors(form: HTMLFormElement, update: (current: FieldErrors) => FieldErrors) {
+    // Rendered first, so the field is already described by its message when it takes focus.
+    flushSync(() => setErrors(update))
+    form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending || (!descriptionChanged && !balanceEntered)) {
       return
     }
 
+    const form = event.currentTarget
     const found: FieldErrors = {
-      ...(descriptionChanged ? validateDescription(displayedDescription) : {}),
+      description: descriptionChanged ? validateAccountDescription(displayedDescription) : undefined,
       ...(balanceEntered ? validateBalance(balance, today, balances.data ?? []) : {}),
     }
-    setErrors(found)
+    showErrors(form, () => found)
     if (hasErrors(found)) {
       updateDescription.reset()
       createBalance.reset()
@@ -84,7 +94,10 @@ export function AccountDetailsForm({ account, currency }: AccountDetailsFormProp
 
     if (descriptionChanged) {
       updateDescription.mutate(displayedDescription, {
-        onError: (error) => setErrors((current) => ({ ...current, ...serverFieldErrors(error, ['description']) })),
+        onError: (error) => showErrors(form, (current) => ({
+          ...current,
+          ...serverFieldErrors(error, ['description']),
+        })),
       })
     } else {
       updateDescription.reset()
@@ -95,7 +108,7 @@ export function AccountDetailsForm({ account, currency }: AccountDetailsFormProp
         { balanceDate: balance.balanceDate, amount: Number(balance.amount) },
         {
           onSuccess: () => setBalance(emptyBalance),
-          onError: (error) => setErrors((current) => ({
+          onError: (error) => showErrors(form, (current) => ({
             ...current,
             ...serverFieldErrors(error, ['balanceDate', 'amount']),
           })),
@@ -118,7 +131,7 @@ export function AccountDetailsForm({ account, currency }: AccountDetailsFormProp
         error={errors.description}
         id="edit-account-description"
         label="Account Description"
-        maxLength={200}
+        maxLength={maximumDescriptionLength}
         onChange={(event) => {
           setDescription(event.currentTarget.value)
           setErrors((current) => ({ ...current, description: undefined }))
@@ -166,11 +179,6 @@ function formatEntry(raw: string, currencyCode: string): string {
   }
   // `-.5` and `12.` are amounts; the formatter wants `-0.5` and `12`.
   return formatCurrencyAmount(raw.replace(/^(-?)\./, '$10.').replace(/\.$/, ''), currencyCode)
-}
-
-// The server checks the rest (sensitive identifiers); its message then shows on the field.
-function validateDescription(description: string): FieldErrors {
-  return description.trim() === '' ? { description: 'Enter an account description' } : {}
 }
 
 // The server's rules (contracts/available-balances.md). The amount field already refuses more

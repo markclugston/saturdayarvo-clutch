@@ -2,6 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace Clutch.API.Domain.Accounts;
 
+public enum AccountDescriptionError
+{
+    None,
+    Blank,
+    TooLong,
+    ContainsIdentifier,
+}
+
 public static class AccountDescriptionValidator
 {
     public const int MaximumLength = 200;
@@ -23,14 +31,25 @@ public static class AccountDescriptionValidator
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
-    public static bool IsValid(string? description)
+    public static bool IsValid(string? description) =>
+        Validate(description) == AccountDescriptionError.None;
+
+    /// <summary>The first rule the description breaks.</summary>
+    public static AccountDescriptionError Validate(string? description)
     {
-        if (string.IsNullOrWhiteSpace(description) || description.Length > MaximumLength)
+        if (string.IsNullOrWhiteSpace(description))
         {
-            return false;
+            return AccountDescriptionError.Blank;
         }
 
-        return !ContainsFinancialIdentifier(description);
+        if (description.Length > MaximumLength)
+        {
+            return AccountDescriptionError.TooLong;
+        }
+
+        return ContainsFinancialIdentifier(description)
+            ? AccountDescriptionError.ContainsIdentifier
+            : AccountDescriptionError.None;
     }
 
     public static bool ContainsFinancialIdentifier(string value) =>

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api/client'
@@ -76,22 +76,185 @@ describe('CategoriesPage', () => {
     await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue(''))
   })
 
-  it('creates a category under the chosen parent and surfaces duplicate errors', async () => {
+  async function renderAddForm() {
     const user = userEvent.setup()
-    vi.mocked(createCategoryNode).mockRejectedValue(new ApiError(409, {
-      title: 'Duplicate',
-      detail: 'A sibling with that name already exists.',
-      status: 409,
-    }))
     renderWithQueryClient(<AddCategoryForm />)
-
     await screen.findByRole('option', { name: /Food/ })
-    await user.selectOptions(screen.getByLabelText('Parent'), 'g1')
-    await user.type(screen.getByLabelText('Name'), 'Groceries')
-    await user.click(screen.getByRole('button', { name: 'Add' }))
+    return {
+      user,
+      name: screen.getByLabelText('Name'),
+      parent: screen.getByLabelText('Parent'),
+      add: screen.getByRole('button', { name: 'Add' }),
+    }
+  }
 
-    await waitFor(() => expect(createCategoryNode).toHaveBeenCalledWith('Groceries', 'g1'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('already exists')
+  it.each([
+    ['', '', 'Enter a name of 1 to 100 characters'],
+    ['', '   ', 'Enter a name of 1 to 100 characters'],
+    ['', 'a'.repeat(101), 'Enter a name of 1 to 100 characters'],
+    ['', 'food', 'Another item in the same place already has this name'],
+    ['g1', 'groceries', 'Another item in the same place already has this name'],
+  ])('rejects a new name under "%s" on the field and sends nothing: %j', async (parentId, typed, message) => {
+    const { user, name, parent, add } = await renderAddForm()
+    await user.selectOptions(parent, parentId)
+    // Set directly, as `maxLength` stops typing past 100 characters.
+    fireEvent.change(name, { target: { value: typed } })
+
+    await user.click(add)
+
+    expect(name).toHaveAccessibleDescription(message)
+    expect(name).toBeInvalid()
+    expect(name).toHaveFocus()
+    expect(name).toHaveValue(typed)
+    expect(createCategoryNode).not.toHaveBeenCalled()
+  })
+
+  it('clears the name error when the name or the parent changes', async () => {
+    const { user, name, parent, add } = await renderAddForm()
+    await user.type(name, 'Food')
+    await user.click(add)
+    expect(name).toBeInvalid()
+
+    await user.selectOptions(parent, 'g1')
+    expect(name).not.toBeInvalid()
+
+    await user.selectOptions(parent, '')
+    await user.click(add)
+    await user.type(name, 's')
+    expect(name).not.toBeInvalid()
+    expect(createCategoryNode).not.toHaveBeenCalled()
+  })
+
+  it('accepts a name used under another parent', async () => {
+    vi.mocked(createCategoryNode).mockResolvedValue(groceries)
+    const { user, name, parent, add } = await renderAddForm()
+    await user.selectOptions(parent, 'g2')
+    await user.type(name, 'Groceries')
+
+    await user.click(add)
+
+    await waitFor(() => expect(createCategoryNode).toHaveBeenCalledWith('Groceries', 'g2'))
+  })
+
+  it.each([
+    [400, 'Enter a name of 1 to 100 characters.'],
+    [409, 'Another item in the same place already has this name.'],
+  ])('shows the server’s %i name error on the field when adding', async (status, message) => {
+    vi.mocked(createCategoryNode).mockRejectedValue(new ApiError(status, {
+      status,
+      detail: 'The request was refused.',
+      errors: { name: [message] },
+    }))
+    const { user, name, parent, add } = await renderAddForm()
+    await user.selectOptions(parent, 'g1')
+    await user.type(name, 'Takeaway')
+
+    await user.click(add)
+
+    await waitFor(() => expect(name).toHaveAccessibleDescription(message))
+    expect(name).toBeInvalid()
+    expect(name).toHaveFocus()
+    expect(name).toHaveValue('Takeaway')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows an add failure that names no field for the whole form', async () => {
+    vi.mocked(createCategoryNode).mockRejectedValue(new ApiError(404, {
+      detail: 'The parent does not exist or is not available to this user.',
+    }))
+    const { user, name, add } = await renderAddForm()
+    await user.type(name, 'Travel')
+
+    await user.click(add)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The parent does not exist')
+    expect(name).not.toBeInvalid()
+    expect(name).toHaveValue('Travel')
+  })
+
+  async function startRename() {
+    const user = userEvent.setup()
+    renderWithQueryClient(<CategoriesPage />)
+    await user.click(await screen.findByRole('button', { name: 'Rename Home' }))
+    return {
+      user,
+      input: screen.getByLabelText('New name for Home'),
+      save: screen.getByRole('button', { name: 'Save' }),
+    }
+  }
+
+  it.each([
+    ['', 'Enter a name of 1 to 100 characters'],
+    ['   ', 'Enter a name of 1 to 100 characters'],
+    ['a'.repeat(101), 'Enter a name of 1 to 100 characters'],
+    ['FOOD', 'Another item in the same place already has this name'],
+  ])('rejects the rename %j on the field and sends nothing', async (typed, message) => {
+    const { user, input, save } = await startRename()
+    fireEvent.change(input, { target: { value: typed } })
+
+    await user.click(save)
+
+    expect(input).toHaveAccessibleDescription(message)
+    expect(input).toBeInvalid()
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue(typed)
+    expect(renameCategoryNode).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: 'Garden' } })
+    expect(input).not.toBeInvalid()
+    expect(input).not.toHaveAccessibleDescription()
+  })
+
+  it('allows an item to keep its own name in another case', async () => {
+    vi.mocked(renameCategoryNode).mockResolvedValue(groceries)
+    const { user, input, save } = await startRename()
+    await user.clear(input)
+    await user.type(input, 'HOME')
+
+    await user.click(save)
+
+    await waitFor(() => expect(renameCategoryNode).toHaveBeenCalledWith('g2', 'HOME'))
+  })
+
+  it.each([
+    [400, 'Enter a name of 1 to 100 characters.'],
+    [409, 'Another item in the same place already has this name.'],
+  ])('shows the server’s %i name error on the field when renaming', async (status, message) => {
+    vi.mocked(renameCategoryNode).mockRejectedValue(new ApiError(status, {
+      status,
+      detail: 'The request was refused.',
+      errors: { name: [message] },
+    }))
+    const { user, input, save } = await startRename()
+    await user.clear(input)
+    await user.type(input, 'House')
+
+    await user.click(save)
+
+    await waitFor(() => expect(input).toHaveAccessibleDescription(message))
+    expect(input).toBeInvalid()
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('House')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Rename Home' }))
+    expect(screen.getByLabelText('New name for Home')).not.toBeInvalid()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows a rename failure that names no field for the whole editor', async () => {
+    vi.mocked(renameCategoryNode).mockRejectedValue(new ApiError(404, {
+      detail: 'The item does not exist or is not available to this user.',
+    }))
+    const { user, input, save } = await startRename()
+    await user.type(input, 's')
+
+    await user.click(save)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The item does not exist')
+    expect(input).not.toBeInvalid()
+    expect(input).toHaveValue('Homes')
   })
 
   it('renames an item', async () => {

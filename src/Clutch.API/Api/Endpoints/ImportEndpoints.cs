@@ -10,6 +10,20 @@ public static class ImportEndpoints
 
     public static IEndpointRouteBuilder MapImportEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        // Any signed-in user may read this one limit, to check a file before sending it. The other
+        // limits stay with the administrator endpoint.
+        endpoints.MapGet(
+            "/api/import-limits/file-size",
+            async (
+                ImportLimitSettingsService settingsService,
+                CancellationToken cancellationToken) =>
+            {
+                var limits = await settingsService.GetAsync(cancellationToken);
+                return Results.Ok(new ImportFileSizeLimitResponse(limits.MaxFileSizeBytes));
+            })
+            .WithTags("Imports")
+            .RequireAuthorization();
+
         endpoints.MapGet(
             "/api/accounts/{accountId:guid}/csv-file-configurations",
             async (
@@ -245,6 +259,8 @@ public static class ImportEndpoints
     }
 
     private sealed record ConfirmImportRequest(bool ConfirmPossibleDuplicates);
+
+    private sealed record ImportFileSizeLimitResponse(int MaxFileSizeBytes);
 
     // Null when the field is absent, which differs from a field sent empty.
     private static string? FormValue(IFormCollection form, string name) =>

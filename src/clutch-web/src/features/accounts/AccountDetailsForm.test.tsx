@@ -180,19 +180,53 @@ describe('AccountDetailsForm', () => {
     expect(updateAccountDescription).not.toHaveBeenCalled()
   })
 
-  it('rejects a blank description and saves nothing', async () => {
+  it.each([
+    ['only spaces', '   ', 'Enter an account description'],
+    ['a card number', 'Visa 4111 1111 1111 1111', 'Remove account and card numbers from the description'],
+    ['a labelled account number', 'Account 12345678', 'Remove account and card numbers from the description'],
+    ['more than 200 characters', 'a'.repeat(201), 'Enter a description of up to 200 characters'],
+  ])('rejects a description of %s on the field and saves nothing', async (_name, typed, message) => {
     const { user, description, amount, save, enterDate } = setup()
-    await user.clear(description)
-    await user.type(description, '   ')
+    // Set directly, as `maxLength` stops typing past 200 characters.
+    fireEvent.change(description, { target: { value: typed } })
     enterDate('2026-01-31')
     await user.type(amount, '1')
 
     await user.click(save)
 
-    expect(description).toHaveAccessibleDescription('Enter an account description')
+    expect(description).toHaveAccessibleDescription(message)
     expect(description).toBeInvalid()
+    expect(description).toHaveFocus()
+    expect(description).toHaveValue(typed)
     expect(updateAccountDescription).not.toHaveBeenCalled()
     expect(createAvailableBalance).not.toHaveBeenCalled()
+  })
+
+  it('focuses the first failing field when only the balance is wrong', async () => {
+    const { user, date, amount, save } = setup()
+    await user.type(amount, '1')
+
+    await user.click(save)
+
+    expect(date).toHaveFocus()
+  })
+
+  it('shows the server’s description error on the field and keeps the typed text', async () => {
+    vi.mocked(updateAccountDescription).mockRejectedValue(new ApiError(400, {
+      errors: { description: ['Remove account and card numbers from the description.'] },
+    }))
+    const { user, description, save } = setup()
+    await user.clear(description)
+    await user.type(description, 'Household')
+
+    await user.click(save)
+
+    await waitFor(() => expect(description).toHaveAccessibleDescription(
+      'Remove account and card numbers from the description.',
+    ))
+    expect(description).toHaveFocus()
+    expect(description).toHaveValue('Household')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -250,7 +284,8 @@ describe('AccountDetailsForm', () => {
     }))
     const { user, description, date, amount, save, enterDate } = setup()
     await user.clear(description)
-    await user.type(description, 'Card 4111 1111 1111 1111')
+    // The browser accepts this text, so the server is asked and rejects it.
+    await user.type(description, 'Household')
     enterDate('2026-01-31')
     await user.type(amount, '12')
 
@@ -261,7 +296,7 @@ describe('AccountDetailsForm', () => {
     await waitFor(() => expect(description).toHaveAccessibleDescription(
       'Enter a valid description without sensitive identifiers.',
     ))
-    expect(description).toHaveValue('Card 4111 1111 1111 1111')
+    expect(description).toHaveValue('Household')
     expect(date).toHaveValue('2026-01-31')
     expect(amount).toHaveValue(formatCurrencyAmount('12', 'AUD'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()

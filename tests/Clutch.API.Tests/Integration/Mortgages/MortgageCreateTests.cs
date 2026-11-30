@@ -103,7 +103,7 @@ public sealed class MortgageCreateTests(SqlServerFixture fixture)
             (await ErrorsFor(Body(paymentFrequency: "Daily")))["paymentFrequency"][0]);
         Assert.Equal(
             "Enter a opening balance greater than 0",
-            (await ErrorsFor(Body(openingBalance: "abc")))["openingBalance"][0]);
+            (await ErrorsFor(Body(openingBalance: 0m)))["openingBalance"][0]);
         Assert.Equal(
             "Enter a opening balance up to 999,999,999,999.99",
             (await ErrorsFor(Body(openingBalance: 1000000000000.00m)))["openingBalance"][0]);
@@ -115,31 +115,16 @@ public sealed class MortgageCreateTests(SqlServerFixture fixture)
                 new { newInterestRate = 5m, effectiveDate = "not a date" },
             })))["interestRateChanges[1].effectiveDate"][0]);
 
-        // Numbers too large for decimal are sent as raw JSON.
-        async Task<Dictionary<string, string[]>> RawErrors(string json)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/mortgages")
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json"),
-            };
-            using var token = await client.GetAsync("/api/security/csrf-token");
-            var text = await token.Content.ReadAsStringAsync();
-            request.Headers.Add("X-CSRF-TOKEN", System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("requestToken").GetString());
-            using var response = await client.SendAsync(request);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            return (await ProblemAsync(response)).Errors!;
-        }
-
-        var hugePeriods = await RawErrors(
-            """{"name":"A","openingBalance":10,"duration":1e30,"disbursalDate":"2000-01-01","paymentFrequency":"Monthly","interestRateChanges":[{"newInterestRate":5,"effectiveDate":"2000-01-01"}]}""");
+        // Large numbers that can still be stored are judged by the rules.
         Assert.Equal(
             "The final repayment date would be later than 31 Dec 9999",
-            hugePeriods["duration"][0]);
-        var hugeRate = await RawErrors(
-            """{"name":"A","openingBalance":10,"duration":12,"disbursalDate":"2000-01-01","paymentFrequency":"Monthly","interestRateChanges":[{"newInterestRate":1e30,"effectiveDate":"2000-01-01"}]}""");
+            (await ErrorsFor(Body(duration: 10_000_000_000m)))["duration"][0]);
         Assert.Equal(
             "Enter an interest rate from 0 to 100",
-            hugeRate["interestRateChanges[0].newInterestRate"][0]);
+            (await ErrorsFor(Body(rates: new[]
+            {
+                new { newInterestRate = 1_000_000m, effectiveDate = "2000-01-01" },
+            })))["interestRateChanges[0].newInterestRate"][0]);
     }
 
     [Fact]

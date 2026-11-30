@@ -18,6 +18,8 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Sign-in, session and CSRF endpoints | `src/Clutch.API/Api/Security/` |
 | Sign-in and registration rate limits; request body size limits per endpoint | `src/Clutch.API/Api/Security/SecurityRateLimits.cs`; `src/Clutch.API/Api/Endpoints/RequestBodyLimit.cs` |
 | Error responses (ProblemDetails) | `src/Clutch.API/Api/ProblemDetails/` |
+| Request bodies read value by value, so a wrong-typed one names its field | `src/Clutch.API/Api/Endpoints/JsonBody.cs` |
+| Samples that hold a browser validation rule to its server copy | `src/clutch-web/src/test/*Samples.json`, read by .NET tests through `tests/Clutch.API.Tests/ParitySamples.cs` |
 | Endpoint pattern | any file in `src/Clutch.API/Api/Endpoints/` |
 | Use cases, metrics per area | `src/Clutch.API/Application/<Area>/` (e.g. `Imports/ImportMetrics.cs`) |
 | Domain model, account ownership, audit events | `src/Clutch.API/Domain/<Area>/`, `Domain/Audit/` |

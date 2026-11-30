@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Imports;
 using Clutch.API.Domain.Imports;
@@ -73,15 +72,12 @@ public static class AdminImportLimitEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var properties = await ReadPropertiesAsync(request, cancellationToken);
+        var body = await JsonBody.TryReadAsync(request, MaxBodyBytes, cancellationToken);
         var unread = new List<string>();
 
         int Read(string key)
         {
-            if (properties is not null
-                && properties.TryGetValue(key, out var property)
-                && property.ValueKind == JsonValueKind.Number
-                && property.TryGetInt32(out var value))
+            if (body?.WholeNumber(key) is { } value)
             {
                 return value;
             }
@@ -95,54 +91,6 @@ public static class AdminImportLimitEndpoints
             Read(nameof(ImportLimits.MaxRowsPerImport)),
             Read(nameof(ImportLimits.MaxImportAttemptsPerUserPerMinute)));
         return (limits, unread);
-    }
-
-    /// <summary>
-    /// Returns the properties of a body that is a small JSON object, otherwise null. Names match
-    /// case-insensitively and the last of any repeated name wins, as they did when bound.
-    /// </summary>
-    private static async Task<IReadOnlyDictionary<string, JsonElement>?> ReadPropertiesAsync(
-        HttpRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!request.HasJsonContentType())
-        {
-            return null;
-        }
-
-        var buffer = new byte[MaxBodyBytes + 1];
-        var length = await request.Body.ReadAtLeastAsync(
-            buffer,
-            buffer.Length,
-            throwOnEndOfStream: false,
-            cancellationToken);
-        if (length > MaxBodyBytes)
-        {
-            return null;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(buffer.AsMemory(0, length));
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return null;
-            }
-
-            var properties = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-            foreach (var property in document.RootElement.EnumerateObject())
-            {
-                properties[property.Name] = property.Value.Clone();
-            }
-
-            return properties;
-        }
-        // Reading a name that is not valid text (a lone surrogate, or bad UTF-8) throws
-        // InvalidOperationException rather than JsonException.
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
-        {
-            return null;
-        }
     }
 
     /// <summary>One entry per failing field: unreadable ones, then those the domain rejects.</summary>

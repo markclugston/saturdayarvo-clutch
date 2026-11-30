@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api/client'
@@ -108,29 +108,107 @@ describe('AccountsPage', () => {
     expect(onSelectAccount).toHaveBeenNthCalledWith(2, '550e8400-e29b-41d4-a716-446655440001')
   })
 
-  it('clears and does not echo a rejected description', async () => {
+  async function renderAddForm() {
     const user = userEvent.setup()
+    renderWithQueryClient(<AccountsPage onSelectAccount={vi.fn()} />)
+    const description = await screen.findByLabelText('Account Description')
+    const currency = screen.getByLabelText('Currency')
+    const add = screen.getByRole('button', { name: 'Add Account' })
+    return { user, description, currency, add }
+  }
+
+  it.each([
+    ['only spaces', '   ', 'Enter an account description'],
+    ['nothing', '', 'Enter an account description'],
+    ['a card number', 'Visa 4111 1111 1111 1111', 'Remove account and card numbers from the description'],
+    ['a labelled account number', 'BSB 123456', 'Remove account and card numbers from the description'],
+    ['more than 200 characters', 'a'.repeat(201), 'Enter a description of up to 200 characters'],
+  ])('rejects a description of %s on the field and sends nothing', async (_name, typed, message) => {
+    const { user, description, currency, add } = await renderAddForm()
+    // Set directly, as `maxLength` stops typing past 200 characters.
+    fireEvent.change(description, { target: { value: typed } })
+    await user.selectOptions(currency, 'AUD')
+
+    await user.click(add)
+
+    expect(description).toHaveAccessibleDescription(message)
+    expect(description).toBeInvalid()
+    expect(description).toHaveFocus()
+    expect(description).toHaveValue(typed)
+    expect(currency).not.toBeInvalid()
+    expect(createAccount).not.toHaveBeenCalled()
+  })
+
+  it('asks for a currency on the Currency field and sends nothing', async () => {
+    const { user, description, currency, add } = await renderAddForm()
+    await user.type(description, 'Everyday spending')
+
+    await user.click(add)
+
+    expect(currency).toHaveAccessibleDescription('Select a currency')
+    expect(currency).toBeInvalid()
+    expect(currency).toHaveFocus()
+    expect(description).not.toBeInvalid()
+    expect(createAccount).not.toHaveBeenCalled()
+  })
+
+  it('shows both errors at once, focuses the first and clears each when its field changes', async () => {
+    const { user, description, currency, add } = await renderAddForm()
+
+    await user.click(add)
+
+    expect(description).toHaveAccessibleDescription('Enter an account description')
+    expect(currency).toHaveAccessibleDescription('Select a currency')
+    expect(description).toHaveFocus()
+
+    await user.type(description, 'Everyday')
+    expect(description).not.toBeInvalid()
+    expect(currency).toBeInvalid()
+    await user.selectOptions(currency, 'AUD')
+    expect(currency).not.toBeInvalid()
+    expect(createAccount).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['description', 'Remove account and card numbers from the description.'],
+    ['currencyCode', 'Select a supported currency.'],
+  ])('shows the server’s %s error on its field and keeps what was entered', async (key, message) => {
     vi.mocked(createAccount).mockRejectedValue(
       new ApiError(400, {
         status: 400,
-        title: 'The request is invalid.',
-        detail: 'The account description is invalid.',
-        errors: { description: ['The description is invalid.'] },
+        title: 'The account details are invalid.',
+        detail: 'Provide a supported currency and a description without financial identifiers.',
+        errors: { [key]: [message] },
       }),
     )
+    const { user, description, currency, add } = await renderAddForm()
+    await user.type(description, 'Holiday savings')
+    await user.selectOptions(currency, 'AUD')
 
-    renderWithQueryClient(<AccountsPage onSelectAccount={vi.fn()} />)
+    await user.click(add)
 
-    const descriptionInput = await screen.findByLabelText('Account Description')
-    await user.type(descriptionInput, 'BSB 123456')
-    await user.selectOptions(screen.getByLabelText('Currency'), 'AUD')
-    await user.click(screen.getByRole('button', { name: 'Add Account' }))
+    const field = key === 'description' ? description : currency
+    await waitFor(() => expect(field).toHaveAccessibleDescription(message))
+    expect(field).toBeInvalid()
+    expect(field).toHaveFocus()
+    expect(description).toHaveValue('Holiday savings')
+    expect(currency).toHaveValue('AUD')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The account description is invalid.',
+  it('shows a rejection that names no field for the whole form and keeps what was entered', async () => {
+    vi.mocked(createAccount).mockRejectedValue(
+      new ApiError(500, { title: 'An unexpected error occurred.' }),
     )
-    expect(descriptionInput).toHaveValue('')
-    expect(screen.queryByText('BSB 123456')).not.toBeInTheDocument()
+    const { user, description, currency, add } = await renderAddForm()
+    await user.type(description, 'Holiday savings')
+    await user.selectOptions(currency, 'AUD')
+
+    await user.click(add)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('An unexpected error occurred.')
+    expect(description).toHaveValue('Holiday savings')
+    expect(currency).toHaveValue('AUD')
   })
 
   it('opens the selected account with its existing identifier', async () => {

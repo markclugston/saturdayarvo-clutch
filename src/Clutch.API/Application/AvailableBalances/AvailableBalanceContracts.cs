@@ -1,14 +1,13 @@
 using System.Globalization;
-using System.Text.Json;
 using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Application.AvailableBalances;
 
 // Request and response shapes of specs/034-account-available-balance/contracts/available-balances.md.
-// Values arrive as raw JSON, so a badly shaped one becomes a field error from the validator rather
-// than a generic JSON error.
-public sealed record AvailableBalanceRequest(JsonElement? BalanceDate, JsonElement? Amount);
+// The request record is the body's shape for the API description; the endpoint reads each value,
+// so one of the wrong type is named.
+public sealed record AvailableBalanceRequest(string? BalanceDate, decimal? Amount);
 
 // The amount is an invariant decimal string, sign included, at the account currency's precision.
 public sealed record AvailableBalanceItem(Guid Id, string BalanceDate, string Amount)

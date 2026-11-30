@@ -15,6 +15,7 @@ import {
   createImportReview,
   deleteCsvFileConfiguration,
   getAccountCsvFileConfigurations,
+  getImportFileSizeLimit,
   getImportStatus,
   type ImportMapping,
 } from './api'
@@ -32,6 +33,7 @@ vi.mock('./api', () => ({
   createImportReview: vi.fn(),
   deleteCsvFileConfiguration: vi.fn(),
   getAccountCsvFileConfigurations: vi.fn(),
+  getImportFileSizeLimit: vi.fn(),
   getImportStatus: vi.fn(),
 }))
 
@@ -244,6 +246,7 @@ describe('ImportPage', () => {
     }) : ({
       accountId, availability: 'Available', activeImport: null, watchedImport: null,
     }))
+    vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: 10 * 1024 * 1024 })
     vi.mocked(createImportReview).mockResolvedValue(createdReview)
     vi.mocked(cancelImportReview).mockResolvedValue(undefined)
     vi.mocked(cancelActiveImportReview).mockResolvedValue(undefined)
@@ -260,6 +263,100 @@ describe('ImportPage', () => {
     expect(await screen.findByText('Checking Import Availability…')).toBeInTheDocument()
     expect(chooseButton()).toBeDisabled()
     expect(createImportReview).not.toHaveBeenCalled()
+  })
+
+  describe('maximum file size', () => {
+    const fileOf = (bytes: number) =>
+      new File([signedCsv.padEnd(bytes, ' ')], 'transactions.csv', { type: 'text/csv' })
+
+    async function choose(file: File) {
+      vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(remembering)
+      const user = userEvent.setup()
+      renderPage()
+      await waitFor(() => expect(chooseButton()).toBeEnabled())
+      await listed(myBank.id)
+      await user.upload(screen.getByLabelText(fileLabel), file)
+      return user
+    }
+
+    it.each([
+      [10, 11, 'Choose a file of up to 0.0097 KB'],
+      [1_000, 2_000, 'Choose a file of up to 0.97 KB'],
+      [10 * 1024, 10 * 1024 + 1, 'Choose a file of up to 10 KB'],
+      [1536 * 1024, 2 * 1024 * 1024, 'Choose a file of up to 1.5 MB'],
+    ])('with a limit of %i bytes, refuses a %i byte file on the file field', async (limit, size, message) => {
+      vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: limit })
+
+      const user = await choose(fileOf(size))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
+      const input = screen.getByLabelText(fileLabel)
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAccessibleDescription(expect.stringContaining(message) as unknown as string)
+      expect(chooseButton()).toHaveAccessibleDescription(message)
+      expect(chooseButton()).toBeEnabled()
+      expect(screen.queryByText(/^Selected file/)).not.toBeInTheDocument()
+      expect(reviewButton()).toBeDisabled()
+      expect(picker()).toBeDisabled()
+      await user.click(reviewButton())
+      expect(createImportReview).not.toHaveBeenCalled()
+    })
+
+    it('accepts a file of exactly the limit', async () => {
+      vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: 1_000 })
+
+      await choose(fileOf(1_000))
+
+      expect(await screen.findByText('Selected file: transactions.csv')).toBeInTheDocument()
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByLabelText(fileLabel)).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('clears the error when a smaller file is chosen', async () => {
+      vi.mocked(getImportFileSizeLimit).mockResolvedValue({ maxFileSizeBytes: 1_000 })
+      const user = await choose(fileOf(2_000))
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+      await user.upload(screen.getByLabelText(fileLabel),
+        new File([signedCsv], 'small.csv', { type: 'text/csv' }))
+
+      expect(await screen.findByText('Selected file: small.csv')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(chooseButton()).not.toHaveAccessibleDescription()
+    })
+
+    it('refuses a file chosen before the limit arrived', async () => {
+      let arrive: (limit: { maxFileSizeBytes: number }) => void = () => {}
+      vi.mocked(getImportFileSizeLimit).mockReturnValue(new Promise((resolve) => { arrive = resolve }))
+      await choose(fileOf(2_000))
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+
+      await act(async () => arrive({ maxFileSizeBytes: 1_000 }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Choose a file of up to 0.97 KB')
+      expect(reviewButton()).toBeDisabled()
+    })
+
+    it('leaves the size to the server when the limit cannot be read', async () => {
+      vi.mocked(getImportFileSizeLimit).mockRejectedValue(new Error('Network failed'))
+
+      const user = await choose(fileOf(11 * 1024 * 1024))
+
+      expect(await screen.findByText('Selected file: transactions.csv')).toBeInTheDocument()
+      await waitFor(() => expect(reviewButton()).toBeEnabled())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await user.click(reviewButton())
+      await waitFor(() => expect(createImportReview).toHaveBeenCalled())
+    })
+
+    it('reads the limit again on each visit', async () => {
+      const { queryClient, unmount } = renderPage()
+      await waitFor(() => expect(getImportFileSizeLimit).toHaveBeenCalledTimes(1))
+      unmount()
+      await waitFor(() =>
+        expect(queryClient.getQueryData(['importFileSizeLimit'])).toBeUndefined())
+    })
   })
 
   it('shows status errors with Retry and remains blocked until a successful check', async () => {
