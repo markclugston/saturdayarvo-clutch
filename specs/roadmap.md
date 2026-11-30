@@ -22,3 +22,4 @@
 [] remove name from mortgage and just require linking to an account.  use the account name as the name of the mortgage.
 [x] improve ui around saved transaction import settings.  viewing, creating new, button labels is all a bit confusing.
 [] implement bread crumbs rather than standard buttons
+[] create the ability to delete an account.
