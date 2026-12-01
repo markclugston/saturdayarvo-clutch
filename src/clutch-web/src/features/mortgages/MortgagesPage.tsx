@@ -12,6 +12,7 @@ import {
 } from '@/features/preferences/api'
 import type { LoanPayoffTimelineView, Mortgage } from '@/lib/api/schemas'
 import { LoanDetailsForm, type DraftSchedule } from './LoanDetailsForm'
+import { currentInterestRate, localToday } from './loanDraft'
 import { LoanPayoffTimeline } from './LoanPayoffTimeline'
 import type { ScheduleInputs } from './scheduleCalculation'
 import { MortgageTabs } from './MortgageTabs'
@@ -75,6 +76,13 @@ export function MortgagesPage({ userId }: MortgagesPageProps) {
   if (selectedMortgage && selectedId !== selectedMortgage.id && effectiveId !== 'new') {
     setSelectedId(selectedMortgage.id)
   }
+  // The rate the mortgage details show as current, from the same changes the Burndown is calculated from.
+  const currentRate = currentInterestRate(
+    (calculation?.rateChanges ?? []).map(({ annualRatePercent, effectiveDate }) => (
+      { key: effectiveDate, rate: String(annualRatePercent), date: effectiveDate }
+    )),
+    localToday(),
+  ) ?? undefined
   const tabMortgages = mortgages && keptWhileDirty ? [...mortgages, keptWhileDirty] : mortgages ?? []
   const selectedTab = selectedMortgage?.id ?? 'new'
 
@@ -190,6 +198,7 @@ export function MortgagesPage({ userId }: MortgagesPageProps) {
       <LoanPayoffTimeline
         accountId={liveAccountId === '' ? undefined : liveAccountId}
         calculation={calculation}
+        currentRate={currentRate}
         disbursalDate={calculation?.disbursalDate ?? selectedMortgage?.disbursalDate ?? draftSchedule?.disbursalDate}
         duration={calculation?.duration ?? selectedMortgage?.duration ?? draftSchedule?.duration}
         paymentFrequency={calculation?.paymentFrequency

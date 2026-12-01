@@ -44,15 +44,17 @@
     --color-chart-primary: rgb(var(--primary));
     --color-chart-tint: rgb(var(--primary-tint));
     --color-chart-navy: rgb(var(--accent-navy));
-    --color-chart-schedule-start: rgb(var(--chart-schedule-start));
-    --color-chart-schedule-mid: rgb(var(--chart-schedule-mid));
-    --color-chart-schedule-end: rgb(var(--chart-schedule-end));
-    --color-chart-actual-start: rgb(var(--chart-actual-start));
-    --color-chart-actual-mid: rgb(var(--chart-actual-mid));
-    --color-chart-actual-end: rgb(var(--chart-actual-end));
-    --color-chart-forecast-start: rgb(var(--chart-forecast-start));
-    --color-chart-forecast-mid: rgb(var(--chart-forecast-mid));
-    --color-chart-forecast-end: rgb(var(--chart-forecast-end));
+    --color-chart-schedule: rgb(var(--chart-schedule));
+    --color-chart-actual: rgb(var(--chart-actual));
+    --color-chart-forecast: rgb(var(--chart-forecast));
+    --color-chart-actual-tint: rgb(var(--chart-actual-tint));
+    --color-chart-forecast-tint: rgb(var(--chart-forecast-tint));
+    --color-chart-schedule-strong: rgb(var(--chart-schedule-strong));
+    --color-chart-schedule-area: rgb(var(--chart-schedule-area));
+    --color-chart-actual-text: rgb(var(--chart-actual-text));
+    --color-chart-panel: rgb(var(--chart-panel));
+    --color-chart-track: rgb(var(--chart-track));
+    --color-chart-bar: rgb(var(--chart-bar));
 
     --radius-chip: 6px;
     --radius-control: 10px;
@@ -82,18 +84,22 @@
     --accent-navy: 27 36 51;
     --scrim: 17 19 24;
 
-    --chart-schedule-start: 0 15 255;
-    --chart-schedule-mid: 128 15 255;
-    --chart-schedule-end: 255 15 255;
-    /* Actual and Forecast Balance are one colour along their whole gradient. */
-    --chart-actual-start: 22 163 74;
-    --chart-actual-mid: 22 163 74;
-    --chart-actual-end: 22 163 74;
-    --chart-forecast-start: 233 108 7;
-    --chart-forecast-mid: 233 108 7;
-    --chart-forecast-end: 233 108 7;
-    --chart-hatch-opacity: 0.6;
-    --chart-hatch-width: 1.2;
+    /* Mortgage Burndown, sampled from specs/043-amortization-burndown-redesign/reference.png. */
+    --chart-schedule: 120 133 149;
+    --chart-schedule-strong: 78 96 124;
+    --chart-schedule-area: 125 163 200;
+    --chart-actual: 18 148 70;
+    /* The darker green that words and figures need on the card and the tints. */
+    --chart-actual-text: 15 94 45;
+    --chart-forecast: 8 93 200;
+    --chart-actual-tint: 218 242 230;
+    --chart-forecast-tint: 218 233 249;
+    --chart-panel: 242 245 250;
+    --chart-track: 206 216 226;
+    --chart-bar: 68 194 138;
+    /* Areas fade from their strength furthest from $0 to the fade strength at $0. */
+    --chart-area-opacity: 0.22;
+    --chart-area-fade-opacity: 0.07;
 
     --status-danger-bg: 253 236 236;
     --status-danger: 197 34 31;
@@ -112,6 +118,7 @@
     --secondary-solid-contrast: 255 255 255;
 
     --float-shadow: 0 8px 30px rgb(0 0 0 / 0.12);
+    --float-drop: 0 8px 15px rgb(0 0 0 / 0.12);
 }
 
 .dark {
@@ -134,18 +141,19 @@
     --accent-navy: 138 180 255;
     --scrim: 14 14 16;
 
-    --chart-schedule-start: 52 110 255;
-    --chart-schedule-mid: 142 84 255;
-    --chart-schedule-end: 255 15 255;
-    --chart-actual-start: 74 222 128;
-    --chart-actual-mid: 74 222 128;
-    --chart-actual-end: 74 222 128;
-    --chart-forecast-start: 255 128 45;
-    --chart-forecast-mid: 255 128 45;
-    --chart-forecast-end: 255 128 45;
-    /* Blue stripes are faint on the dark card, so Dark draws them solid and wider. */
-    --chart-hatch-opacity: 1;
-    --chart-hatch-width: 2.2;
+    --chart-schedule: 148 163 184;
+    --chart-schedule-strong: 190 202 220;
+    --chart-schedule-area: 120 160 205;
+    --chart-actual: 74 222 128;
+    --chart-actual-text: 110 231 160;
+    --chart-forecast: 110 168 254;
+    --chart-actual-tint: 50 70 62;
+    --chart-forecast-tint: 40 56 82;
+    --chart-panel: 54 57 66;
+    --chart-track: 78 86 100;
+    --chart-bar: 46 150 98;
+    --chart-area-opacity: 0.28;
+    --chart-area-fade-opacity: 0.06;
 
     --status-danger-bg: 73 61 62;
     --status-danger: 245 156 148;
@@ -164,6 +172,7 @@
     --secondary-solid-contrast: 212 212 212;
 
     --float-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+    --float-drop: 0 8px 15px rgb(0 0 0 / 0.4);
 }
 
 @utility focus-ring {
@@ -177,6 +186,14 @@
 
 @utility hairline-b {
     border-bottom: 1px solid rgb(var(--fg) / 0.07);
+}
+
+/*
+ * The float shadow for a raised label inside an SVG, where box-shadow does not apply. A drop-shadow's blur is a
+ * standard deviation, half a box-shadow's blur radius, so `--float-drop` halves it.
+ */
+@utility drop-float {
+    filter: drop-shadow(var(--float-drop));
 }
 
 @media (prefers-reduced-motion: reduce) {

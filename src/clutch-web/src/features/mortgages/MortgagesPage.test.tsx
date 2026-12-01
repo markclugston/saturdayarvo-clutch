@@ -1018,6 +1018,26 @@ describe('MortgagesPage Actual Balance line', () => {
     await waitFor(() => expect(lastActualY()).not.toBe(before))
   })
 
+  it('shows the Current Interest Rate of the mortgage details on the Today callout (043 FR-006)', async () => {
+    const server = installFakeApi([makeMortgage({
+      name: 'Home',
+      openingBalance: 100000,
+      duration: 12,
+      accountId: accountA.id,
+      interestRateChanges: [
+        { newInterestRate: 5.25, effectiveDate: '2000-01-01' },
+        { newInterestRate: 6.74, effectiveDate: '2000-03-01' },
+      ],
+    })])
+    server.accounts = [accountA]
+    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '80000.00'], payments: [] }
+    renderWithProviders(<MortgagesPage userId="user-1" />)
+
+    await waitFor(() => expect(chart().querySelector('[data-part="callout"][data-series="today"]'))
+      .toHaveTextContent('(6.74% p.a.)'))
+    expect(screen.getByText('Current Interest Rate').nextElementSibling).toHaveTextContent('6.74%')
+  })
+
   it('redraws both lines when a Detail is edited', async () => {
     await renderWithAccount()
     const user = setupUser()

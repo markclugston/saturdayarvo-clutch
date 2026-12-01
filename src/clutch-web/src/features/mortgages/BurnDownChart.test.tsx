@@ -1,19 +1,71 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
 import type { PeriodBalances } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
+import { NO_BALANCES, useActualBalances, type ActualBalances } from './actualBalances'
 import { AmortizationSchedule } from './AmortizationSchedule'
-import { BurnDownChart } from './BurnDownChart'
+import { BurnDownChart as Chart } from './BurnDownChart'
+import { overlaps, type ChartBox } from './chartGeometry'
 import { forecastBalances } from './forecastBalances'
 import { formatCents } from './formatCents'
-import { calculateSchedule, type ScheduledPeriod } from './scheduleCalculation'
+import { payoffSummary } from './payoffSummary'
+import type { PaymentFrequency } from './repaymentDates'
+import { calculateSchedule, type RateChange, type ScheduledPeriod } from './scheduleCalculation'
 import { installFakeApi, NO_INTEREST, paymentsFor, renderWithProviders, type FakeServer } from './testSupport'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
   apiRequest: vi.fn(),
 }))
+
+type HarnessProps = Omit<ComponentProps<typeof Chart>, 'balances' | 'summary'> & {
+  accountId?: string
+  duration?: number
+  paymentFrequency?: PaymentFrequency
+  rateChanges?: RateChange[]
+}
+
+/** The chart fed as the card feeds it: the account's balances and the summary derived from them. */
+function BurnDownChart(props: HarnessProps) {
+  return props.accountId === undefined
+    ? <Summarised {...props} balances={NO_BALANCES} />
+    : <WithAccount {...props} accountId={props.accountId} />
+}
+
+function WithAccount(props: HarnessProps & { accountId: string }) {
+  const balances = useActualBalances(props.accountId, props)
+  return <Summarised {...props} balances={balances} />
+}
+
+function Summarised({ balances, ...props }: HarnessProps & { balances: ActualBalances }) {
+  const { schedule, openingBalanceCents, disbursalDate, paymentFrequency, rateChanges } = props
+  const summary = schedule && openingBalanceCents !== undefined && disbursalDate !== undefined
+    ? payoffSummary({
+        schedule,
+        openingBalanceCents,
+        disbursalDate,
+        paymentFrequency: paymentFrequency ?? 'Monthly',
+        rateChanges: rateChanges ?? NO_INTEREST,
+        actual: balances,
+      })
+    : null
+  return (
+    <Chart
+      balances={balances}
+      currentRate={props.currentRate}
+      disbursalDate={disbursalDate}
+      openingBalanceCents={openingBalanceCents}
+      saved={props.saved}
+      schedule={schedule}
+      summary={summary}
+    />
+  )
+}
+
+/** The text alternative's payoff sentences when no savings are known. */
+const NO_SAVINGS = ' Bank Payoff: Dec 2053. Forecast Payoff: not available. Savings are not available.'
 
 type Vertex = [number, number]
 
@@ -60,7 +112,8 @@ describe('BurnDownChart', () => {
     const chart = screen.getByRole('img')
     expect(chart).toHaveAccessibleName(/balance over time.*Bank schedule/i)
     expect(chart).toHaveTextContent('Balance ($)')
-    expect(chart).toHaveTextContent('Repayment Date')
+    expect(chart.querySelector('[data-part="axis-title"][data-series="x"]')).toHaveTextContent(/^Year$/)
+    expect(chart.querySelector('[data-part="axis-title"][data-series="y"]')).toHaveTextContent('Balance ($)')
     expect(chart).toHaveTextContent('Bank Schedule')
     expect(chart).not.toHaveTextContent('Rapid')
     expect(screen.getByText('The burn down will appear once the schedule is calculated.')).toBeInTheDocument()
@@ -95,31 +148,38 @@ describe('BurnDownChart with a schedule', () => {
     expect(seriesLines(svg)).toHaveLength(1)
     const points = lineVertices(seriesPath(svg, 'schedule', 'line')?.getAttribute('d'))
     expect(points).toHaveLength(361)
-    expect(points[0]).toEqual([70, 30])
+    expect(points[0]).toEqual([70, 52])
     // Closing balance k plots at y = 260 - 230 * closing / $500,000.
-    expect(points[1]?.[1]).toBeCloseTo(260 - (230 * 499502.25) / 500000, 5)
-    expect(points[360]).toEqual([580, 260])
+    expect(points[1]?.[1]).toBeCloseTo(260 - (208 *499502.25) / 500000, 5)
+    expect(points[360]).toEqual([540, 260])
   })
 
-  it('defines each series gradient across the plot with the token stops (FR-002)', () => {
+  it('fills the Bank Schedule area grey-blue, fading towards $0 (043 FR-005)', () => {
     renderPlotted()
 
-    const gradient = screen.getByRole('img').querySelector('linearGradient[data-series="schedule"]:not([data-part])')
+    const gradient = screen.getByRole('img').querySelector('linearGradient[data-series="schedule"]')
     expect(gradient).toHaveAttribute('gradientUnits', 'userSpaceOnUse')
     expect(gradient).toHaveAttribute('x1', '0')
     expect(gradient).toHaveAttribute('x2', '0')
-    expect(gradient).toHaveAttribute('y1', '30')
+    expect(gradient).toHaveAttribute('y1', '52')
     expect(gradient).toHaveAttribute('y2', '260')
     const stops = Array.from(gradient?.querySelectorAll('stop') ?? [])
-    expect(stops.map((stop) => stop.getAttribute('class')))
-      .toEqual(['text-chart-schedule-start', 'text-chart-schedule-mid', 'text-chart-schedule-end'])
-    expect(stops.map((stop) => stop.getAttribute('offset'))).toEqual(['0', '0.5', '1'])
+    expect(stops.map((stop) => stop.getAttribute('offset'))).toEqual(['0', '1'])
     for (const stop of stops) {
       expect(stop).toHaveAttribute('stop-color', 'currentColor')
+      expect(stop).toHaveClass('text-chart-schedule-area')
     }
+    // Strongest at the top, fading to the fade strength at $0.
+    expect(stops[0]).toHaveClass('[stop-opacity:var(--chart-area-opacity)]')
+    expect(stops[1]).toHaveClass('[stop-opacity:var(--chart-area-fade-opacity)]')
     const id = gradient?.getAttribute('id')
-    expect(seriesPath(screen.getByRole('img'), 'schedule', 'line')).toHaveAttribute('stroke', `url(#${id})`)
     expect(seriesPath(screen.getByRole('img'), 'schedule', 'area')).toHaveAttribute('fill', `url(#${id})`)
+  })
+
+  it('has no hatch pattern or mask (043 FR-005)', () => {
+    renderPlotted()
+
+    expect(screen.getByRole('img').querySelector('pattern, mask, [mask]')).toBeNull()
   })
 
   it('gives two charts different gradient ids', () => {
@@ -131,7 +191,7 @@ describe('BurnDownChart with a schedule', () => {
     )
 
     const ids = Array.from(document.querySelectorAll('linearGradient')).map((gradient) => gradient.id)
-    expect(ids.length).toBeGreaterThanOrEqual(4)
+    expect(ids.length).toBeGreaterThanOrEqual(2)
     expect(new Set(ids).size).toBe(ids.length)
   })
 
@@ -139,17 +199,14 @@ describe('BurnDownChart with a schedule', () => {
     renderPlotted()
 
     const area = seriesPath(screen.getByRole('img'), 'schedule', 'area')
-    // The stripes' strength and width come from the theme, so Dark can draw them stronger.
-    expect(area).toHaveClass('[fill-opacity:var(--chart-hatch-opacity)]')
-    expect(screen.getByRole('img').querySelector('pattern line')).toHaveClass('[stroke-width:var(--chart-hatch-width)]')
     const d = area?.getAttribute('d') ?? ''
-    expect(d.endsWith('L 580,260 L 70,260 Z')).toBe(true)
+    expect(d.endsWith('L 540,260 L 70,260 Z')).toBe(true)
     const line = seriesPath(screen.getByRole('img'), 'schedule', 'line')?.getAttribute('d') ?? ''
     expect(d.startsWith(line)).toBe(true)
     for (const [x, y] of allCoordinates(d)) {
       expect(x).toBeGreaterThanOrEqual(70 - 1e-6)
-      expect(x).toBeLessThanOrEqual(580 + 1e-6)
-      expect(y).toBeGreaterThanOrEqual(30 - 1e-6)
+      expect(x).toBeLessThanOrEqual(540 + 1e-6)
+      expect(y).toBeGreaterThanOrEqual(52 - 1e-6)
       expect(y).toBeLessThanOrEqual(260 + 1e-6)
     }
   })
@@ -162,8 +219,9 @@ describe('BurnDownChart with a schedule', () => {
     expect(line).not.toHaveAttribute('stroke-dasharray')
     expect(line).toHaveAttribute('fill', 'none')
     expect(line).toHaveAttribute('stroke-width', '2')
+    expect(line).toHaveClass('stroke-chart-schedule')
     const area = seriesPath(svg, 'schedule', 'area')
-    const guide = svg.querySelector('line.opacity-30')
+    const guide = svg.querySelector('line[data-part="guide"]')
     expect(area?.compareDocumentPosition(guide as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(guide?.compareDocumentPosition(line as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
@@ -172,7 +230,7 @@ describe('BurnDownChart with a schedule', () => {
     renderPlotted()
 
     const chart = screen.getByRole('img')
-    for (const tick of ['$0', '$125K', '$250K', '$375K', '$500K', '2023', '2053']) {
+    for (const tick of ['$0', '$100K', '$200K', '$300K', '$400K', '$500K', '2023', '2053']) {
       expect(chart).toHaveTextContent(tick)
     }
     expect(chart).toHaveTextContent('Bank Schedule')
@@ -182,9 +240,87 @@ describe('BurnDownChart with a schedule', () => {
     renderPlotted()
 
     expect(screen.getByRole('img')).toHaveAccessibleName(
-      'Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 1 Dec 2053.',
+      `Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 1 Dec 2053.${NO_SAVINGS}`,
     )
     expect(screen.queryByText('The burn down will appear once the schedule is calculated.')).not.toBeInTheDocument()
+  })
+
+  it('labels every fifth year of a 30 year schedule from the Disbursal Date', () => {
+    renderPlotted()
+
+    const years = Array.from(screen.getByRole('img').querySelectorAll('text'))
+      .map((text) => text.textContent ?? '').filter((text) => /^\d{4}$/.test(text))
+    expect(years).toEqual(['2023', '2028', '2033', '2038', '2043', '2048', '2053'])
+  })
+
+  it.each([
+    [12, ['2023', '2024']],
+    [72, ['2023', '2024', '2025', '2026', '2027', '2028', '2029']],
+    [84, ['2023', '2025', '2027', '2029']],
+    [600, ['2023', '2033', '2043', '2053', '2063', '2073']],
+  ])('labels the years of a %i month schedule without crowding', (duration, expected) => {
+    const rows = calculateSchedule({
+      openingBalanceCents: 50000000,
+      disbursalDate: '2023-11-29',
+      duration,
+      paymentFrequency: 'Monthly',
+      rateChanges: [{ annualRatePercent: 6, effectiveDate: '2023-11-29' }],
+    }) ?? []
+    render(<BurnDownChart disbursalDate="2023-11-29" openingBalanceCents={50000000} saved schedule={rows} />)
+
+    const years = Array.from(screen.getByRole('img').querySelectorAll('text'))
+      .map((text) => text.textContent ?? '').filter((text) => /^\d{4}$/.test(text))
+    expect(years).toEqual(expected)
+  })
+
+  it('steps the balance axis to the first round figure above the Opening Balance', () => {
+    render(<BurnDownChart disbursalDate="2023-11-29" openingBalanceCents={65000000} saved schedule={schedule} />)
+
+    const ticks = Array.from(screen.getByRole('img').querySelectorAll('text'))
+      .filter((text) => text.getAttribute('text-anchor') === 'end').map((text) => text.textContent)
+    expect(ticks).toEqual(['$0', '$100K', '$200K', '$300K', '$400K', '$500K', '$600K', '$700K'])
+  })
+
+  it('draws dashed guides across at each balance tick and down at each year, with solid left and $0 axes', () => {
+    renderPlotted()
+
+    const svg = screen.getByRole('img')
+    const across = Array.from(svg.querySelectorAll('[data-part="guide"][data-series="y"]'))
+    expect(across.map((guide) => guide.getAttribute('y1'))).toEqual(['260', '218.4', '176.8', '135.2', '93.6', '52'])
+    const down = Array.from(svg.querySelectorAll('[data-part="guide"][data-series="x"]'))
+    const years = Array.from(svg.querySelectorAll('text')).filter((text) => /^\d{4}$/.test(text.textContent ?? ''))
+    expect(down.map((guide) => guide.getAttribute('x1'))).toEqual(years.map((year) => year.getAttribute('x')))
+    expect(down.length).toBeGreaterThan(1)
+    for (const guide of [...across, ...down]) {
+      expect(guide).toHaveAttribute('stroke-dasharray', '3 4')
+    }
+    // Two axis lines and no boxed frame: every other line is a guide, a legend sample or a leader line.
+    const axes = Array.from(svg.querySelectorAll('line[data-part="axis"]'))
+    expect(axes.map((axis) => ['x1', 'y1', 'x2', 'y2'].map((name) => axis.getAttribute(name))))
+      .toEqual([['70', '52', '70', '260'], ['70', '260', '594', '260']])
+    for (const line of Array.from(svg.querySelectorAll('line'))) {
+      expect(line.closest('[data-part="axis"], [data-part="guide"], [data-part="legend"], [data-part="callout"]'))
+        .not.toBeNull()
+    }
+  })
+
+  it('marks the start and the Bank Payoff only, with their callouts and no annotation, without an account', () => {
+    renderPlotted()
+
+    const svg = screen.getByRole('img')
+    const marked = (part: string) =>
+      Array.from(svg.querySelectorAll(`[data-part="${part}"]`)).map((element) => element.getAttribute('data-series'))
+    expect(marked('point')).toEqual(['start', 'bank-payoff'])
+    expect(marked('callout')).toEqual(['start', 'bank-payoff'])
+    expect(Array.from(svg.querySelectorAll('[data-part="callout"][data-series="start"] tspan')).map((line) => line.textContent))
+      .toEqual(['29 Nov 2023', '$500,000'])
+    expect(Array.from(svg.querySelectorAll('[data-part="callout"][data-series="bank-payoff"] tspan')).map((line) => line.textContent))
+      .toEqual(['Bank Payoff', 'Dec 2053'])
+    expect(svg.querySelector('[data-part="interest-saved"]')).toBeNull()
+    const point = svg.querySelector('[data-part="point"][data-series="bank-payoff"]')
+    expect(point).toHaveClass('fill-chart-schedule-strong', 'stroke-card')
+    expect(point).toHaveAttribute('cx', '540')
+    expect(point).toHaveAttribute('cy', '260')
   })
 
   it('keeps the empty frame without a schedule, with no series or fill (FR-011)', () => {
@@ -236,17 +372,17 @@ describe('BurnDownChart with a schedule', () => {
       vi.unstubAllGlobals()
     })
 
-    it('widens the drawing to fill the box, keeping the plot 20 units from the right edge', () => {
+    it('widens the drawing to fill the box, keeping the plot 60 units from the right edge', () => {
       sizeBox(1200, 300)
       renderPlotted()
 
       const svg = screen.getByRole('img')
       expect(svg).toHaveAttribute('viewBox', '0 0 1200 300')
       const points = lineVertices(seriesPath(svg, 'schedule', 'line')?.getAttribute('d'))
-      expect(points[0]).toEqual([70, 30])
-      expect(points[360]).toEqual([1180, 260])
-      expect(svg.querySelector('[data-part="legend"][data-series="schedule"] rect')).toHaveAttribute('x', '1000')
-      expect(screen.getByText('Repayment Date')).toHaveAttribute('x', '625')
+      expect(points[0]).toEqual([70, 52])
+      expect(points[360]).toEqual([1140, 260])
+      expect(svg.querySelector('[data-part="legend"][data-series="schedule"] line')).toHaveAttribute('x1', '1000')
+      expect(screen.getByText('Year')).toHaveAttribute('x', '605')
     })
 
     it('keeps the 2:1 drawing in a box narrower than 2:1', () => {
@@ -298,10 +434,9 @@ describe('BurnDownChart with an Actual Balance', () => {
   const svg = () => screen.getByRole('img')
   const lines = () => seriesLines(svg())
   const dot = () => svg().querySelector('circle[data-series="actual"][data-part="dot"]')
-  const guides = () => svg().querySelectorAll('line.opacity-30')
+  const guides = () => svg().querySelectorAll('[data-part="guide"][data-series="y"]')
   const legend = (series: string) => svg().querySelector(`[data-part="legend"][data-series="${series}"]`)
-  const gradientId = (series: string) =>
-    svg().querySelector(`linearGradient[data-series="${series}"]:not([data-part])`)?.getAttribute('id')
+  const gradient = (series: string) => svg().querySelector(`linearGradient[data-series="${series}"]`)
 
   it('draws no Actual Balance and keeps the 023 output without an account', async () => {
     const plain = render(
@@ -312,9 +447,9 @@ describe('BurnDownChart with an Actual Balance', () => {
     expect(svg().querySelector('path[data-series="actual"], circle[data-series="actual"]')).toBeNull()
     expect(svg()).not.toHaveTextContent('Actual Balance')
     expect(legend('actual')).toBeNull()
-    expect(legend('schedule')?.querySelector('rect')).toHaveAttribute('x', '400')
+    expect(legend('schedule')?.querySelector('line')).toHaveAttribute('x1', '400')
     expect(svg()).toHaveAccessibleName(
-      'Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 1 Dec 2053.',
+      `Line chart of the mortgage balance over time for the Bank Schedule, falling from $500,000.00 on 29 Nov 2023 to $0.00 on 1 Dec 2053.${NO_SAVINGS}`,
     )
     const html = plain.container.firstElementChild?.outerHTML
     plain.unmount()
@@ -350,7 +485,10 @@ describe('BurnDownChart with an Actual Balance', () => {
     setBalances([null, null])
     renderChart()
 
-    await waitFor(() => expect(svg().getAttribute('aria-label')).toMatch(/Actual Balance: there are no actual balances to plot\.$/))
+    await waitFor(() => expect(svg().getAttribute('aria-label'))
+      .toContain(`Actual Balance: there are no actual balances to plot.${NO_SAVINGS}`))
+    expect(svg().querySelector('[data-part="interest-saved"]')).toBeNull()
+    expect(svg().querySelectorAll('[data-part="point"]')).toHaveLength(2)
     expect(lines()).toHaveLength(1)
     expect(dot()).toBeNull()
     expect(svg()).toHaveTextContent('Actual Balance')
@@ -363,7 +501,10 @@ describe('BurnDownChart with an Actual Balance', () => {
     await waitFor(() => expect(lines()).toHaveLength(2))
     expect(dot()).not.toBeNull()
     expect(lineVertices(seriesPath(svg(), 'actual', 'line')?.getAttribute('d'))).toHaveLength(2)
-    expect(svg().getAttribute('aria-label')).toMatch(/ Actual Balance: \$480,000\.00 on 29 Jan 2024\.$/)
+    // Still marked as Today, with the area from the Disbursal Date as before (043 Edge Cases).
+    expect(svg().querySelector('[data-part="point"][data-series="today"]')).not.toBeNull()
+    expect(seriesPath(svg(), 'actual', 'area')).not.toBeNull()
+    expect(svg().getAttribute('aria-label')).toContain(` Actual Balance: $480,000.00 on 29 Jan 2024.${NO_SAVINGS}`)
   })
 
   it('draws a solid Actual Balance line through each non-blank balance, after the Bank Schedule line', async () => {
@@ -375,7 +516,7 @@ describe('BurnDownChart with an Actual Balance', () => {
     expect(bank).toHaveAttribute('data-series', 'schedule')
     expect(bank).not.toHaveAttribute('stroke-dasharray')
     expect(actual).toHaveAttribute('data-series', 'actual')
-    expect(actual).toHaveAttribute('stroke', `url(#${gradientId('actual')})`)
+    expect(actual).toHaveClass('stroke-chart-actual')
     expect(actual).toHaveAttribute('stroke-width', '2')
     expect(actual).not.toHaveAttribute('stroke-dasharray')
     expect(actual).toHaveAttribute('fill', 'none')
@@ -385,51 +526,85 @@ describe('BurnDownChart with an Actual Balance', () => {
     const bankPoints = lineVertices(bank?.getAttribute('d'))
     expect(actualPoints[0]).toEqual(bankPoints[0])
     expect(actualPoints[1]?.[0]).toBe(bankPoints[2]?.[0])
-    expect(actualPoints[1]?.[1]).toBeCloseTo(260 - (230 * 480000) / 500000, 5)
+    expect(actualPoints[1]?.[1]).toBeCloseTo(260 - (208 *480000) / 500000, 5)
     expect(actualPoints[3]?.[0]).toBe(bankPoints[5]?.[0])
     expect(svg().getAttribute('aria-label')).toMatch(
       / Actual Balance: from \$480,000\.00 on 29 Jan 2024 to \$450,000\.50 on 29 Apr 2024\. Forecast Balance: /,
     )
   })
 
-  it('defines the Actual Balance gradient with its token stops', async () => {
-    setBalances(['480000.00', '470000.00'])
+  it('fills the Actual Balance area green from its highest point to $0 (043 FR-005)', async () => {
+    setBalances(['470000.00', '480000.00'])
     renderChart()
 
-    await waitFor(() => expect(lines()).toHaveLength(3))
-    const gradient = svg().querySelector('linearGradient[data-series="actual"]:not([data-part])')
-    expect(gradient).toHaveAttribute('gradientUnits', 'userSpaceOnUse')
-    expect(gradient).toHaveAttribute('x1', '0')
-    expect(gradient).toHaveAttribute('x2', '0')
-    // All three colours run along the line: from its highest point to its lowest, not over the whole plot.
-    expect(gradient).toHaveAttribute('y1', '30')
-    expect(Number(gradient?.getAttribute('y2'))).toBeCloseTo(260 - (230 * 470000) / 500000, 5)
-    expect(Array.from(gradient?.querySelectorAll('stop') ?? []).map((stop) => stop.getAttribute('class')))
-      .toEqual(['text-chart-actual-start', 'text-chart-actual-mid', 'text-chart-actual-end'])
+    await waitFor(() => expect(lines()).toHaveLength(2))
+    expect(gradient('actual')).toHaveAttribute('gradientUnits', 'userSpaceOnUse')
+    expect(gradient('actual')).toHaveAttribute('y1', '52')
+    expect(gradient('actual')).toHaveAttribute('y2', '260')
+    const [top, zero] = Array.from(gradient('actual')?.querySelectorAll('stop') ?? [])
+    expect(top).toHaveClass('text-chart-actual', '[stop-opacity:var(--chart-area-opacity)]')
+    expect(zero).toHaveClass('text-chart-actual', '[stop-opacity:var(--chart-area-fade-opacity)]')
+    expect(seriesPath(svg(), 'actual', 'area')).toHaveAttribute('fill', `url(#${gradient('actual')?.id})`)
   })
 
-  it('runs each series gradient over that line alone, wherever the axis puts it', async () => {
-    // A balance above the Opening Balance raises the axis to $1M, so no line reaches the top of the plot but this one.
-    setBalances(['600000.00', '550000.00'])
+  it('fades an area below $0 towards $0 from both sides', async () => {
+    setBalances(['480000.00', '-1000.00'])
     renderChart()
-    await waitFor(() => expect(lines()).toHaveLength(3))
 
-    const span = (series: string) => {
-      const gradient = svg().querySelector(`linearGradient[data-series="${series}"]:not([data-part])`)
-      return [Number(gradient?.getAttribute('y1')), Number(gradient?.getAttribute('y2'))]
-    }
-    for (const series of ['schedule', 'actual', 'forecast']) {
-      const ys = lineVertices(seriesPath(svg(), series, 'line')?.getAttribute('d')).map(([, y]) => y)
-      const [from = Number.NaN, to = Number.NaN] = span(series)
-      expect(from).toBeCloseTo(Math.min(...ys), 5)
-      expect(to).toBeCloseTo(Math.max(...ys), 5)
-      // The line and its area share the gradient, so their colours match at every height.
-      const id = gradientId(series)
-      expect(seriesPath(svg(), series, 'line')).toHaveAttribute('stroke', `url(#${id})`)
-      expect(seriesPath(svg(), series, 'area')).toHaveAttribute('fill', `url(#${id})`)
-    }
-    // Bank Schedule starts at $500,000 on a $1M axis.
-    expect(span('schedule')).toEqual([145, 260])
+    await waitFor(() => expect(lines()).toHaveLength(2))
+    // Axis -$100K to $500K: $0 sits one step of six above the bottom.
+    const zeroY = 260 - 208 / 6
+    const stops = Array.from(gradient('actual')?.querySelectorAll('stop') ?? []) as SVGElement[]
+    const [from, to] = ['y1', 'y2'].map((name) => Number(gradient('actual')?.getAttribute(name)))
+    expect(to).toBeGreaterThan(zeroY)
+    const strength = (stop: Element) => (stop.classList.contains('[stop-opacity:var(--chart-area-fade-opacity)]')
+      ? 'fade'
+      : 'full')
+    expect(stops.map(strength)).toEqual(['full', 'fade', 'full'])
+    expect(Number(stops[1]?.getAttribute('offset'))).toBeCloseTo((zeroY - from!) / (to! - from!), 5)
+  })
+
+  it('marks Today with the last Actual Balance, its amount and the current rate (043 FR-006)', async () => {
+    setBalances(['480000.00', '412345.50'])
+    renderWithProviders(
+      <BurnDownChart
+        accountId={account.id}
+        currentRate="6.7"
+        disbursalDate={inputs.disbursalDate}
+        duration={inputs.duration}
+        openingBalanceCents={inputs.openingBalanceCents}
+        paymentFrequency={inputs.paymentFrequency}
+        rateChanges={NO_INTEREST}
+        saved
+        schedule={schedule}
+      />,
+    )
+
+    const callout = () => svg().querySelector('[data-part="callout"][data-series="today"]')
+    await waitFor(() => expect(callout()).not.toBeNull())
+    expect(Array.from(callout()?.querySelectorAll('tspan') ?? []).map((line) => line.textContent))
+      .toEqual(['Today', '$412,346', '(6.70% p.a.)'])
+    expect(callout()).toHaveClass('text-chart-actual')
+    expect(callout()?.querySelector('line')).not.toBeNull()
+    expect(callout()?.querySelector('rect')).toHaveClass('fill-chart-actual-tint', 'stroke-chart-actual', 'drop-float')
+    // Left aligned as in the 043 reference image; displayed values may be (WEB-001).
+    const starts = Array.from(callout()?.querySelectorAll('tspan') ?? []).map((line) => line.getAttribute('x'))
+    expect(new Set(starts).size).toBe(1)
+    expect(callout()?.querySelector('text')).not.toHaveAttribute('text-anchor')
+    expect(Array.from(callout()?.querySelectorAll('tspan') ?? []).map((line) => line.getAttribute('class')))
+      .toEqual(['fill-chart-actual-text', 'fill-fg', 'fill-fg'])
+    const point = svg().querySelector('[data-part="point"][data-series="today"]')
+    const lastActual = lineVertices(seriesPath(svg(), 'actual', 'line')?.getAttribute('d')).at(-1)
+    expect([Number(point?.getAttribute('cx')), Number(point?.getAttribute('cy'))]).toEqual(lastActual)
+    expect(point).toHaveClass('fill-chart-actual')
+  })
+
+  it('leaves the rate off Today when none applies', async () => {
+    setBalances(['480000.00'])
+    renderChart()
+
+    await waitFor(() => expect(svg().querySelector('[data-part="callout"][data-series="today"]')).not.toBeNull())
+    expect(svg().querySelectorAll('[data-part="callout"][data-series="today"] tspan')).toHaveLength(2)
   })
 
   it('does not name the Actual Balance line or dot inside the plot; the legend names it', async () => {
@@ -461,38 +636,22 @@ describe('BurnDownChart with an Actual Balance', () => {
     order.slice(1).forEach((element, index) => {
       expect(order[index]?.compareDocumentPosition(element as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     })
-    expect(seriesPath(svg(), 'actual', 'area')).toHaveAttribute('fill-opacity', '0.5')
-    expect(seriesPath(svg(), 'actual', 'area')).toHaveAttribute('fill', `url(#${gradientId('actual')})`)
-    expect(seriesPath(svg(), 'schedule', 'area')).toHaveClass('[fill-opacity:var(--chart-hatch-opacity)]')
   })
 
-  it('lays out both legend entries, each sampling its full gradient and line style (FR-006)', async () => {
+  it('lays out both legend entries, each sampling its colour and line style (FR-006)', async () => {
     // A rising balance has no forecast, so only two entries are listed.
     setBalances(['470000.00', '480000.00'])
     renderChart()
 
     await waitFor(() => expect(lines()).toHaveLength(2))
-    const bank = legend('schedule')
-    const bankSample = bank?.querySelector('rect')
-    expect(bankSample).toHaveAttribute('x', '270')
-    expect(bankSample).toHaveAttribute('width', '24')
-    expect(bank?.querySelector('text')).toHaveAttribute('x', '300')
-    expect(bank).toHaveTextContent('Bank Schedule')
-    expect(bankSample).not.toHaveAttribute('clip-path')
-    const actual = legend('actual')
-    const actualSample = actual?.querySelector('rect')
-    expect(actualSample).toHaveAttribute('x', '400')
-    expect(actualSample).toHaveAttribute('width', '24')
-    expect(actualSample).not.toHaveAttribute('clip-path')
-    expect(actual?.querySelector('text')).toHaveAttribute('x', '430')
-    expect(actual).toHaveTextContent('Actual Balance')
-
-    for (const [series, sample] of [['schedule', bankSample], ['actual', actualSample]] as const) {
-      const gradient = svg().querySelector(`linearGradient[data-part="legend-gradient"][data-series="${series}"]`)
-      expect(gradient).toHaveAttribute('gradientUnits', 'objectBoundingBox')
-      expect(Array.from(gradient?.querySelectorAll('stop') ?? []).map((stop) => stop.getAttribute('class')))
-        .toEqual([`text-chart-${series}-start`, `text-chart-${series}-mid`, `text-chart-${series}-end`])
-      expect(sample).toHaveAttribute('fill', `url(#${gradient?.getAttribute('id')})`)
+    for (const [series, name, x] of [['schedule', 'Bank Schedule', 270], ['actual', 'Actual Balance', 400]] as const) {
+      const sample = legend(series)?.querySelector('line')
+      expect(sample).toHaveAttribute('x1', String(x))
+      expect(sample).toHaveAttribute('x2', String(x + 24))
+      expect(sample).toHaveClass(`stroke-chart-${series}`)
+      expect(sample).not.toHaveAttribute('stroke-dasharray')
+      expect(legend(series)?.querySelector('text')).toHaveAttribute('x', String(x + 30))
+      expect(legend(series)).toHaveTextContent(name)
     }
   })
 
@@ -501,10 +660,10 @@ describe('BurnDownChart with an Actual Balance', () => {
     renderChart()
 
     await waitFor(() => expect(lines()).toHaveLength(3))
-    for (const tick of ['$0', '$125K', '$250K', '$375K', '$500K']) {
+    for (const tick of ['$0', '$100K', '$200K', '$300K', '$400K', '$500K']) {
       expect(svg()).toHaveTextContent(tick)
     }
-    expect(Array.from(guides()).map((guide) => guide.getAttribute('y1'))).toEqual(['60', '110', '160', '210'])
+    expect(Array.from(guides()).map((guide) => guide.getAttribute('y1'))).toEqual(['260', '218.4', '176.8', '135.2', '93.6', '52'])
   })
 
   it('raises the top of the axis for a balance above the Opening Balance', async () => {
@@ -512,26 +671,28 @@ describe('BurnDownChart with an Actual Balance', () => {
     renderChart()
 
     await waitFor(() => expect(dot()).not.toBeNull())
-    for (const tick of ['$0', '$250K', '$500K', '$750K', '$1M']) {
+    // $600,000.00 needs one more $100K step.
+    for (const tick of ['$0', '$100K', '$500K', '$600K']) {
       expect(svg()).toHaveTextContent(tick)
     }
-    expect(Number(dot()?.getAttribute('cy'))).toBeGreaterThanOrEqual(30)
+    expect(Number(dot()?.getAttribute('cy'))).toBeGreaterThanOrEqual(52)
   })
 
   it('extends below $0 for a negative balance, keeping a labelled $0 tick and aligned guides', async () => {
     setBalances(['480000.00', '-1000.00'])
     renderChart()
 
-    await waitFor(() => expect(lines()).toHaveLength(3))
-    for (const tick of ['-$125K', '$0', '$125K', '$250K', '$375K', '$500K']) {
+    // A balance at or below $0 has no forecast (043 FR-015).
+    await waitFor(() => expect(lines()).toHaveLength(2))
+    for (const tick of ['-$100K','$0', '$100K', '$200K', '$300K', '$400K', '$500K']) {
       expect(svg()).toHaveTextContent(tick)
     }
     const tickLabelYs = Array.from(svg().querySelectorAll('text'))
-      .filter((text) => /^-?\$/.test(text.textContent ?? '') && text.getAttribute('font-size') === '11')
+      .filter((text) => /^-?\$/.test(text.textContent ?? '') && text.getAttribute('font-size') === '9.5')
       .map((text) => Number(text.getAttribute('y')) - 4)
-    expect(tickLabelYs).toHaveLength(6)
+    expect(tickLabelYs).toHaveLength(7)
     const guideYs = Array.from(guides()).map((guide) => Number(guide.getAttribute('y1')))
-    expect(guideYs).toHaveLength(6)
+    expect(guideYs).toHaveLength(7)
     guideYs.forEach((guideY, index) => expect(guideY).toBeCloseTo(tickLabelYs[index] ?? Number.NaN, 5))
   })
 
@@ -539,9 +700,9 @@ describe('BurnDownChart with an Actual Balance', () => {
     setBalances(['480000.00', '-1000.00'])
     renderChart()
 
-    await waitFor(() => expect(lines()).toHaveLength(3))
-    // Axis -$125K to $500K: $0 sits one step of five above the bottom.
-    const zeroY = 260 - 230 / 5
+    await waitFor(() => expect(lines()).toHaveLength(2))
+    // Axis -$100K to $500K: $0 sits one step of six above the bottom.
+    const zeroY = 260 - 208 / 6
     const area = seriesPath(svg(), 'actual', 'area')?.getAttribute('d') ?? ''
     const vertices = lineVertices(area)
     const actualLine = lineVertices(seriesPath(svg(), 'actual', 'line')?.getAttribute('d'))
@@ -560,12 +721,12 @@ describe('BurnDownChart with an Actual Balance', () => {
     setBalances(['700000.00', '480000.00', '-90000.00', '-1000.00'])
     renderChart()
 
-    await waitFor(() => expect(lines()).toHaveLength(3))
+    await waitFor(() => expect(lines()).toHaveLength(2))
     for (const path of Array.from(svg().querySelectorAll('path[data-series]'))) {
       for (const [x, y] of allCoordinates(path.getAttribute('d'))) {
         expect(x).toBeGreaterThanOrEqual(70 - 1e-6)
-        expect(x).toBeLessThanOrEqual(580 + 1e-6)
-        expect(y).toBeGreaterThanOrEqual(30 - 1e-6)
+        expect(x).toBeLessThanOrEqual(540 + 1e-6)
+        expect(y).toBeGreaterThanOrEqual(52 - 1e-6)
         expect(y).toBeLessThanOrEqual(260 + 1e-6)
       }
     }
@@ -748,7 +909,7 @@ describe('BurnDownChart hover label', () => {
     expect(amounts()).toEqual(['$499,502.25'])
   })
 
-  it('right aligns the amounts with tabular figures (FR-007, WEB-001)', () => {
+  it('right aligns the amounts with tabular figures (FR-007)', () => {
     renderChart()
     hover(1)
 
@@ -800,7 +961,7 @@ describe('BurnDownChart hover label', () => {
 
     hover(360)
     expect(label()).toHaveAttribute('data-side', 'left')
-    expect(px(labelStyle().left)).toBeCloseTo(580 - 12 - 180, 5)
+    expect(px(labelStyle().left)).toBeCloseTo(540 - 12 - 180, 5)
   })
 
   it('stays beside the hovered date when the rings straddle the middle, centred between them (R5)', async () => {
@@ -948,7 +1109,7 @@ describe('BurnDownChart hover label', () => {
       seriesPath(svg(), 'schedule', 'area'),
       seriesPath(svg(), 'actual', 'area'),
       band(),
-      svg().querySelector('line.opacity-30'),
+      svg().querySelector('[data-part="guide"]'),
       seriesPath(svg(), 'schedule', 'line'),
       seriesPath(svg(), 'actual', 'line'),
       rings()[0],
@@ -1103,69 +1264,125 @@ describe('BurnDownChart with a Forecast Balance', () => {
       // Vertex index + 1 is row index + 3.
       const value = Math.max(0, 460000 - index * 10000)
       expect(point[0]).toBeCloseTo(bank[index + 3]?.[0] ?? Number.NaN, 5)
-      expect(point[1]).toBeCloseTo(260 - (230 * value) / 500000, 5)
+      expect(point[1]).toBeCloseTo(260 - (208 *value) / 500000, 5)
     })
     expect(points.at(-1)?.[1]).toBeCloseTo(260, 5)
   })
 
-  it('fills the forecast area with its own gradient at 0.25, in the fade mask, closed at $0 (FR-010)', async () => {
+  const gradient = (series: string) => svg().querySelector(`linearGradient[data-series="${series}"]`)
+
+  it('fills one green area under the Actual and Forecast lines, with no step between them (043 FR-005)', async () => {
     setBalances(falling)
     renderChart()
     await drawn()
 
-    const gradient = svg().querySelector('linearGradient[data-series="forecast"]:not([data-part])')
-    expect(gradient).toHaveAttribute('gradientUnits', 'userSpaceOnUse')
-    expect(gradient).toHaveAttribute('x1', '0')
-    expect(gradient).toHaveAttribute('x2', '0')
-    // All three colours show along the forecast: from the last Actual Balance to its last value, here $0.
-    expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(260 - (230 * 470000) / 500000, 5)
-    expect(Number(gradient?.getAttribute('y2'))).toBeCloseTo(260, 5)
-    expect(Array.from(gradient?.querySelectorAll('stop') ?? []).map((stop) => stop.getAttribute('class')))
-      .toEqual(['text-chart-forecast-start', 'text-chart-forecast-mid', 'text-chart-forecast-end'])
-    const area = forecastPath('area')
-    expect(area).toHaveAttribute('fill', `url(#${gradient?.getAttribute('id')})`)
-    expect(area).toHaveAttribute('fill-opacity', '0.25')
-    expect(area?.parentElement?.getAttribute('mask'))
-      .toBe(seriesPath(svg(), 'actual', 'area')?.parentElement?.getAttribute('mask'))
-    const line = d('forecast', 'line') ?? ''
-    expect(d('forecast', 'area')?.startsWith(line)).toBe(true)
-    expect(d('forecast', 'area')?.endsWith('Z')).toBe(true)
-    for (const [, y] of lineVertices(d('forecast', 'area')).slice(-2)) {
-      expect(y).toBeCloseTo(260, 5)
-    }
+    const green = svg().querySelectorAll(
+      'path[data-part="area"][data-series="actual"], path[data-part="area"][data-series="forecast"]',
+    )
+    expect(green).toHaveLength(1)
+    expect(gradient('forecast')).toBeNull()
+    expect(green[0]).toHaveAttribute('fill', `url(#${gradient('actual')?.id})`)
+    // Its top edge is exactly the two lines, and it closes at $0 from the forecast's end to the start.
+    const actualLine = d('actual', 'line') ?? ''
+    const forecastLine = d('forecast', 'line') ?? ''
+    const area = d('actual', 'area') ?? ''
+    expect(area.startsWith(`${actualLine} ${forecastLine.replace(/^M \S+ /, '')} L `)).toBe(true)
+    expect(area.endsWith('Z')).toBe(true)
+    const [end, start] = lineVertices(area).slice(-2)
+    expect(end?.[0]).toBe(lineVertices(forecastLine).at(-1)?.[0])
+    expect(start?.[0]).toBe(70)
+    expect(end?.[1]).toBeCloseTo(260, 5)
+    expect(start?.[1]).toBeCloseTo(260, 5)
   })
 
-  it('draws a solid line with no card-coloured outline around it (FR-011)', async () => {
+  it('draws a dashed blue line with no card-coloured outline around it (043 FR-005)', async () => {
     setBalances(falling)
     renderChart()
     await drawn()
 
     const line = forecastPath('line')
     expect(line).toHaveAttribute('stroke-width', '2')
-    expect(line).not.toHaveAttribute('stroke-dasharray')
+    expect(line).toHaveAttribute('stroke-dasharray', '9 5')
     expect(line).toHaveAttribute('fill', 'none')
-    const gradient = svg().querySelector('linearGradient[data-series="forecast"]:not([data-part])')
-    expect(line).toHaveAttribute('stroke', `url(#${gradient?.getAttribute('id')})`)
-    expect(svg().querySelector('.stroke-card')).toBeNull()
+    expect(line).toHaveClass('stroke-chart-forecast')
+    expect(svg().querySelector('path.stroke-card')).toBeNull()
   })
 
-  it('leaves no gap between the Actual Balance and forecast areas (FR-010)', async () => {
+  // 042 forecast: rows 3 to 49 fall to $0 with no interest charged by the account, so it pays off ahead.
+  it('marks the Forecast Payoff and writes the interest saved between the lines (043 FR-006, FR-007)', async () => {
     setBalances(falling)
+    renderChart({ rateChanges: inputs.rateChanges })
+    await drawn()
+
+    const callout = svg().querySelector('[data-part="callout"][data-series="forecast-payoff"]')
+    const lines = Array.from(callout?.querySelectorAll('tspan') ?? []).map((line) => line.textContent)
+    expect(lines[0]).toBe('Forecast Payoff')
+    expect(lines[1]).toMatch(/^[A-Z][a-z]{2} 20\d\d$/)
+    expect(callout).toHaveClass('text-chart-forecast')
+    const point = svg().querySelector('[data-part="point"][data-series="forecast-payoff"]')
+    expect(point).toHaveClass('fill-chart-forecast')
+    expect(Number(point?.getAttribute('cy'))).toBeCloseTo(260, 5)
+    expect(Number(point?.getAttribute('cx'))).toBeCloseTo(lineVertices(d('forecast', 'line')).at(-1)?.[0] ?? 0, 5)
+    const saved = svg().querySelector('[data-part="interest-saved"]')
+    expect(saved).toHaveClass('fill-chart-actual-text')
+    // Ahead of schedule the area under the Bank Schedule is tinted green as far as the Forecast Payoff.
+    const tint = svg().querySelector('path[data-series="savings"]')
+    expect(tint?.getAttribute('d')).toBe(d('schedule', 'area'))
+    const stops = Array.from(gradient('savings')?.querySelectorAll('stop') ?? [])
+    const plotWidth = 540 - 70
+    expect(Number(stops[1]?.getAttribute('offset')))
+      .toBeCloseTo((Number(point?.getAttribute('cx')) - 70) / plotWidth, 5)
+    expect((stops[2] as SVGElement).style.stopOpacity).toBe('0')
+    const [amount, caption] = Array.from(saved?.querySelectorAll('text') ?? []).map((text) => text.textContent)
+    expect(amount).toMatch(/^\$[\d,]+$/)
+    expect(caption).toBe('Interest Saved')
+    expect(svg().getAttribute('aria-label')).toContain(
+      ` Bank Payoff: Dec 2053. Forecast Payoff: ${lines[1]}. Estimated interest saved: ${amount}. Time saved: `,
+    )
+  })
+
+  it('writes a dash for the interest saved, with no Forecast Payoff, when behind (043 FR-010)', async () => {
+    // A payment of $100.00 barely reduces $470,000.00, so the forecast never reaches $0.
+    server.balances = {
+      currencyCode: 'AUD', periodCount: 360, balances: ['470100.00', '470000.00'], payments: ['0.00', '100.00'],
+    }
     renderChart()
     await drawn()
 
-    const actual = seriesPath(svg(), 'actual', 'area')
-    const forecast = forecastPath('area')
-    // The areas share an edge; antialiasing either side of it would let the card show through.
-    const [joinX] = lineVertices(d('forecast', 'line'))[0] ?? [Number.NaN]
-    expect(lineVertices(d('actual', 'line')).at(-1)?.[0]).toBe(joinX)
-    expect(actual).toHaveAttribute('shape-rendering', 'crispEdges')
-    expect(forecast).toHaveAttribute('shape-rendering', 'crispEdges')
-    // Nor may the fade mask thin the shared edge: it reaches well past each area's sides.
-    const maskId = forecast?.parentElement?.getAttribute('mask')?.match(/url\(#(.*)\)/)?.[1] ?? ''
-    const rect = svg().querySelector(`mask[id="${maskId}"] rect`)
-    expect(rect).toHaveAttribute('x', '-0.5')
-    expect(rect).toHaveAttribute('width', '2')
+    expect(svg().querySelector('[data-part="interest-saved"] text')).toHaveTextContent(/^-$/)
+    expect(svg().querySelector('[data-series="savings"]')).toBeNull()
+    expect(svg().querySelector('[data-series="forecast-payoff"]')).toBeNull()
+    expect(Array.from(svg().querySelectorAll('[data-part="point"]')).map((point) => point.getAttribute('data-series')))
+      .toEqual(['start', 'today', 'bank-payoff'])
+    expect(svg().getAttribute('aria-label')).toContain(NO_SAVINGS)
+  })
+
+  it.each([
+    ['falling', falling],
+    ['negative', ['480000.00', '300000.00', '-90000.00']],
+    ['slow', ['499000.00', '498000.00']],
+  ])('keeps the callouts inside the chart, apart and clear of the legend for %s balances', async (_, balances) => {
+    setBalances(balances)
+    renderChart()
+    await waitFor(() => expect(svg().querySelector('[data-part="callout"][data-series="today"]')).not.toBeNull())
+
+    const boxes: ChartBox[] = Array.from(svg().querySelectorAll('[data-part="callout"] rect')).map((rect) => {
+      const [left = 0, top = 0, width = 0, height = 0] = ['x', 'y', 'width', 'height']
+        .map((name) => Number(rect.getAttribute(name)))
+      return { left, top, width, height }
+    })
+    expect(boxes.length).toBeGreaterThanOrEqual(3)
+    const legendLeft = Number(legend('schedule')?.querySelector('line')?.getAttribute('x1')) - 4
+    boxes.forEach((box, index) => {
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(box.top).toBeGreaterThanOrEqual(0)
+      expect(box.left + box.width).toBeLessThanOrEqual(600)
+      expect(box.top + box.height).toBeLessThanOrEqual(260)
+      expect(overlaps(box, { left: legendLeft, top: 0, width: 600 - legendLeft, height: 24 })).toBe(false)
+      for (const other of boxes.slice(index + 1)) {
+        expect(overlaps(box, other)).toBe(false)
+      }
+    })
   })
 
   it('paints every area beneath the guides and the forecast line and rings last (contract Paint order)', async () => {
@@ -1177,12 +1394,14 @@ describe('BurnDownChart with a Forecast Balance', () => {
     expectInOrder([
       seriesPath(svg(), 'schedule', 'area'),
       seriesPath(svg(), 'actual', 'area'),
-      forecastPath('area'),
       svg().querySelector('rect[data-part="band"]'),
-      svg().querySelector('line.opacity-30'),
+      svg().querySelector('[data-part="guide"]'),
       seriesPath(svg(), 'schedule', 'line'),
       seriesPath(svg(), 'actual', 'line'),
       forecastPath('line'),
+      svg().querySelector('[data-part="interest-saved"]'),
+      svg().querySelector('[data-part="callout"]'),
+      svg().querySelector('[data-part="point"]'),
       rings()[0],
       rings()[1],
       plotArea(),
@@ -1194,16 +1413,16 @@ describe('BurnDownChart with a Forecast Balance', () => {
     renderChart()
     await drawn()
 
-    for (const tick of ['$0', '$125K', '$250K', '$375K', '$500K']) {
+    for (const tick of ['$0', '$100K', '$200K', '$300K', '$400K', '$500K']) {
       expect(svg()).toHaveTextContent(tick)
     }
-    expect(Array.from(svg().querySelectorAll('line.opacity-30')).map((guide) => guide.getAttribute('y1')))
-      .toEqual(['60', '110', '160', '210'])
-    for (const part of ['area', 'line']) {
-      for (const [x, y] of allCoordinates(d('forecast', part))) {
+    expect(Array.from(svg().querySelectorAll('[data-part="guide"][data-series="y"]'))
+      .map((guide) => guide.getAttribute('y1'))).toEqual(['260', '218.4', '176.8', '135.2', '93.6', '52'])
+    for (const path of [d('actual', 'area'), d('forecast', 'line')]) {
+      for (const [x, y] of allCoordinates(path)) {
         expect(x).toBeGreaterThanOrEqual(70 - 1e-6)
-        expect(x).toBeLessThanOrEqual(580 + 1e-6)
-        expect(y).toBeGreaterThanOrEqual(30 - 1e-6)
+        expect(x).toBeLessThanOrEqual(540 + 1e-6)
+        expect(y).toBeGreaterThanOrEqual(52 - 1e-6)
         expect(y).toBeLessThanOrEqual(260 + 1e-6)
       }
     }
@@ -1221,9 +1440,9 @@ describe('BurnDownChart with a Forecast Balance', () => {
     for (const tick of ['$0', '$500K', '$1M', '$1.5M', '$2M']) {
       expect(svg()).toHaveTextContent(tick)
     }
-    for (const part of ['area', 'line']) {
-      for (const [, y] of allCoordinates(d('forecast', part))) {
-        expect(y).toBeGreaterThanOrEqual(30 - 1e-6)
+    for (const path of [d('actual', 'area'), d('forecast', 'line')]) {
+      for (const [, y] of allCoordinates(path)) {
+        expect(y).toBeGreaterThanOrEqual(52 - 1e-6)
         expect(y).toBeLessThanOrEqual(260 + 1e-6)
       }
     }
@@ -1231,28 +1450,25 @@ describe('BurnDownChart with a Forecast Balance', () => {
     hover(24)
     const last = Number((amounts().at(-1) ?? '').replace(/[$,]/g, ''))
     expect(last).toBeGreaterThan(1500000)
-    expect(Number(rings().at(-1)?.getAttribute('cy'))).toBeCloseTo(260 - (230 * last) / 2000000, 5)
+    expect(Number(rings().at(-1)?.getAttribute('cy'))).toBeCloseTo(260 - (208 *last) / 2000000, 5)
   })
 
-  it('adds a solid legend entry and moves the others to make room (FR-012, R6)', async () => {
+  it('adds a dashed legend entry and moves the others to make room (043 FR-008)', async () => {
     setBalances(falling)
     renderChart()
     await drawn()
 
-    expect(legend('schedule')?.querySelector('rect')).toHaveAttribute('x', '190')
+    expect(legend('schedule')?.querySelector('line')).toHaveAttribute('x1', '190')
     expect(legend('schedule')?.querySelector('text')).toHaveAttribute('x', '220')
-    expect(legend('actual')?.querySelector('rect')).toHaveAttribute('x', '320')
+    expect(legend('actual')?.querySelector('line')).toHaveAttribute('x1', '320')
     expect(legend('actual')?.querySelector('text')).toHaveAttribute('x', '350')
-    const sample = legend('forecast')?.querySelector('rect')
-    expect(sample).toHaveAttribute('x', '450')
-    expect(sample).toHaveAttribute('width', '24')
+    const sample = legend('forecast')?.querySelector('line')
+    expect(sample).toHaveAttribute('x1', '450')
+    expect(sample).toHaveAttribute('x2', '474')
+    expect(sample).toHaveAttribute('stroke-dasharray', '9 5')
+    expect(sample).toHaveClass('stroke-chart-forecast')
     expect(legend('forecast')?.querySelector('text')).toHaveAttribute('x', '480')
     expect(legend('forecast')).toHaveTextContent('Forecast Balance')
-    const gradient = svg().querySelector('linearGradient[data-part="legend-gradient"][data-series="forecast"]')
-    expect(gradient).toHaveAttribute('gradientUnits', 'objectBoundingBox')
-    expect(Array.from(gradient?.querySelectorAll('stop') ?? []).map((stop) => stop.getAttribute('class')))
-      .toEqual(['text-chart-forecast-start', 'text-chart-forecast-mid', 'text-chart-forecast-end'])
-    expect(sample).toHaveAttribute('fill', `url(#${gradient?.getAttribute('id')})`)
   })
 
   it('shows the forecast amount and ring on forecast dates only (FR-012)', async () => {
@@ -1265,7 +1481,7 @@ describe('BurnDownChart with a Forecast Balance', () => {
     expect(names()).toEqual(['Bank Schedule', 'Forecast Balance'])
     expect(amounts()).toEqual([formatCents(schedule[2]?.closingCents ?? 0), '$460,000.00'])
     expect(rings().map((ring) => ring.getAttribute('data-series'))).toEqual(['schedule', 'forecast'])
-    expect(svg().querySelector('.stroke-card')).toBeNull()
+    expect(svg().querySelector('path.stroke-card')).toBeNull()
     expect(rings()[1]).toHaveClass('pointer-events-none')
 
     // An Actual Balance date, and the first date after the forecast reaches $0.00.
@@ -1331,17 +1547,29 @@ describe('BurnDownChart with a Forecast Balance', () => {
     await drawn()
 
     expect(svg().getAttribute('aria-label')).toMatch(
-      /29 Jan 2024\. Forecast Balance: from \$460,000\.00 on 29 Feb 2024 to \$0\.00 on 29 Dec 2027\.$/,
+      /29 Jan 2024\. Forecast Balance: from \$460,000\.00 on 29 Feb 2024 to \$0\.00 on 29 Dec 2027\. Bank Payoff: /,
     )
   })
 
-  it('describes a single forecast value, below $0 to $0.00 (FR-013)', async () => {
-    setBalances(['480000.00', '-1000.00'])
+  it('draws no forecast once an Actual Balance is at or below $0, paying off on that date (043 FR-015)', async () => {
+    setBalances(['480000.00', '-1000.00', '5000.00'])
     renderChart()
-    await drawn()
+    await waitFor(() => expect(svg().querySelector('[data-series="forecast-payoff"]')).not.toBeNull())
 
-    expect(svg().getAttribute('aria-label')).toMatch(/ Forecast Balance: \$0\.00 on 29 Feb 2024\.$/)
-    expect(lineVertices(d('forecast', 'line'))).toHaveLength(2)
+    expect(svg().querySelector('[data-series="forecast"]')).toBeNull()
+    expect(svg()).not.toHaveTextContent('Forecast Balance')
+    expect(svg().getAttribute('aria-label')).not.toMatch(/Forecast Balance/)
+    expect(svg().getAttribute('aria-label')).toContain(' Forecast Payoff: Jan 2024. Estimated interest saved: ')
+    const callout = svg().querySelector('[data-part="callout"][data-series="forecast-payoff"]')
+    expect(callout).toHaveTextContent('Jan 2024')
+    // The dot sits on the paying Actual Balance; Today stays on the last one.
+    const actual = lineVertices(d('actual', 'line'))
+    const at = (series: string) => ['cx', 'cy'].map((name) =>
+      Number(svg().querySelector(`[data-part="point"][data-series="${series}"]`)?.getAttribute(name)))
+    expect(at('forecast-payoff')).toEqual(actual[2])
+    expect(at('today')).toEqual(actual[3])
+    hover(4)
+    expect(names()).toEqual(['Bank Schedule'])
   })
 
   it('is unchanged without forecast values (US2 scenario 5)', async () => {
@@ -1352,9 +1580,9 @@ describe('BurnDownChart with a Forecast Balance', () => {
 
     expect(container.querySelector('[data-series="forecast"]')).toBeNull()
     expect(svg()).not.toHaveTextContent('Forecast Balance')
-    expect(svg().getAttribute('aria-label')).not.toMatch(/Forecast/)
-    expect(legend('schedule')?.querySelector('rect')).toHaveAttribute('x', '270')
-    expect(legend('actual')?.querySelector('rect')).toHaveAttribute('x', '400')
+    expect(svg().getAttribute('aria-label')).not.toMatch(/Forecast Balance/)
+    expect(legend('schedule')?.querySelector('line')).toHaveAttribute('x1', '270')
+    expect(legend('actual')?.querySelector('line')).toHaveAttribute('x1', '400')
     hover(3)
     expect(names()).toEqual(['Bank Schedule'])
   })

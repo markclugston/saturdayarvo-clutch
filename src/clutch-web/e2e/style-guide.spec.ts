@@ -192,6 +192,14 @@ const forecastBalancesFixture = () => ({
   balances: Array.from({ length: 120 }, (_, index) => (500000 - (index + 1) * 2000).toFixed(2)),
   payments: Array.from({ length: 120 }, () => '2725.00'),
 })
+// 043: 120 balances falling $100 a month with payments of $2,500.00, just above the interest at 6%, so the forecast
+// is still owing at the last row, 1 Jan 2030.
+const behindBalancesFixture = () => ({
+  currencyCode: 'AUD',
+  periodCount: 360,
+  balances: Array.from({ length: 120 }, (_, index) => (500000 - (index + 1) * 100).toFixed(2)),
+  payments: Array.from({ length: 120 }, () => '2500.00'),
+})
 // Mortgage 1 has one change, Mortgage 2 has 60 (monthly from the disbursal date).
 const rateFixtures = () => [
   { ...mortgageFixture(1), name: 'One rate', interestRateChanges: [{ newInterestRate: 5.25, effectiveDate: '2000-01-01' }] },
@@ -220,6 +228,8 @@ type Mock = {
   actualBalances: boolean
   /** With `actualBalances`, answer with balances that stop early, so a forecast follows them (027). */
   forecast: boolean
+  /** With `actualBalances`, answer with balances whose forecast does not reach $0 in the schedule (043). */
+  behind: boolean
   /** What opening an asset finds (029); 'expiring' gives an edit that lasts 1.5 s. */
   asset: 'open' | 'blocked' | 'ended' | 'expiring'
   /** Answer with transactions and assets lists that scroll (030). */
@@ -245,6 +255,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     loanPayoffTimeline: 'Burndown',
     actualBalances: false,
     forecast: false,
+    behind: false,
     asset: 'open',
     longLists: false,
     morePages: false,
@@ -359,6 +370,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       return route.fulfill({ status: 204 })
     }
     if (path === '/api/mortgages/period-balances') {
+      if (mock.behind) return route.fulfill({ json: behindBalancesFixture() })
       return route.fulfill({ json: mock.forecast ? forecastBalancesFixture() : actualBalancesFixture() })
     }
     if (path === '/api/accounts') return route.fulfill({ json: accounts })
@@ -1168,6 +1180,16 @@ const states: StateDef[] = [
     },
   },
   {
+    // 043: a forecast that does not reach $0 within the schedule.
+    name: 'mortgages-burndown-behind', mock: { ...signedIn, actualBalances: true, behind: true },
+    reach: async (page) => {
+      await openMortgages(page)
+      const chart = timelineGroup(page).getByRole('img', { name: /Forecast Balance/ })
+      await expect(chart).toBeVisible()
+      await expect(chart.locator('path[data-series="forecast"][data-part="line"]')).toBeVisible()
+    },
+  },
+  {
     name: 'mortgages-schedule-forecast',
     mock: { ...signedIn, loanPayoffTimeline: 'Schedule', actualBalances: true, forecast: true },
     reach: async (page) => {
@@ -1704,84 +1726,6 @@ async function expectForecastColumnReadable(page: Page, period: number) {
 }
 
 for (const theme of ['Light', 'Dark'] as const) {
-  test(`mortgages burndown forecast contrast and distinct colours [${theme}]`, async ({ page }) => {
-    const values = await reachForecastValues(page, theme)
-    const chart = values.getByRole('img', { name: /Forecast Balance/ })
-    await hoverForecastDate(page, values)
-    await settle(page)
-    const result = await chart.evaluate((svg) => {
-      type Rgb = [number, number, number]
-      const parse = (value: string): Rgb => {
-        const [r = 0, g = 0, b = 0] = (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
-        return [r, g, b]
-      }
-      const resolve = (token: string) => {
-        const probe = document.createElement('div')
-        probe.style.color = `rgb(var(--${token}))`
-        document.body.appendChild(probe)
-        const value = getComputedStyle(probe).color
-        probe.remove()
-        return value
-      }
-      const linear = (colour: Rgb) => colour.map((channel) => {
-        const v = channel / 255
-        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-      }) as Rgb
-      const luminance = (colour: Rgb) => {
-        const [r, g, b] = linear(colour)
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-      }
-      const contrast = (a: Rgb, b: Rgb) => {
-        const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
-        return (high + 0.05) / (low + 0.05)
-      }
-      const oklab = (colour: Rgb): Rgb => {
-        const [r, g, b] = linear(colour)
-        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-        const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-        const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-        return [
-          0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-          1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-          0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-        ]
-      }
-      const distance = (a: Rgb, b: Rgb) => {
-        const [x, y] = [oklab(a), oklab(b)]
-        return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
-      }
-      const mix = (from: Rgb, to: Rgb, amount: number): Rgb =>
-        [0, 1, 2].map((index) => from[index]! * (1 - amount) + to[index]! * amount) as Rgb
-      const stops = (series: string) => Array.from(
-        svg.querySelectorAll(`linearGradient[data-series="${series}"]:not([data-part]) stop`),
-      ).map((stop) => parse(getComputedStyle(stop).stopColor))
-      // Stops at 0, 0.5 and 1: interpolate within the half that holds t.
-      const along = ([start, mid, end]: Rgb[], t: number) =>
-        t <= 0.5 ? mix(start!, mid!, t * 2) : mix(mid!, end!, (t - 0.5) * 2)
-
-      const problems: string[] = []
-      const [schedule, actual, forecast] = [stops('schedule'), stops('actual'), stops('forecast')]
-      if ([schedule, actual, forecast].some((series) => series.length !== 3)) return ['expected three stops per series']
-      const card = resolve('surface-card')
-      const statuses = ['danger', 'warning', 'success', 'info']
-        .map((name) => [name, parse(resolve(`status-${name}`))] as const)
-      const steps = 401
-      for (let step = 0; step < steps; step += 1) {
-        const t = step / (steps - 1)
-        const colour = along(forecast, t)
-        const ratio = contrast(colour, parse(card))
-        if (ratio < 3) problems.push(`step ${step} contrast ${ratio.toFixed(2)}`)
-        for (const [name, other] of [['schedule', along(schedule, t)], ['actual', along(actual, t)], ...statuses] as const) {
-          const gap = distance(colour, other)
-          if (gap < 0.1) problems.push(`step ${step} is ${gap.toFixed(3)} from ${name}`)
-        }
-      }
-
-      return problems
-    })
-    expect(result).toEqual([])
-  })
-
   test(`mortgages burndown forecast chart and hover label [${theme}]`, async ({ page }) => {
     const values = await reachForecastValues(page, theme)
     await settle(page)
@@ -1802,7 +1746,7 @@ for (const theme of ['Light', 'Dark'] as const) {
       const bounds = svg.getBoundingClientRect()
       const selectors = [
         'path[data-series="forecast"][data-part="line"]',
-        'path[data-series="forecast"][data-part="area"]',
+        'path[data-series="actual"][data-part="area"]',
         '[data-part="legend"][data-series="schedule"]',
         '[data-part="legend"][data-series="actual"]',
         '[data-part="legend"][data-series="forecast"]',
@@ -1854,53 +1798,208 @@ for (const theme of ['Light', 'Dark'] as const) {
   }
 }
 
-// 027: every step of every series gradient reaches 3:1 against the card (WCAG 2.2 SC 1.4.11). Contrast against the
-// series fills is not required for the Burndown: an accepted exception (specs/027-forecast-balance/plan.md).
+// 043: the areas are semi-transparent from the theme's tokens and fade towards $0; the Actual Balance and its
+// forecast share one.
 for (const theme of ['Light', 'Dark'] as const) {
-  test(`mortgages burndown lines reach 3:1 on the card [${theme}]`, async ({ page }) => {
+  test(`mortgages burndown area strength [${theme}]`, async ({ page }) => {
     const values = await reachForecastValues(page, theme)
-    const problems = await values.getByRole('img').evaluate((svg) => {
-      const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
-      const luminance = (colour: number[]) => {
-        const [r = 0, g = 0, b = 0] = colour.map((channel) => {
-          const v = channel / 255
-          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-        })
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    const strengths = await values.getByRole('img').evaluate((svg) => {
+      const token = (name: string) => Number(getComputedStyle(document.documentElement).getPropertyValue(name))
+      const stops = (series: string) => Array.from(svg.querySelectorAll(`linearGradient[data-series="${series}"] stop`))
+        .map((stop) => Number(getComputedStyle(stop).stopOpacity))
+      return {
+        area: token('--chart-area-opacity'),
+        fade: token('--chart-area-fade-opacity'),
+        savings: stops('savings'),
+        schedule: stops('schedule'),
+        actual: stops('actual'),
+        greenAreas: svg.querySelectorAll('path[data-part="area"]:is([data-series="actual"], [data-series="forecast"])')
+          .length,
       }
-      const probe = document.createElement('div')
-      probe.style.color = 'rgb(var(--surface-card))'
-      document.body.appendChild(probe)
-      const card = luminance(parse(getComputedStyle(probe).color))
-      probe.remove()
-      return ['schedule', 'actual', 'forecast'].flatMap((series) => {
-        const [start, mid, end] = Array.from(
-          svg.querySelectorAll(`linearGradient[data-series="${series}"]:not([data-part]) stop`),
-        ).map((stop) => parse(getComputedStyle(stop).stopColor))
-        if (!start || !mid || !end) return [`${series} has no three stops`]
-        let lowest = Number.POSITIVE_INFINITY
-        for (let step = 0; step <= 400; step += 1) {
-          const t = step / 400
-          const [from, to, amount] = t <= 0.5 ? [start, mid, t * 2] : [mid, end, t * 2 - 1]
-          const line = luminance(from.map((channel, index) => channel + (to[index]! - channel) * amount))
-          lowest = Math.min(lowest, (Math.max(line, card) + 0.05) / (Math.min(line, card) + 0.05))
-        }
-        return lowest < 3 ? [`${series} ${lowest.toFixed(2)}`] : []
-      })
     })
-    expect(problems).toEqual([])
+    expect(strengths.area).toBeLessThan(1)
+    expect(strengths.fade).toBeLessThan(strengths.area)
+    expect(strengths.schedule).toEqual([strengths.area, strengths.fade])
+    expect(strengths.actual).toEqual([strengths.area, strengths.fade])
+    expect(strengths.greenAreas).toBe(1)
+    // Ahead of schedule: the green tint under the Bank Schedule fades out past the Forecast Payoff.
+    expect(strengths.savings).toEqual([strengths.fade, strengths.fade, 0])
   })
 }
 
-// 027: the blue stripes are faint on the dark card, so Dark draws them solid and wider.
-for (const [theme, expected] of [['Light', { opacity: 0.6, width: 1.2 }], ['Dark', { opacity: 1, width: 2.2 }]] as const) {
-  test(`mortgages burndown stripe strength [${theme}]`, async ({ page }) => {
-    const values = await reachForecastValues(page, theme)
-    const stripes = await values.getByRole('img').evaluate((svg) => ({
-      opacity: Number(getComputedStyle(svg.querySelector('path[data-series="schedule"][data-part="area"]')!).fillOpacity),
-      width: parseFloat(getComputedStyle(svg.querySelector('pattern line')!).strokeWidth),
+/**
+ * Problems with where the callouts and the annotation sit: outside the chart, over each other or the legend, or
+ * text wider than its label.
+ */
+async function calloutProblems(values: Locator) {
+  return values.getByRole('img').evaluate((svg) => {
+    const bounds = svg.getBoundingClientRect()
+    const box = (element: Element) => element.getBoundingClientRect()
+    const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5
+      || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5
+    const labels = Array.from(svg.querySelectorAll('[data-part="callout"]')).map((callout) => ({
+      name: callout.getAttribute('data-series'),
+      box: box(callout.querySelector('rect')!),
+      text: box(callout.querySelector('text')!),
     }))
-    expect(stripes).toEqual(expected)
+    const legends = Array.from(svg.querySelectorAll('[data-part="legend"]')).map(box)
+    const saved = svg.querySelector('[data-part="interest-saved"]')
+    const problems: string[] = []
+    labels.forEach((label, index) => {
+      const { box: at, text } = label
+      if (at.left < bounds.left - 0.5 || at.right > bounds.right + 0.5
+        || at.top < bounds.top - 0.5 || at.bottom > bounds.bottom + 0.5) problems.push(`${label.name} is outside`)
+      if (text.left < at.left - 0.5 || text.right > at.right + 0.5) problems.push(`${label.name} text spills`)
+      if (legends.some((legend) => !apart(at, legend))) problems.push(`${label.name} covers the legend`)
+      if (saved && !apart(at, box(saved))) problems.push(`${label.name} covers the annotation`)
+      for (const other of labels.slice(index + 1)) {
+        if (!apart(at, other.box)) problems.push(`${label.name} covers ${other.name}`)
+      }
+    })
+    if (labels.length === 0) problems.push('no callouts')
+    return problems
+  })
+}
+
+const payoffBoxValues = (page: Page) => timelineGroup(page).locator('[data-slot="payoff-box"] dd')
+const payoffTimeline = (page: Page) => timelineGroup(page).getByRole('figure', { name: 'Payoff Timeline' })
+
+for (const theme of ['Light', 'Dark'] as const) {
+  // 043 SC-002, SC-005: the whole card ahead and behind schedule, with axe, at both widths.
+  for (const [name, state] of [['ahead', 'mortgages-burndown-forecast'], ['behind', 'mortgages-burndown-behind']] as const) {
+    test(`mortgages burndown card ${name} of schedule [${theme}]`, async ({ page }) => {
+      await reachState(page, stateNamed(state), theme)
+      const values = timelineGroup(page).getByRole('group', { name: 'Burndown Values' })
+      await expect(payoffBoxValues(page).first()).toBeVisible()
+      await settle(page)
+      expect(await calloutProblems(values)).toEqual([])
+      await expectNoViolations(page)
+      await expect(timelineGroup(page)).toHaveScreenshot(`mortgages-burndown-card-${name}-${theme}.png`)
+
+      // Tall enough for the whole card, so the screenshot is not clipped by the panel's scroll.
+      await page.setViewportSize({ width: 320, height: 1600 })
+      await settle(page)
+      expect(await calloutProblems(values)).toEqual([])
+      // No box lets a figure spill past its edge.
+      expect(await timelineGroup(page).locator('[data-slot="payoff-box"]').evaluateAll((boxes) =>
+        boxes.filter((box) => box.scrollWidth > box.clientWidth).length)).toBe(0)
+      // Nor does the timeline's text.
+      expect(await payoffTimeline(page).evaluate((figure) => {
+        const bounds = figure.getBoundingClientRect()
+        // The bars' wrappers are left out: their end dots overhang them by design.
+        const text = 'dt, dd > span:not([aria-hidden]), [data-part="difference"] > span:not([aria-hidden])'
+        return Array.from(figure.querySelectorAll(text))
+          .filter((part) => {
+            const at = part.getBoundingClientRect()
+            return at.left < bounds.left - 0.5 || at.right > bounds.right + 0.5 || part.scrollWidth > part.clientWidth + 1
+          }).map((part) => part.textContent)
+      })).toEqual([])
+      await expectNoHorizontalScroll(page)
+      await expectNoViolations(page)
+      await expect(timelineGroup(page)).toHaveScreenshot(`mortgages-burndown-card-${name}-${theme}-320.png`)
+    })
+  }
+
+  // 043 SC-003: behind schedule, every savings figure is a dash while dates, balances and the rate still show.
+  test(`mortgages burndown behind schedule dashes [${theme}]`, async ({ page }) => {
+    await reachState(page, stateNamed('mortgages-burndown-behind'), theme)
+    await expect(payoffBoxValues(page)).toHaveText(['-', '-', '-', 'vs. Bank Schedule', '-', '-'])
+    const chart = timelineGroup(page).getByRole('img', { name: /Actual Balance/ })
+    await expect(chart.locator('[data-part="interest-saved"] text').first()).toHaveText('-')
+    await expect(chart.locator('[data-part="callout"][data-series="today"]')).toContainText('(6.00% p.a.)')
+    await expect(chart.locator('[data-part="callout"][data-series="bank-payoff"]')).toContainText('Jan 2030')
+    await expect(chart.locator('[data-series="forecast-payoff"]')).toHaveCount(0)
+    await expect(payoffTimeline(page).getByRole('definition')).toHaveText(['Jan 2030', '-', '-'])
+  })
+
+  // 043: the series, annotation and badge colours reach 3:1 (WCAG 2.2 SC 1.4.11), callout and box text 4.5:1.
+  // Contrast against the series fills is not required for the Burndown: an accepted exception
+  // (specs/027-forecast-balance/plan.md, specs/043-amortization-burndown-redesign/plan.md).
+  test(`mortgages burndown series contrast and distinct colours [${theme}]`, async ({ page }) => {
+    await reachForecastValues(page, theme)
+    await settle(page)
+    const problems = await timelineGroup(page).evaluate((card) => {
+      type Rgb = [number, number, number]
+      const parse = (value: string): Rgb => {
+        const [r = 0, g = 0, b = 0] = (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+        return [r, g, b]
+      }
+      const resolve = (token: string) => {
+        const probe = document.createElement('div')
+        probe.style.color = `rgb(var(--${token}))`
+        document.body.appendChild(probe)
+        const value = getComputedStyle(probe).color
+        probe.remove()
+        return parse(value)
+      }
+      const linear = (colour: Rgb) => colour.map((channel) => {
+        const v = channel / 255
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+      }) as Rgb
+      const luminance = (colour: Rgb) => {
+        const [r, g, b] = linear(colour)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const contrast = (a: Rgb, b: Rgb) => {
+        const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+        return (high + 0.05) / (low + 0.05)
+      }
+      const oklab = (colour: Rgb): Rgb => {
+        const [r, g, b] = linear(colour)
+        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        return [
+          0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+          1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+          0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+        ]
+      }
+
+      const found: string[] = []
+      const surface = resolve('surface-card')
+      const panel = resolve('chart-panel')
+      const check = (selector: string, property: 'fill' | 'stroke' | 'color', against: Rgb, minimum: number) => {
+        const elements = card.querySelectorAll(selector)
+        if (elements.length === 0) found.push(`${selector} is missing`)
+        for (const element of Array.from(elements)) {
+          const ratio = contrast(parse(getComputedStyle(element)[property]), against)
+          if (ratio < minimum) found.push(`${selector} ${ratio.toFixed(2)}`)
+        }
+      }
+      check('path[data-part="line"]', 'stroke', surface, 3)
+      check('[data-part="legend"] line', 'stroke', surface, 3)
+      check('circle[data-part="point"]', 'fill', surface, 3)
+      check('[data-part="interest-saved"]', 'fill', surface, 3)
+      check('[data-part="end-dot"]', 'backgroundColor' as 'color', surface, 3)
+      check('[data-part="difference"]', 'color', surface, 4.5)
+      check('[data-slot="payoff-box"] dt, [data-slot="payoff-box"] dd', 'color', panel, 4.5)
+      // Each callout's words against its own label.
+      const callouts = Array.from(card.querySelectorAll('[data-part="callout"]'))
+      if (callouts.length === 0) found.push('no callouts')
+      for (const callout of callouts) {
+        const label = parse(getComputedStyle(callout.querySelector('rect')!).fill)
+        for (const line of Array.from(callout.querySelectorAll('tspan'))) {
+          const ratio = contrast(parse(getComputedStyle(line).fill), label)
+          if (ratio < 4.5) found.push(`${callout.getAttribute('data-series')} "${line.textContent}" ${ratio.toFixed(2)}`)
+        }
+      }
+      for (const badge of Array.from(card.querySelectorAll('[data-slot="payoff-badge"]'))) {
+        const style = getComputedStyle(badge)
+        const ratio = contrast(parse(style.color), parse(style.backgroundColor))
+        if (ratio < 3) found.push(`badge ${ratio.toFixed(2)}`)
+      }
+      const series = (['schedule', 'actual', 'forecast'] as const)
+        .map((name) => [name, oklab(resolve(`chart-${name}`))] as const)
+      series.forEach(([name, a], index) => {
+        for (const [other, b] of series.slice(index + 1)) {
+          const gap = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+          if (gap < 0.1) found.push(`${name} is ${gap.toFixed(3)} from ${other}`)
+        }
+      })
+      return found
+    })
+    expect(problems).toEqual([])
   })
 }
 

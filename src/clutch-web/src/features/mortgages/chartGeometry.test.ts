@@ -1,5 +1,156 @@
 import { describe, expect, it } from 'vitest'
-import { areaPath, clientXToViewBox, LABEL_GAP, labelPosition, monotonePath, nearestIndex, yearStepIndex, type ChartPoint } from './chartGeometry'
+import {
+  areaPath,
+  clientXToViewBox,
+  LABEL_GAP,
+  labelPosition,
+  leaderEnd,
+  monotonePath,
+  nearestIndex,
+  overlaps,
+  placeBetween,
+  placeCallouts,
+  yAt,
+  yearStepIndex,
+  type ChartBox,
+  type ChartPoint,
+} from './chartGeometry'
+
+describe('placeCallouts (043 FR-006)', () => {
+  const bounds: ChartBox = { left: 72, top: 2, width: 526, height: 256 }
+  const legend: ChartBox = { left: 186, top: 0, width: 414, height: 26 }
+  const size = { width: 100, height: 42 }
+
+  function expectReadable(anchors: ChartPoint[], placed: ChartBox[]) {
+    expect(placed).toHaveLength(anchors.length)
+    placed.forEach((box, index) => {
+      expect(box.left).toBeGreaterThanOrEqual(bounds.left)
+      expect(box.top).toBeGreaterThanOrEqual(bounds.top)
+      expect(box.left + box.width).toBeLessThanOrEqual(bounds.left + bounds.width)
+      expect(box.top + box.height).toBeLessThanOrEqual(bounds.top + bounds.height)
+      expect(overlaps(box, legend)).toBe(false)
+      for (const other of placed.slice(index + 1)) {
+        expect(overlaps(box, other)).toBe(false)
+      }
+      // No label hides a dot.
+      for (const anchor of anchors) {
+        expect(overlaps(box, { left: anchor.x - 4, top: anchor.y - 4, width: 8, height: 8 })).toBe(false)
+      }
+    })
+  }
+
+  const place = (anchors: ChartPoint[]) =>
+    placeCallouts(anchors.map((anchor) => ({ ...anchor, ...size })), bounds, [legend])
+
+  it.each([
+    ['the chart\'s four corners', [{ x: 70, y: 30 }, { x: 580, y: 30 }, { x: 70, y: 260 }, { x: 580, y: 260 }]],
+    ['points close together', [{ x: 300, y: 150 }, { x: 310, y: 155 }, { x: 320, y: 160 }, { x: 305, y: 145 }]],
+    ['one shared point', [{ x: 400, y: 214 }, { x: 400, y: 214 }]],
+    ['a negative balance at the bottom of the axis', [{ x: 70, y: 76 }, { x: 78, y: 260 }, { x: 90, y: 258 }, { x: 580, y: 214 }]],
+    ['points under the legend', [{ x: 560, y: 30 }, { x: 420, y: 34 }, { x: 300, y: 30 }]],
+  ])('keeps labels inside the chart and apart for %s', (_, anchors) => {
+    expectReadable(anchors, place(anchors))
+  })
+
+  it('keeps off the points it is asked to avoid when it can', () => {
+    // A level line to the right of the anchor and above it; below is clear.
+    const avoid = Array.from({ length: 60 }, (_, index) => ({ x: 200 + index * 4, y: 150 }))
+    const [box] = placeCallouts([{ x: 300, y: 150, ...size }], bounds, [legend], avoid)
+
+    expect(avoid.some((point) => overlaps(box as ChartBox, { left: point.x, top: point.y, width: 0.1, height: 0.1 }))).toBe(false)
+  })
+
+  it('keeps the leader line off the obstacles when it can', () => {
+    // Beside the dot, above and to the right, so the preferred place would draw the leader across it.
+    const annotation: ChartBox = { left: 304, top: 120, width: 80, height: 26 }
+    const anchor = { x: 300, y: 150 }
+    const [box] = placeCallouts([{ ...anchor, ...size }], bounds, [annotation])
+    const end = leaderEnd(anchor, box as ChartBox)
+
+    for (let step = 0; step <= 20; step += 1) {
+      const x = anchor.x + ((end.x - anchor.x) * step) / 20
+      const y = anchor.y + ((end.y - anchor.y) * step) / 20
+      expect(overlaps(annotation, { left: x, top: y, width: 0.1, height: 0.1 })).toBe(false)
+    }
+  })
+
+  it('stays inside bounds that have no clear room', () => {
+    const small: ChartBox = { left: 0, top: 0, width: 110, height: 50 }
+    const [first, second] = placeCallouts([{ x: 10, y: 10, ...size }, { x: 20, y: 20, ...size }], small, [])
+
+    for (const box of [first, second]) {
+      expect(box?.left).toBeGreaterThanOrEqual(0)
+      expect((box?.left ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(110)
+    }
+  })
+})
+
+describe('leaderEnd', () => {
+  const box: ChartBox = { left: 100, top: 100, width: 80, height: 40 }
+
+  it('ends at the point of the label nearest the dot', () => {
+    expect(leaderEnd({ x: 90, y: 160 }, box)).toEqual({ x: 100, y: 140 })
+    expect(leaderEnd({ x: 130, y: 60 }, box)).toEqual({ x: 130, y: 100 })
+    expect(leaderEnd({ x: 220, y: 120 }, box)).toEqual({ x: 180, y: 120 })
+  })
+})
+
+describe('yAt', () => {
+  const line: ChartPoint[] = [{ x: 0, y: 0 }, { x: 10, y: 20 }, { x: 30, y: 40 }]
+
+  it('interpolates between points and is null outside them', () => {
+    expect(yAt(line, 0)).toBe(0)
+    expect(yAt(line, 5)).toBe(10)
+    expect(yAt(line, 20)).toBe(30)
+    expect(yAt(line, 30)).toBe(40)
+    expect(yAt(line, -1)).toBeNull()
+    expect(yAt(line, 31)).toBeNull()
+    expect(yAt([], 0)).toBeNull()
+  })
+})
+
+describe('placeBetween (043 FR-007)', () => {
+  const size = { width: 80, height: 30 }
+  const upper: ChartPoint[] = [{ x: 0, y: 0 }, { x: 400, y: 200 }]
+  // Meets the upper line at x 0, falls to y 200 at x 200 and stays there.
+  const lower: ChartPoint[] = [{ x: 0, y: 0 }, { x: 200, y: 200 }, { x: 400, y: 200 }]
+
+  it('centres the label where the lines are furthest apart, clear of both', () => {
+    const spot = placeBetween(upper, lower, size) as ChartPoint
+    for (const x of [spot.x - 40, spot.x, spot.x + 40]) {
+      expect(spot.y - 15).toBeGreaterThan(yAt(upper, x) as number)
+      expect(spot.y + 15).toBeLessThan(yAt(lower, x) as number)
+    }
+  })
+
+  it('sits the asked share of the way down the gap', () => {
+    const middle = placeBetween(upper, lower, size) as ChartPoint
+    const higher = placeBetween(upper, lower, size, [], 0.38) as ChartPoint
+
+    expect(higher.x).toBe(middle.x)
+    expect(higher.y).toBeLessThan(middle.y)
+  })
+
+  it('moves clear of the obstacles, or keeps the widest gap when nowhere is clear', () => {
+    const open = placeBetween(upper, lower, size) as ChartPoint
+    const taken: ChartBox = { left: open.x - 5, top: open.y - 5, width: 10, height: 10 }
+    const moved = placeBetween(upper, lower, size, [taken]) as ChartPoint
+
+    expect(overlaps({ left: moved.x - 40, top: moved.y - 15, ...size }, taken)).toBe(false)
+    expect(placeBetween(upper, lower, size, [{ left: -10, top: -10, width: 500, height: 300 }])).toEqual(open)
+  })
+
+  it('works whichever line is above', () => {
+    expect(placeBetween(lower, upper, size)).toEqual(placeBetween(upper, lower, size))
+  })
+
+  it('is still inside the shared range when there is no room, and null without two lines', () => {
+    const spot = placeBetween(upper, [{ x: 0, y: 1 }, { x: 40, y: 21 }], size) as ChartPoint
+    expect(spot.x).toBeGreaterThanOrEqual(0)
+    expect(spot.x).toBeLessThanOrEqual(40)
+    expect(placeBetween(upper, [], size)).toBeNull()
+  })
+})
 
 type Segment = { c1: ChartPoint, c2: ChartPoint, end: ChartPoint }
 
@@ -80,6 +231,17 @@ describe('areaPath', () => {
   it('closes the line down to y($0) and back to the start', () => {
     const line = monotonePath(falling)
     expect(areaPath(falling, 260)).toBe(`${line} L 580,260 L 70,260 Z`)
+  })
+
+  it('carries on along a second line from where the first ends, as one area', () => {
+    const first = falling.slice(0, 3)
+    const second = falling.slice(2)
+    const secondSegments = monotonePath(second).replace(/^M \S+ /, '')
+
+    expect(areaPath(first, 260, second)).toBe(`${monotonePath(first)} ${secondSegments} L 580,260 L 70,260 Z`)
+    // A second line of one point or none adds nothing.
+    expect(areaPath(first, 260, [])).toBe(areaPath(first, 260))
+    expect(areaPath(first, 260, [first[2] as ChartPoint])).toBe(areaPath(first, 260))
   })
 
   it('fills above and below $0 for negative balances', () => {

@@ -1,4 +1,5 @@
-// clutch/numeric-align: numbers and currency amounts are right aligned (WEB-001).
+// clutch/numeric-align: numeric entry controls are right aligned (WEB-001), and so are numbers and
+// currency amounts in table cells (clutch-ui-style §12). Other displayed values may be left aligned.
 // Flags a table cell showing a formatted amount, or a raw numeric input, that is not right aligned.
 // FloatingField right aligns numeric inputs itself, so it needs no check.
 

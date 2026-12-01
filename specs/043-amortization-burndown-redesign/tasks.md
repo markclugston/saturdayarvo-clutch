@@ -16,11 +16,11 @@ Paths below are under `src/clutch-web/` unless they start with `specs/` or `.cla
 
 ## Phase 1: Foundational (blocks all stories)
 
-- [ ] T001 Replace the three-stop and hatch chart tokens with the series, area-opacity and badge tint tokens per contracts/burndown-ui.md Tokens, both themes, in `src/index.css` (FR-005)
-- [ ] T002 [P] Unit tests per data-model.md and spec Edge Cases, hand-calculated (R1/R2), in `src/features/mortgages/payoffSummary.test.ts` (FR-003, FR-004, FR-010, FR-011, FR-015, SC-004)
-- [ ] T003 Implement pure `payoffSummary` per data-model.md and research.md R1/R2, reusing `scheduleCalculation.ts` rate helpers, in `src/features/mortgages/payoffSummary.ts` (FR-003, FR-004, FR-015)
-- [ ] T004 [P] Tests: one `useActualBalances` call shared by children, `currentRate` passed through, in `src/features/mortgages/LoanPayoffTimeline.test.tsx` and `MortgagesPage.test.tsx`
-- [ ] T005 Lift `useActualBalances` and a memoised summary into `LoanPayoffTimeline.tsx` with `currentRate` (contract); pass it from `src/features/mortgages/MortgagesPage.tsx`
+- [X] T001 Replace the three-stop and hatch chart tokens with the series, area-opacity and badge tint tokens per contracts/burndown-ui.md Tokens, both themes, in `src/index.css` (FR-005)
+- [X] T002 [P] Unit tests per data-model.md and spec Edge Cases, hand-calculated (R1/R2), in `src/features/mortgages/payoffSummary.test.ts` (FR-003, FR-004, FR-010, FR-011, FR-015, SC-004)
+- [X] T003 Implement pure `payoffSummary` per data-model.md and research.md R1/R2, reusing `scheduleCalculation.ts` rate helpers, in `src/features/mortgages/payoffSummary.ts` (FR-003, FR-004, FR-015)
+- [X] T004 [P] Tests: one `useActualBalances` call shared by children, `currentRate` passed through, in `src/features/mortgages/LoanPayoffTimeline.test.tsx` and `MortgagesPage.test.tsx`
+- [X] T005 Lift `useActualBalances` and a memoised summary into `LoanPayoffTimeline.tsx` with `currentRate` (contract); pass it from `src/features/mortgages/MortgagesPage.tsx`
 
 **Checkpoint**: lint, typecheck and fast tests pass; Bank Schedule, Actual and Forecast values unchanged.
 
@@ -30,10 +30,10 @@ Paths below are under `src/clutch-web/` unless they start with `specs/` or `.cla
 
 **Goal**: Three information boxes give payoff date, interest saved and time saved | **Independent Test**: spec US1 Independent Test
 
-- [ ] T006 [P] [US1] Component tests: ahead, behind, same month, paid off, null (dashes), right-aligned `dl` pairs, in `src/features/mortgages/PayoffBoxes.test.tsx` (FR-002, FR-010, FR-011, FR-013, WEB-001)
-- [ ] T007 [P] [US1] Tests for heading, subtitle and section order (boxes, chart, timeline) and Title Case text in `src/features/mortgages/LoanPayoffTimeline.test.tsx` (FR-001, FR-012)
-- [ ] T008 [US1] Build `PayoffBoxes` per contracts/burndown-ui.md and the stat card pattern in `clutch-ui-style` forms-components.md, in `src/features/mortgages/PayoffBoxes.tsx` (FR-002, FR-010, FR-011, FR-013, FR-014)
-- [ ] T009 [US1] Add the "Your Mortgage Balance Over Time" subtitle and render boxes above the chart in `src/features/mortgages/LoanPayoffTimeline.tsx` (FR-001, FR-012, FR-014, SC-001)
+- [X] T006 [P] [US1] Component tests: ahead, behind, same month, paid off, null (dashes), right-aligned `dl` pairs, in `src/features/mortgages/PayoffBoxes.test.tsx` (FR-002, FR-010, FR-011, FR-013, WEB-001)
+- [X] T007 [P] [US1] Tests for heading, subtitle and section order (boxes, chart, timeline) and Title Case text in `src/features/mortgages/LoanPayoffTimeline.test.tsx` (FR-001, FR-012)
+- [X] T008 [US1] Build `PayoffBoxes` per contracts/burndown-ui.md and the stat card pattern in `clutch-ui-style` forms-components.md, in `src/features/mortgages/PayoffBoxes.tsx` (FR-002, FR-010, FR-011, FR-013, FR-014)
+- [X] T009 [US1] Add the "Your Mortgage Balance Over Time" subtitle and render boxes above the chart in `src/features/mortgages/LoanPayoffTimeline.tsx` (FR-001, FR-012, FR-014, SC-001)
 
 **Checkpoint**: T002, T004, T006, T007 pass.
 
@@ -43,13 +43,13 @@ Paths below are under `src/clutch-web/` unless they start with `specs/` or `.cla
 
 **Goal**: Restyled balance chart with callouts and interest-saved annotation | **Independent Test**: spec US2 Independent Test
 
-- [ ] T010 [P] [US2] Callout placement tests: no overlap with each other, the legend or the chart edge, negative balances, in `src/features/mortgages/chartGeometry.test.ts` (FR-006)
-- [ ] T011 [P] [US2] Chart tests for every contract SVG Test Hook, dashed forecast and no hatch in `src/features/mortgages/BurnDownChart.test.tsx` (FR-005..008)
-- [ ] T012 [P] [US2] Chart tests: behind (dash), paid off, no balances, text alternative, in `src/features/mortgages/BurnDownChart.test.tsx` (FR-010, FR-013, FR-015)
-- [ ] T013 [US2] Add non-overlapping, in-bounds callout placement in `src/features/mortgages/chartGeometry.ts` (FR-006)
-- [ ] T014 [US2] Take `balances`, `summary`, `currentRate` props, remove own query, hatch pattern and mask, draw gradient areas and dashed forecast in `src/features/mortgages/BurnDownChart.tsx` (FR-005, FR-015)
-- [ ] T015 [US2] Add points, callouts, interest-saved annotation, "Year"/"Balance ($)" titles, dashed guides both ways, dashed legend sample in `src/features/mortgages/BurnDownChart.tsx` (FR-006..008, FR-010, FR-012)
-- [ ] T016 [US2] Extend the chart's text alternative with payoff dates and savings or their absence in `src/features/mortgages/BurnDownChart.tsx` (FR-013)
+- [X] T010 [P] [US2] Callout placement tests: no overlap with each other, the legend or the chart edge, negative balances, in `src/features/mortgages/chartGeometry.test.ts` (FR-006)
+- [X] T011 [P] [US2] Chart tests for every contract SVG Test Hook, dashed forecast and no hatch in `src/features/mortgages/BurnDownChart.test.tsx` (FR-005..008)
+- [X] T012 [P] [US2] Chart tests: behind (dash), paid off, no balances, text alternative, in `src/features/mortgages/BurnDownChart.test.tsx` (FR-010, FR-013, FR-015)
+- [X] T013 [US2] Add non-overlapping, in-bounds callout placement in `src/features/mortgages/chartGeometry.ts` (FR-006)
+- [X] T014 [US2] Take `balances`, `summary`, `currentRate` props, remove own query, hatch pattern and mask, draw gradient areas and dashed forecast in `src/features/mortgages/BurnDownChart.tsx` (FR-005, FR-015)
+- [X] T015 [US2] Add points, callouts, interest-saved annotation, "Year"/"Balance ($)" titles, dashed guides both ways, dashed legend sample in `src/features/mortgages/BurnDownChart.tsx` (FR-006..008, FR-010, FR-012)
+- [X] T016 [US2] Extend the chart's text alternative with payoff dates and savings or their absence in `src/features/mortgages/BurnDownChart.tsx` (FR-013)
 
 **Checkpoint**: T010, T011, T012 pass; hover label, keyboard reading and announcements tests unchanged.
 
@@ -59,9 +59,9 @@ Paths below are under `src/clutch-web/` unless they start with `specs/` or `.cla
 
 **Goal**: Bank Schedule vs Your Forecast payoff timeline | **Independent Test**: spec US3 Independent Test
 
-- [ ] T017 [P] [US3] Tests: one scale, end labels, difference text, dashes, paid off, names, in `src/features/mortgages/PayoffTimeline.test.tsx` (FR-009, FR-010, FR-013)
-- [ ] T018 [US3] Build `PayoffTimeline` per contracts/burndown-ui.md in `src/features/mortgages/PayoffTimeline.tsx` (FR-009, FR-010, FR-012, FR-013)
-- [ ] T019 [US3] Render `PayoffTimeline` below the chart, full card width, in `src/features/mortgages/LoanPayoffTimeline.tsx` (FR-001, FR-014)
+- [X] T017 [P] [US3] Tests: one scale, end labels, difference text, dashes, paid off, names, in `src/features/mortgages/PayoffTimeline.test.tsx` (FR-009, FR-010, FR-013)
+- [X] T018 [US3] Build `PayoffTimeline` per contracts/burndown-ui.md in `src/features/mortgages/PayoffTimeline.tsx` (FR-009, FR-010, FR-012, FR-013)
+- [X] T019 [US3] Render `PayoffTimeline` below the chart, full card width, in `src/features/mortgages/LoanPayoffTimeline.tsx` (FR-001, FR-014)
 
 **Checkpoint**: T017 passes; all mortgage unit and component tests pass.
 
@@ -69,13 +69,13 @@ Paths below are under `src/clutch-web/` unless they start with `specs/` or `.cla
 
 ## Phase 5: Completion Gates
 
-- [ ] T020 Browser test: ahead and behind-schedule boxes, chart callouts and timeline in `e2e/mortgages.spec.ts` (WEB-001, SC-003, SC-004)
-- [ ] T021 Redesigned Burndown states in both themes, axe checks, and 3:1 contrast checks for the new series tokens named in the style guide, in `e2e/style-guide.spec.ts` (WEB-001, SC-002, SC-005)
-- [ ] T022 Update the Burndown and new component pointers in `docs/code-map.md`
-- [ ] T023 Run `.\scripts\sync-agent-config.ps1 -From claude` for the updated `clutch-ui-style` forms-components.md and confirm `.github/` matches
-- [ ] T024 Independent security review of the full diff; record in `specs/043-amortization-burndown-redesign/validation.md` (SEC-003, `clutch-security-review`)
-- [ ] T025 Validate every UI compliance checklist item in both themes against the reference image; record in `specs/043-amortization-burndown-redesign/validation.md` (WEB-001, ARC-001, SC-002)
-- [ ] T026 Run `quickstart.md` commands; record results in `specs/043-amortization-burndown-redesign/validation.md` (ENG-001)
+- [X] T020 Browser test: ahead and behind-schedule boxes, chart callouts and timeline in `e2e/mortgages.spec.ts` (WEB-001, SC-003, SC-004)
+- [X] T021 Redesigned Burndown states in both themes, axe checks, and 3:1 contrast checks for the new series tokens named in the style guide, in `e2e/style-guide.spec.ts` (WEB-001, SC-002, SC-005)
+- [X] T022 Update the Burndown and new component pointers in `docs/code-map.md`
+- [X] T023 Run `.\scripts\sync-agent-config.ps1 -From claude` for the updated `clutch-ui-style` forms-components.md and confirm `.github/` matches
+- [X] T024 Independent security review of the full diff; record in `specs/043-amortization-burndown-redesign/validation.md` (SEC-003, `clutch-security-review`)
+- [X] T025 Validate every UI compliance checklist item in both themes against the reference image; record in `specs/043-amortization-burndown-redesign/validation.md` (WEB-001, ARC-001, SC-002)
+- [X] T026 Run `quickstart.md` commands; record results in `specs/043-amortization-burndown-redesign/validation.md` (ENG-001)
 
 ---
 

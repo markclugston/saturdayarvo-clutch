@@ -7,9 +7,11 @@ npm run lint
 npm run typecheck
 npx vitest run src/features/mortgages/payoffSummary.test.ts src/features/mortgages/PayoffBoxes.test.tsx src/features/mortgages/PayoffTimeline.test.tsx src/features/mortgages/BurnDownChart.test.tsx src/features/mortgages/LoanPayoffTimeline.test.tsx src/features/mortgages/chartGeometry.test.ts
 npm run test
-npx playwright test e2e/mortgages.spec.ts
-npm run test:e2e:style-guide
+npx playwright test --config playwright.integration.config.ts e2e/mortgages.spec.ts
+npm run test:e2e:style-guide -- -g "mortgage|Mortgage|Amortization"
 ```
+
+The journey tests need Docker and the .NET SDK (a real API and database).
 
 ## Expected Outcomes
 

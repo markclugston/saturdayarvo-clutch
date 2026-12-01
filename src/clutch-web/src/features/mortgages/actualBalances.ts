@@ -46,6 +46,9 @@ export type ActualBalances = {
   retry: () => void
 }
 
+/** What is known with no account selected. */
+export const NO_BALANCES: ActualBalances = { status: 'none', balances: [], forecast: [], retry: () => {} }
+
 type ScheduleParams = {
   duration?: number
   disbursalDate?: string

@@ -15,9 +15,8 @@ const TOKEN_COLOURS = [
   'warning', 'warning-bg', 'success', 'success-bg', 'info', 'info-bg',
   'secondary-solid', 'secondary-solid-contrast',
   'chart-primary', 'chart-tint', 'chart-navy',
-  'chart-schedule-start', 'chart-schedule-mid', 'chart-schedule-end',
-  'chart-actual-start', 'chart-actual-mid', 'chart-actual-end',
-  'chart-forecast-start', 'chart-forecast-mid', 'chart-forecast-end',
+  'chart-schedule', 'chart-actual', 'chart-forecast', 'chart-actual-tint', 'chart-forecast-tint',
+  'chart-schedule-strong', 'chart-schedule-area', 'chart-actual-text', 'chart-panel', 'chart-track', 'chart-bar',
   'white', 'black', 'transparent', 'current', 'inherit',
 ].join('|')
 

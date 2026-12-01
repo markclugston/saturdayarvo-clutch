@@ -5,10 +5,14 @@ import { Tooltip } from '@/components/ui/tooltip'
 import type { LoanPayoffTimelineView } from '@/lib/api/schemas'
 import { usePinnedList } from '@/lib/usePinnedList'
 import { cn } from '@/lib/utils'
+import { NO_BALANCES, useActualBalances, type ActualBalances } from './actualBalances'
 import { AmortizationSchedule } from './AmortizationSchedule'
 import { BurnDownChart } from './BurnDownChart'
+import { PayoffBoxes } from './PayoffBoxes'
+import { payoffSummary } from './payoffSummary'
+import { PayoffTimeline } from './PayoffTimeline'
 import type { PaymentFrequency } from './repaymentDates'
-import { calculateSchedule, type ScheduleInputs } from './scheduleCalculation'
+import { calculateSchedule, type ScheduledPeriod, type ScheduleInputs } from './scheduleCalculation'
 
 const SWITCH_LABEL: Record<LoanPayoffTimelineView, string> = {
   Burndown: 'Show Amortization Schedule',
@@ -37,10 +41,12 @@ type LoanPayoffTimelineProps = {
   calculation?: ScheduleInputs
   /** The form's valid interest rate changes, for the table's Forecast Balance. */
   rateChanges?: ScheduleInputs['rateChanges']
+  /** The rate in force today, as the mortgage details hold it; shown on the Burndown. */
+  currentRate?: string
 }
 
 /**
- * One card showing the burndown chart or the amortization schedule, with a switch at its top right.
+ * One card showing the burndown or the amortization schedule, with a switch at its top right.
  * With the schedule, the card stops at the top of the page while its rows scroll.
  */
 export function LoanPayoffTimeline({
@@ -53,6 +59,7 @@ export function LoanPayoffTimeline({
   accountId,
   calculation,
   rateChanges,
+  currentRate,
 }: LoanPayoffTimelineProps) {
   const schedule = useMemo(
     () => (calculation ? calculateSchedule(calculation) ?? undefined : undefined),
@@ -60,6 +67,7 @@ export function LoanPayoffTimeline({
   )
   const label = SWITCH_LABEL[view]
   const { trackRef, listRef, spacerRef } = usePinnedList()
+  const burndown = { calculation, currentRate, saved, schedule }
 
   return (
     <div className="flex min-w-0 flex-1 flex-col [overflow-anchor:none]" ref={trackRef}>
@@ -70,28 +78,28 @@ export function LoanPayoffTimeline({
           view === 'Schedule' && 'sticky top-0',
         )}
       >
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold" id="loan-payoff-timeline-heading">Amortization Schedule</h2>
-          <Tooltip content={label}>
-            <Button aria-label={label} onClick={onSwitch} size="icon" type="button" variant="icon">
-              <RefreshCw aria-hidden="true" className="size-4" />
-            </Button>
-          </Tooltip>
+        <div className="mb-3">
+          {/* The switch stays level with the heading, whatever follows beneath it. */}
+          <div className="flex items-center justify-between gap-3">
+            <h2
+              className={cn('font-semibold', view === 'Burndown' ? 'text-xl' : 'text-base')}
+              id="loan-payoff-timeline-heading"
+            >
+              Amortization Schedule
+            </h2>
+            <Tooltip content={label}>
+              <Button aria-label={label} onClick={onSwitch} size="icon" type="button" variant="icon">
+                <RefreshCw aria-hidden="true" className="size-4" />
+              </Button>
+            </Tooltip>
+          </div>
+          {view === 'Burndown' && <p className="text-sm text-fg-secondary">Your Mortgage Balance Over Time</p>}
         </div>
         <p className="sr-only" role="status">{SHOWING[view]}</p>
         {view === 'Burndown'
-          ? (
-            <BurnDownChart
-              accountId={accountId}
-              disbursalDate={calculation?.disbursalDate}
-              duration={calculation?.duration}
-              openingBalanceCents={calculation?.openingBalanceCents}
-              paymentFrequency={calculation?.paymentFrequency}
-              rateChanges={calculation?.rateChanges}
-              saved={saved}
-              schedule={schedule}
-            />
-          )
+          ? (accountId === undefined
+              ? <Burndown {...burndown} balances={NO_BALANCES} />
+              : <AccountBurndown {...burndown} accountId={accountId} />)
           : (
             <AmortizationSchedule
               accountId={accountId}
@@ -105,6 +113,55 @@ export function LoanPayoffTimeline({
           )}
       </section>
       <div aria-hidden="true" className="shrink-0" ref={spacerRef} />
+    </div>
+  )
+}
+
+type BurndownProps = Pick<LoanPayoffTimelineProps, 'calculation' | 'currentRate' | 'saved'> & {
+  schedule?: ScheduledPeriod[]
+}
+
+/** Reads the account's balances once, through the schedule table's own request. */
+function AccountBurndown({ accountId, ...props }: BurndownProps & { accountId: string }) {
+  const { calculation } = props
+  const balances = useActualBalances(accountId, {
+    duration: calculation?.duration,
+    disbursalDate: calculation?.disbursalDate,
+    paymentFrequency: calculation?.paymentFrequency,
+    rateChanges: calculation?.rateChanges,
+  })
+  return <Burndown {...props} balances={balances} />
+}
+
+/** The information boxes, the balance chart and the payoff timeline, all from one Payoff Summary. */
+function Burndown({ balances, calculation, currentRate, saved, schedule }: BurndownProps & { balances: ActualBalances }) {
+  const { status, balances: actual, forecast } = balances
+  const summary = useMemo(
+    () => (calculation && schedule
+      ? payoffSummary({ ...calculation, schedule, actual: { status, balances: actual, forecast } })
+      : null),
+    [calculation, schedule, status, actual, forecast],
+  )
+  const chart = (
+    <BurnDownChart
+      balances={balances}
+      currentRate={currentRate}
+      disbursalDate={calculation?.disbursalDate}
+      openingBalanceCents={calculation?.openingBalanceCents}
+      saved={saved}
+      schedule={schedule}
+      summary={summary}
+    />
+  )
+  // A new mortgage without details shows only the chart's prompt.
+  if (!saved && !schedule) {
+    return chart
+  }
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+      <PayoffBoxes summary={summary} />
+      {chart}
+      <PayoffTimeline disbursalDate={calculation?.disbursalDate} summary={summary} />
     </div>
   )
 }

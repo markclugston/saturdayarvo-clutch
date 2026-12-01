@@ -59,14 +59,20 @@ export function monotonePath(points: ChartPoint[]): string {
   return commands.join(' ')
 }
 
-/** The area between the monotone line and `zeroY` (y of $0), filling above and below it; '' below two points. */
-export function areaPath(points: ChartPoint[], zeroY: number): string {
+/**
+ * The area between the monotone line and `zeroY` (y of $0), filling above and below it; '' below two points. A second
+ * line, starting where the first ends, carries the same area on, its top edge exactly the two lines.
+ */
+export function areaPath(points: ChartPoint[], zeroY: number, then: ChartPoint[] = []): string {
   const first = points[0]
-  const last = points[points.length - 1]
+  const carried = then.length >= 2
+  const last = carried ? then[then.length - 1] : points[points.length - 1]
   if (!first || !last || points.length < 2) {
     return ''
   }
-  return `${monotonePath(points)} L ${last.x},${zeroY} L ${first.x},${zeroY} Z`
+  // The second line without the move to its start, which the first line already reaches.
+  const segments = carried ? ` ${monotonePath(then).replace(/^M \S+ /, '')}` : ''
+  return `${monotonePath(points)}${segments} L ${last.x},${zeroY} L ${first.x},${zeroY} Z`
 }
 
 /** Index of the x nearest `x` in ascending `xs` (binary search); ties go to the earlier; -1 when empty. */
@@ -95,7 +101,7 @@ export function nearestIndex(xs: number[], x: number): number {
 }
 
 /** `yyyy-MM-dd` moved by whole years, with 29 February becoming 28 February in other years. */
-function addYears(date: string, years: number): string {
+export function addYears(date: string, years: number): string {
   const year = Number(date.slice(0, 4)) + years
   const month = Number(date.slice(5, 7))
   const day = Math.min(Number(date.slice(8, 10)), daysInMonth(year, month))
@@ -140,6 +146,200 @@ export type Size = { width: number, height: number }
 
 /** Where the hover label goes: beside the band (right, else left), or over the date when neither side has room. */
 export type LabelPlacement = { left: number, top: number, side: 'right' | 'left' | 'over' }
+
+/** A rectangle in viewBox units. */
+export type ChartBox = { left: number, top: number, width: number, height: number }
+
+/** True when two rectangles share any area; touching edges do not count. */
+export function overlaps(a: ChartBox, b: ChartBox): boolean {
+  return a.left < b.left + b.width && b.left < a.left + a.width
+    && a.top < b.top + b.height && b.top < a.top + a.height
+}
+
+/** A callout's dot and the size of its label. */
+export type CalloutRequest = ChartPoint & Size
+
+/** Distances between a dot and its label, nearest first. */
+const CALLOUT_GAPS = [10, 20, 34, 50]
+/** Which side of the dot the label goes: -1 before it, 0 across it, 1 after it, in x then y; preferred first. */
+const CALLOUT_SIDES = [[1, -1], [-1, -1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [0, 1]] as const
+/** Half the width of the square a dot keeps clear of every label. */
+const DOT_CLEARANCE = 5
+/** Places checked along each leader line. */
+const LEADER_SAMPLES = 12
+/** Spacing of the last-resort search. */
+const SEARCH_STEP = 4
+
+function boxInside(left: number, top: number, size: Size, bounds: ChartBox): ChartBox {
+  return {
+    left: clamp(left, bounds.left, bounds.left + bounds.width - size.width),
+    top: clamp(top, bounds.top, bounds.top + bounds.height - size.height),
+    width: size.width,
+    height: size.height,
+  }
+}
+
+function covered(box: ChartBox, points: readonly ChartPoint[]): number {
+  return points.reduce((count, { x, y }) => count
+    + (x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height ? 1 : 0), 0)
+}
+
+function distanceTo(anchor: ChartPoint, box: ChartBox): number {
+  const end = leaderEnd(anchor, box)
+  return Math.hypot(end.x - anchor.x, end.y - anchor.y)
+}
+
+/** The clear box nearest the dot anywhere inside the bounds; undefined when there is none. */
+function searchForRoom(request: CalloutRequest, bounds: ChartBox, blocked: ChartBox[]): ChartBox | undefined {
+  let best: ChartBox | undefined
+  let bestDistance = Number.POSITIVE_INFINITY
+  for (let top = bounds.top; top + request.height <= bounds.top + bounds.height; top += SEARCH_STEP) {
+    for (let left = bounds.left; left + request.width <= bounds.left + bounds.width; left += SEARCH_STEP) {
+      const box = { left, top, width: request.width, height: request.height }
+      const distance = distanceTo(request, box)
+      if (distance < bestDistance && !blocked.some((other) => overlaps(box, other))) {
+        best = box
+        bestDistance = distance
+      }
+    }
+  }
+  return best
+}
+
+/** How many places along the leader line from the dot to its label lie on one of the boxes. */
+function crossings(anchor: ChartPoint, box: ChartBox, boxes: readonly ChartBox[]): number {
+  const end = leaderEnd(anchor, box)
+  const along = Array.from({ length: LEADER_SAMPLES }, (_, index) => {
+    const share = (index + 1) / LEADER_SAMPLES
+    return { x: anchor.x + (end.x - anchor.x) * share, y: anchor.y + (end.y - anchor.y) * share }
+  })
+  return boxes.reduce((count, other) => count + covered(other, along), 0)
+}
+
+/**
+ * Places each callout label near its dot, inside `bounds` and clear of the obstacles, every dot and the labels
+ * placed before it (043 FR-006). Among the nearby places, one whose leader line crosses no obstacle or label
+ * wins, then the one covering the fewest `avoid` points. The boxes are in request order.
+ */
+export function placeCallouts(
+  requests: readonly CalloutRequest[],
+  bounds: ChartBox,
+  obstacles: readonly ChartBox[],
+  avoid: readonly ChartPoint[] = [],
+): ChartBox[] {
+  const dots = requests.map(({ x, y }) => ({
+    left: x - DOT_CLEARANCE,
+    top: y - DOT_CLEARANCE,
+    width: 2 * DOT_CLEARANCE,
+    height: 2 * DOT_CLEARANCE,
+  }))
+  const placed: ChartBox[] = []
+  for (const request of requests) {
+    const blocked = [...obstacles, ...placed, ...dots]
+    const place = (side: number, before: number, across: number, after: number) =>
+      (side < 0 ? before : side > 0 ? after : across)
+    let best: ChartBox | undefined
+    let bestScore = Number.POSITIVE_INFINITY
+    for (const gap of CALLOUT_GAPS) {
+      for (const [horizontal, vertical] of CALLOUT_SIDES) {
+        const box = boxInside(
+          place(horizontal, request.x - gap - request.width, request.x - request.width / 2, request.x + gap),
+          place(vertical, request.y - gap - request.height, request.y - request.height / 2, request.y + gap),
+          request,
+          bounds,
+        )
+        if (blocked.some((other) => overlaps(box, other))) {
+          continue
+        }
+        // A crossed label matters more than any number of covered line points.
+        const score = crossings(request, box, [...obstacles, ...placed]) * (avoid.length + 1) + covered(box, avoid)
+        if (score < bestScore) {
+          best = box
+          bestScore = score
+        }
+      }
+    }
+    placed.push(best
+      ?? searchForRoom(request, bounds, blocked)
+      ?? boxInside(request.x + DOT_CLEARANCE, request.y - request.height, request, bounds))
+  }
+  return placed
+}
+
+/** Where the leader line from a dot meets its label: the label's nearest point. */
+export function leaderEnd(anchor: ChartPoint, box: ChartBox): ChartPoint {
+  return {
+    x: clamp(anchor.x, box.left, box.left + box.width),
+    y: clamp(anchor.y, box.top, box.top + box.height),
+  }
+}
+
+/** The y of the straight segments through ascending `points` at `x`; null outside them. */
+export function yAt(points: readonly ChartPoint[], x: number): number | null {
+  const first = points[0]
+  const last = points[points.length - 1]
+  if (!first || !last || x < first.x || x > last.x) {
+    return null
+  }
+  let low = 0
+  let high = points.length - 1
+  while (high - low > 1) {
+    const middle = (low + high) >> 1
+    if ((points[middle]?.x ?? x) <= x) {
+      low = middle
+    } else {
+      high = middle
+    }
+  }
+  const from = points[low] ?? first
+  const to = points[high] ?? last
+  return to.x === from.x ? from.y : from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x)
+}
+
+/**
+ * The centre for a label of `size` in the area between two lines: where the gap across its whole width is largest
+ * and clear of the obstacles, `share` of the way down that gap. Where nowhere is clear, the largest gap wins.
+ * Null when the lines share no x range.
+ */
+export function placeBetween(
+  a: readonly ChartPoint[],
+  b: readonly ChartPoint[],
+  size: Size,
+  obstacles: readonly ChartBox[] = [],
+  share = 0.5,
+): ChartPoint | null {
+  const from = Math.max(a[0]?.x ?? Number.NaN, b[0]?.x ?? Number.NaN)
+  const to = Math.min(a[a.length - 1]?.x ?? Number.NaN, b[b.length - 1]?.x ?? Number.NaN)
+  if (!(from <= to)) {
+    return null
+  }
+  const half = Math.min(size.width, to - from) / 2
+  let best: ChartPoint | null = null
+  let bestRoom = Number.NEGATIVE_INFINITY
+  let bestClear = false
+  for (let x = from + half; x <= to - half + 1e-6; x += SEARCH_STEP) {
+    const samples = [-1, -0.5, 0, 0.5, 1].map((step) => {
+      const at = clamp(x + step * half, from, to)
+      return [yAt(a, at) ?? 0, yAt(b, at) ?? 0] as const
+    })
+    const upper = samples.map(([first, second]) => Math.min(first, second))
+    const lower = samples.map(([first, second]) => Math.max(first, second))
+    const top = Math.max(...upper)
+    const bottom = Math.min(...lower)
+    const room = bottom - top
+    const y = room >= size.height
+      ? clamp(top + room * share, top + size.height / 2, bottom - size.height / 2)
+      : (top + bottom) / 2
+    const box = { left: x - size.width / 2, top: y - size.height / 2, width: size.width, height: size.height }
+    const clear = !obstacles.some((other) => overlaps(box, other))
+    if ((clear && !bestClear) || (clear === bestClear && room > bestRoom)) {
+      best = { x, y }
+      bestRoom = room
+      bestClear = clear
+    }
+  }
+  return best
+}
 
 /** Gap between the hovered date (or its rings) and the label, in pixels. */
 export const LABEL_GAP = 12

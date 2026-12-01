@@ -69,7 +69,7 @@ export function FloatingField(props: FloatingFieldProps) {
     const { as, label: _label, error: _error, description: _description, describedBy: _describedBy, onPanel: _onPanel, dimWhenDisabled: _dimWhenDisabled, className, numeric, ...rest } = props
     void [as, _label, _error, _description, _describedBy, _onPanel, _dimWhenDisabled]
     wrapperClassName = className
-    // Numbers and currency amounts are right aligned (WEB-001).
+    // Numeric and currency entry controls are right aligned (WEB-001).
     const alignRight = numeric || rest.type === 'number'
       || rest.inputMode === 'numeric' || rest.inputMode === 'decimal'
     control = (

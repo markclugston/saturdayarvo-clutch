@@ -453,6 +453,68 @@ test('mortgage account: linking shows a balance column right of Bank Schedule an
   }
 })
 
+// 043 SC-003, SC-004: the imported balances are $1,000.00 and $900.00 with a $100.00 payment, so at 5.25% the
+// forecast is $0.00 at row 12, 1 Jan 2001. Against a 24 month $500,000.00 Bank Schedule ending 1 Jan 2002 that is
+// 12 months early, with $27,801.25 less $2,212.13 interest saved.
+test('burndown boxes, chart callouts and payoff timeline, ahead of and behind schedule', async ({ browser }) => {
+  const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173'
+  const context = await browser.newContext({ baseURL })
+
+  try {
+    await registerAndSignIn(context, `payoff-${randomUUID()}@example.test`)
+    const page = await context.newPage()
+    await page.goto('/')
+
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts' }).click()
+    await page.getByLabel('Account Description').fill('Offset Payoff')
+    await page.getByLabel('Currency').selectOption('AUD')
+    await page.getByRole('button', { name: 'Add Account' }).click()
+    await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
+    await importBalanceStatement(page)
+
+    await openMortgages(page)
+    await fillHeader(page, 'Payoff Home', '500000', '24')
+    await addRates(page, [['5.25', '2000-01-01']])
+    await page.getByLabel('Mortgage Account').selectOption({ label: 'Offset Payoff' })
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('Mortgage saved')).toBeVisible()
+
+    await expect(timeline(page).getByText('Your Mortgage Balance Over Time')).toBeVisible()
+    const boxes = timeline(page).locator('[data-slot="payoff-box"] dd')
+    await expect(boxes).toHaveText(['Jan 2001', '1 year earlier', '$25,589', 'vs. Bank Schedule', '1 year', '12 months'])
+    const chart = timeline(page).getByRole('img', { name: /balance over time/i })
+    const callout = (series: string) => chart.locator(`[data-part="callout"][data-series="${series}"] tspan`)
+    await expect(callout('start')).toHaveText(['1 Jan 2000', '$500,000'])
+    await expect(callout('today')).toHaveText(['Today', '$900', '(5.25% p.a.)'])
+    await expect(callout('forecast-payoff')).toHaveText(['Forecast Payoff', 'Jan 2001'])
+    await expect(callout('bank-payoff')).toHaveText(['Bank Payoff', 'Jan 2002'])
+    await expect(chart.locator('[data-part="interest-saved"] text')).toHaveText(['$25,589', 'Interest Saved'])
+    await expect(chart).toHaveAccessibleName(/Estimated interest saved: \$25,589\. Time saved: 1 year \(12 months\)\./)
+    const figure = timeline(page).getByRole('figure', { name: 'Payoff Timeline' })
+    await expect(figure.getByRole('definition')).toHaveText(['Jan 2002', 'Jan 2001', '1 year earlier'])
+
+    // Six months cannot pay it off: behind schedule, without saving the edit.
+    await page.getByLabel('Duration').fill('6')
+    await expect(boxes).toHaveText(['-', '-', '-', 'vs. Bank Schedule', '-', '-'])
+    await expect(callout('today')).toHaveText(['Today', '$900', '(5.25% p.a.)'])
+    await expect(callout('bank-payoff')).toHaveText(['Bank Payoff', 'Jul 2000'])
+    await expect(callout('forecast-payoff')).toHaveCount(0)
+    await expect(chart.locator('[data-part="interest-saved"] text').first()).toHaveText('-')
+    await expect(figure.getByRole('definition')).toHaveText(['Jul 2000', '-', '-'])
+    await expect(figure).not.toContainText('earlier')
+
+    for (const mode of ['Light', 'Dark']) {
+      await page.getByLabel('Theme').selectOption(mode)
+      const accessibility = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+      expect(accessibility.violations).toEqual([])
+    }
+  } finally {
+    await context.close()
+  }
+})
+
 test('calculated bank schedule: values, rate change, invalid edit and burndown line', async ({ browser }) => {
   const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173'
   const context = await browser.newContext({ baseURL })

@@ -21,6 +21,9 @@
 
 - Q: When the mortgage is behind schedule, which values become a dash? → A: Only savings figures (Estimated Interest Saved, Years Saved and its months, the "earlier" text and the chart's interest-saved annotation). Actual figures such as payoff dates, balances and rates show as they are.
 - Q: When the forecast does not reach $0 within the Bank Schedule's term, should it be extended to find a later payoff date? → A: No. Forecast Payoff shows a dash and the chart and timeline show no forecast payoff point; the forecast calculation is unchanged.
+- Q: The reference image left-aligns the figures in the boxes and callouts, but WEB-001 requires right alignment. Which applies? → A: "Left, like the image" (answered during implementation). Constitution 1.12.0 then allowed displayed values to be left aligned.
+- Q: Should the area under the Forecast Balance be fainter than under the Actual Balance? → A: No. "It should all seem like one area" (reported during implementation).
+- Q: With one Actual Balance, is the green area drawn? → A: Yes, as the chart already does; the earlier edge case wording was wrong (answered during implementation).
 - Q: When the latest Actual Balance is already $0 or less, what date should Forecast Payoff show? → A: The date of the first Actual Balance at or below $0. No Forecast Balance line is drawn, and savings are calculated from that date.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -53,12 +56,12 @@ As a signed-in user, the balance chart shows the Bank Schedule, Actual Balance a
 **Acceptance Scenarios**:
 
 1. **Given** a calculated schedule, **When** the chart is shown, **Then** the Bank Schedule is a solid slate-grey line over a grey-blue area that fades towards $0.
-2. **Given** Actual Balances, **When** the chart is shown, **Then** the Actual Balance is a solid green line over a green area that fades towards $0, and the Forecast Balance continues from the last Actual Balance as a dashed blue line over a fainter continuation of the green area.
+2. **Given** Actual Balances, **When** the chart is shown, **Then** the Actual Balance is a solid green line over a green area that fades towards $0, and the Forecast Balance continues from the last Actual Balance as a dashed blue line over the same green area, which reads as one area.
 3. **Given** a calculated schedule, **When** the chart is shown, **Then** the Disbursal Date point is marked with a dot and a callout showing its date and the Opening Balance (e.g. "29 Nov 2023", "$650,000").
 4. **Given** Actual Balances, **When** the chart is shown, **Then** the last Actual Balance is marked with a green dot and a "Today" callout showing that balance and the current interest rate (e.g. "$412,345", "(6.74% p.a.)").
 5. **Given** a forecast that reaches $0, **When** the chart is shown, **Then** that point is marked with a blue dot and a "Forecast Payoff" callout with its month and year.
 6. **Given** a calculated schedule, **When** the chart is shown, **Then** the Bank Schedule's final point is marked with a grey dot and a "Bank Payoff" callout with its month and year.
-7. **Given** the mortgage is ahead of schedule, **When** the chart is shown, **Then** the Estimated Interest Saved amount and the words "interest saved" appear in green in the area between the Bank Schedule and the Actual and Forecast lines; when behind schedule the amount is a dash.
+7. **Given** the mortgage is ahead of schedule, **When** the chart is shown, **Then** the Estimated Interest Saved amount and the words "Interest Saved" appear in green in the area between the Bank Schedule and the Actual and Forecast lines; when behind schedule the amount is a dash.
 8. **Given** a calculated schedule, **When** the chart is shown, **Then** the X axis is titled "Year" and labelled in years, the Y axis is titled "Balance ($)", the guides are light dashed lines both ways, and the legend at the top right lists Bank Schedule, Actual Balance and Forecast Balance (dashed sample) as their series are present.
 
 ---
@@ -84,7 +87,7 @@ As a signed-in user, below the balance chart a payoff timeline shows a "Bank Sch
 - Already paid off (an Actual Balance is at or below $0) → Forecast Payoff is the date of the first such Actual Balance (FR-015); no Forecast Balance line, dot or legend entry is drawn; the Forecast Payoff callout and the Your Forecast bar end at that date; savings use that date and the Actual Balances up to it.
 - No Mortgage Account, or no Actual or Forecast Balances (loading, failed, none) → the boxes show a dash for every value they cannot calculate, the chart shows the Bank Schedule only with its start and Bank Payoff callouts, and the timeline shows the Bank Schedule bar only.
 - Forecast pays off in the same month as the Bank Schedule → 0 months saved: Years Saved shows "0 years" and "0 months", and the "earlier" text shows "0 years earlier".
-- One Actual Balance only → it is still marked as Today; the Actual Balance area is not drawn (as today).
+- One Actual Balance only → it is still marked as Today; the line and area from the Disbursal Date to it are drawn (as today).
 - Negative Actual Balances → the axis extends below $0 as today; callouts stay inside the chart.
 - Callouts that would overlap each other, the legend or the chart edge → they are moved to stay readable and inside the chart.
 - No schedule calculated → the existing empty frame and message, with no boxes or timeline values (dashes).
@@ -98,10 +101,10 @@ As a signed-in user, below the balance chart a payoff timeline shows a "Bank Sch
 - **FR-002**: Each information box MUST show a round tinted icon badge, a label, a large primary value and a smaller secondary line, matching the reference image: Forecast Payoff (green bar-chart icon; payoff month and year; "N years earlier" in green), Estimated Interest Saved (blue coins icon; whole-dollar amount; "vs. Bank Schedule"), Years Saved (blue clock icon; "N years"; "N months").
 - **FR-003**: Estimated Interest Saved MUST equal the Bank Schedule's total interest minus the estimated interest over the Actual and Forecast Balances, where each period's estimated interest is charged on the previous period's balance by the Bank Schedule's rate method (as the 042 forecast does).
 - **FR-004**: Months saved MUST be the whole calendar months from the Forecast Payoff date to the Bank Payoff date; years saved MUST be months saved divided by 12, rounded to the nearest whole year, with "year" singular for 1.
-- **FR-005**: The balance chart MUST draw the Bank Schedule as a solid slate-grey line over a grey-blue gradient area, the Actual Balance as a solid green line over a green gradient area, and the Forecast Balance as a dashed blue line over a fainter green gradient area, each area semi-transparent and fading towards $0, replacing the current hatched fills and colours, in light and dark themes.
+- **FR-005**: The balance chart MUST draw the Bank Schedule as a solid slate-grey line over a grey-blue gradient area, the Actual Balance as a solid green line and the Forecast Balance as a dashed blue line, both over one continuous green gradient area with no step where they meet, each area semi-transparent and fading towards $0, replacing the current hatched fills and colours, in light and dark themes.
 - **FR-006**: The balance chart MUST show dots and callouts at the Disbursal Date (date and Opening Balance), Today (the last Actual Balance, its amount and the current interest rate "(N.NN% p.a.)"), Forecast Payoff (month and year) and Bank Payoff (month and year), each callout a small raised label joined to its dot by a short leader line, coloured as its series.
-- **FR-007**: The balance chart MUST show the Estimated Interest Saved amount and "interest saved" in green within the area between the Bank Schedule and the Actual and Forecast lines.
-- **FR-008**: The balance chart's X axis MUST be titled "Year" with year labels; guides MUST be light dashed lines horizontally at each balance tick and vertically at each year label; the legend MUST show a dashed sample for Forecast Balance.
+- **FR-007**: The balance chart MUST show the Estimated Interest Saved amount and "Interest Saved" in green within the area between the Bank Schedule and the Actual and Forecast lines.
+- **FR-008**: The balance chart's X axis MUST be titled "Year" with year labels at equal steps from the Disbursal Date; the balance axis MUST run in equal round steps from $0 to the first step at or above the largest balance; solid axis lines MUST be drawn on the left and at $0; guides MUST be light dashed lines horizontally at each balance tick and vertically at each year label; the legend MUST show a dashed sample for Forecast Balance.
 - **FR-009**: The payoff timeline MUST show labelled rows "Bank Schedule" (grey track, grey end dot, Bank Payoff month and year) and "Your Forecast" (green gradient bar, green end dot, Forecast Payoff month and year) on one time scale from the Disbursal Date, with the "N years earlier" text in green between the two ends.
 - **FR-010**: When the mortgage is behind schedule, Estimated Interest Saved, Years Saved, months saved, every "N years earlier" text and the chart's interest-saved amount MUST each show a dash (-) instead of a value. Dates, balances and the interest rate MUST still show.
 - **FR-011**: A box value that cannot be calculated (no account, no forecast, still loading or failed) MUST show a dash.

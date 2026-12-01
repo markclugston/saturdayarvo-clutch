@@ -43,6 +43,8 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | List card stopped at the top of the content panel while the page scroll moves its rows, with the column header held | `src/clutch-web/src/lib/usePinnedList.ts` |
 | Mortgage Actual Balance values shared by the schedule column and the Burndown chart | `src/clutch-web/src/features/mortgages/actualBalances.ts` |
 | Mortgage Forecast Balance calculation (median recent payment and each period's interest) | `src/clutch-web/src/features/mortgages/forecastBalances.ts` |
+| Mortgage Payoff Summary (payoff dates, interest and time saved, behind schedule) and its text | `src/clutch-web/src/features/mortgages/payoffSummary.ts` |
+| Burndown card: information boxes, balance chart with callouts, payoff timeline, callout placement | `src/clutch-web/src/features/mortgages/LoanPayoffTimeline.tsx`; `PayoffBoxes.tsx`, `BurnDownChart.tsx`, `PayoffTimeline.tsx`, `chartGeometry.ts` |
 | Style-guide browser states (axe, focus, surfaces, screenshots) | `src/clutch-web/e2e/style-guide.spec.ts`, `playwright.style-guide.config.ts` |
 | Component test helpers | `src/clutch-web/src/test/` |
 | Browser test setup: mocked-API config, real-API config and its user provisioning | `src/clutch-web/playwright.config.ts`, `playwright.integration.config.ts`, `e2e/integration-setup.ts`, `e2e/fixtures.ts` |

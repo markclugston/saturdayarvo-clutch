@@ -14,7 +14,7 @@ Redesign the Burndown view of the Loan Payoff Timeline card: a subtitle, three i
 
 - New pure module `payoffSummary.ts` (Payoff Summary, [data-model.md](data-model.md)) and its unit tests.
 - New UI parts in `features/mortgages/`: information boxes and payoff timeline; `BurnDownChart.tsx` restyled (gradient areas, dashed forecast, dots, callouts, annotation, "Year" axis, dashed guides both ways, dashed legend sample). Shapes in [contracts/burndown-ui.md](contracts/burndown-ui.md).
-- Chart colour tokens in `index.css` replaced for both themes (single series colours, area opacity; hatch tokens removed); box and badge tints from tokens.
+- Chart colour tokens in `index.css` replaced for both themes (single series colours, area opacity; hatch tokens removed); box and badge tints from tokens. The Actual and Forecast lines share one area.
 - `LoanPayoffTimeline` takes the current interest rate from `MortgagesPage` (`currentInterestRate`, `loanDraft.ts`) for the Today callout; the Actual Balances query is lifted from `BurnDownChart` to `LoanPayoffTimeline` so the boxes, chart and timeline share one result (still the one shared query, `actualBalances.ts`).
 - No new packages, schema or endpoints.
 
@@ -35,7 +35,7 @@ Redesign the Burndown view of the Loan Payoff Timeline card: a subtitle, three i
 | ARC-001 | Yes | Only the specified boxes, chart and timeline; calculation is a pure module separate from the components; UI stays in clutch-web. | Review | Pass |
 | ENG-001 | Yes | Unit tests for `payoffSummary.ts` (every spec edge case, hand-calculated values); component tests for boxes, chart callouts, timeline, dashes and text alternatives; e2e style-guide states for the redesigned card. | Test tasks, `npm run lint`, `typecheck`, `test`, `test:e2e`, `test:e2e:style-guide` | Pass |
 | SEC-003 | Yes | Balances, savings and rates are rendered only in the signed-in user's page; nothing is logged, sent or stored. | Security review (`clutch-security-review`) | Pass |
-| WEB-001 | Yes | TypeScript; tokens only; Title Case text; amounts and rates right aligned or SVG-anchored as today; WCAG 2.2 AA in both themes; boxes expose label/value pairs. | Frontend gates, UI compliance checklist | Pass |
+| WEB-001 | Yes | TypeScript; tokens only; Title Case text; displayed box and callout figures left aligned, as constitution 1.12.0 allows (user decision, 2026-12-01); WCAG 2.2 AA in both themes; boxes expose label/value pairs. | Frontend gates, UI compliance checklist | Pass |
 
 N/A: DOT-001 (no .NET change), DOT-002 (no data access), AUD-001 (no audit records), OPS-001 (no service or migration), SEC-001 (no endpoint, auth or input change), SEC-002 (no secrets), SEC-004 (no data entry), Perf & Observability (no new user-initiated action; display only).
 
