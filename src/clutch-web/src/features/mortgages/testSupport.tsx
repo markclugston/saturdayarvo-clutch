@@ -27,6 +27,21 @@ export function makeMortgage(overrides: Partial<Mortgage> = {}): Mortgage {
   }
 }
 
+/**
+ * Payment totals equal to how far each 2-decimal balance fell, otherwise 0: without interest, the forecast
+ * then falls by the median fall.
+ */
+export function paymentsFor(balances: readonly (string | null | undefined)[]): string[] {
+  return balances.map((balance, index) => {
+    const previous = balances[index - 1]
+    const fall = typeof previous === 'string' && typeof balance === 'string' ? Number(previous) - Number(balance) : 0
+    return Math.max(0, fall).toFixed(2)
+  })
+}
+
+/** Rate changes charging no interest. */
+export const NO_INTEREST = [{ annualRatePercent: 0, effectiveDate: '2000-01-01' }]
+
 export function problem(status: number, extra: Record<string, unknown> = {}): ApiError {
   return new ApiError(status, { title: 'Problem', status, ...extra })
 }
@@ -92,7 +107,7 @@ export function installFakeApi(initial: Mortgage[], view: LoanPayoffTimelineView
     },
     mortgages: structuredClone(initial),
     accounts: [],
-    balances: { currencyCode: 'AUD', periodCount: 0, balances: [] },
+    balances: { currencyCode: 'AUD', periodCount: 0, balances: [], payments: [] },
     balanceRequests: [],
     holdBalances: () => {
       let release: () => void = () => {}

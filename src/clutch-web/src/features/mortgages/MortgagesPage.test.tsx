@@ -15,6 +15,7 @@ import {
   setDate,
   validValues,
   type FakeServer,
+  paymentsFor,
 } from './testSupport'
 import { periodBalancesQueryKey } from './api'
 import { MortgagesPage } from './MortgagesPage'
@@ -872,34 +873,35 @@ describe('MortgagesPage Forecast Balance values', () => {
       'Schedule',
     )
     server.accounts = [accountA, accountB]
-    server.balances = { currencyCode: 'AUD', periodCount: 18, balances: history }
+    server.balances = { currencyCode: 'AUD', periodCount: 18, balances: history, payments: paymentsFor(history) }
     const { queryClient } = renderWithProviders(<MortgagesPage userId="user-1" />)
     const user = setupUser()
-    // 1,000.00 less 200.00 repaid leaves 800.00.
-    await waitFor(() => expect(firstForecast()).toBe('$785.00'))
+    // 800.00 is left; 5.25% a year adds 3.50 and the median payment of 15.00 comes off.
+    await waitFor(() => expect(firstForecast()).toBe('$788.50'))
     const otherRequests = () => vi.mocked(apiRequest).mock.calls
       .filter(([path]) => !path.startsWith('/api/mortgages/period-balances')).length
     const others = otherRequests()
     expect(server.balanceRequests).toHaveLength(1)
 
     const replaceLast = (last: string) => {
-      server.balances = { currencyCode: 'AUD', periodCount: 18, balances: [...history.slice(0, -1), last] }
+      const balances = [...history.slice(0, -1), last]
+      server.balances = { currencyCode: 'AUD', periodCount: 18, balances, payments: paymentsFor(balances) }
     }
 
     replaceLast('790.00')
     await act(async () => {
       await queryClient.invalidateQueries({ queryKey: periodBalancesQueryKey })
     })
-    await waitFor(() => expect(firstForecast()).toBe('$775.00'))
+    await waitFor(() => expect(firstForecast()).toBe('$778.46'))
     expect(server.balanceRequests).toHaveLength(2)
 
     replaceLast('780.00')
     await user.selectOptions(screen.getByLabelText('Mortgage Account'), accountB.id)
-    await waitFor(() => expect(firstForecast()).toBe('$765.00'))
+    await waitFor(() => expect(firstForecast()).toBe('$768.41'))
     expect(server.balanceRequests).toHaveLength(3)
 
     await user.selectOptions(screen.getByLabelText('Payment Frequency'), 'Fortnightly')
-    await waitFor(() => expect(firstForecast()).toBe('$770.00'))
+    await waitFor(() => expect(firstForecast()).toBe('$771.58'))
     expect(server.balanceRequests).toHaveLength(4)
 
     // The last balance is now on the final row, so there is no forecast.
@@ -907,34 +909,66 @@ describe('MortgagesPage Forecast Balance values', () => {
     await waitFor(() => expect(within(timeline()).getByRole('table')).toHaveAttribute('aria-rowcount', '16'))
     await waitFor(() => expect(server.balanceRequests).toHaveLength(5))
     expect(firstForecast()).toBeUndefined()
-    expect(within(timeline()).queryByRole('cell', { name: '$770.00' })).not.toBeInTheDocument()
+    expect(within(timeline()).queryByRole('cell', { name: '$771.58' })).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Duration'), { target: { value: '17' } })
-    await waitFor(() => expect(firstForecast()).toBe('$770.00'))
+    await waitFor(() => expect(firstForecast()).toBe('$771.58'))
     expect(server.balanceRequests).toHaveLength(6)
     expect(otherRequests()).toBe(others)
   })
 
-  // An unsaved mortgage: on a saved one, moving only the date leaves the opening rate out of range.
-  it('recalculates on a Disbursal Date edit with only the balances request', async () => {
+  it('keeps the forecast current while only the Opening Balance is invalid (US1/AC6, 027 FR-007a)', async () => {
+    const server = installFakeApi(
+      [makeMortgage({ name: 'Home', openingBalance: 100000, duration: 18, accountId: accountA.id })],
+      'Schedule',
+    )
+    server.accounts = [accountA]
+    server.balances = { currencyCode: 'AUD', periodCount: 18, balances: history, payments: paymentsFor(history) }
+    renderWithProviders(<MortgagesPage userId="user-1" />)
+    const user = setupUser()
+    await waitFor(() => expect(firstForecast()).toBe('$788.50'))
+
+    await user.clear(screen.getByLabelText('Opening Balance'))
+    // The Bank Schedule cannot be calculated.
+    await waitFor(() => expect(within(timeline()).getAllByRole('cell', { name: 'Not yet calculated' }))
+      .not.toHaveLength(0))
+    expect(firstForecast()).toBe('$788.50')
+
+    // 12% a year adds 8.00 to 800.00.
+    await addRates(user, [['12', '2001-01-01']])
+    await waitFor(() => expect(firstForecast()).toBe('$793.00'))
+
+    // Invalid Details still blank it.
+    await user.clear(screen.getByLabelText('Duration'))
+    await waitFor(() => expect(firstForecast()).toBe(''))
+  })
+
+  // An unsaved mortgage: its Disbursal Date can change only before it has interest rate changes.
+  it('recalculates after a Disbursal Date edit with only the balances request', async () => {
     const server = installFakeApi([], 'Schedule')
     server.accounts = [accountA]
-    server.balances = { currencyCode: 'AUD', periodCount: 18, balances: history }
+    server.balances = { currencyCode: 'AUD', periodCount: 18, balances: history, payments: paymentsFor(history) }
     renderWithProviders(<MortgagesPage userId="user-1" />)
     const user = setupUser()
     await screen.findByRole('heading', { name: 'Details' })
-    await fillForm(user, { periods: '18', first: '2000-01-01', frequency: 'Monthly' })
+    await fillForm(user, { balance: '100000', periods: '18', first: '2000-01-01', frequency: 'Monthly' })
     await user.selectOptions(await screen.findByLabelText('Mortgage Account'), accountA.id)
-    await waitFor(() => expect(firstForecast()).toBe('$785.00'))
+    await waitFor(() => expect(within(timeline()).getByRole('cell', { name: '$800.00' })).toBeInTheDocument())
+    expect(firstForecast()).toBe('')
     const requests = vi.mocked(apiRequest).mock.calls.length
 
-    server.balances = { currencyCode: 'AUD', periodCount: 18, balances: [...history.slice(0, -1), '790.00'] }
+    const balances = [...history.slice(0, -1), '790.00']
+    server.balances = { currencyCode: 'AUD', periodCount: 18, balances, payments: paymentsFor(balances) }
     setDate('Disbursal Date', '2000-02-01')
 
-    await waitFor(() => expect(firstForecast()).toBe('$775.00'))
+    await waitFor(() => expect(within(timeline()).getByRole('cell', { name: '$790.00' })).toBeInTheDocument())
     expect(vi.mocked(apiRequest).mock.calls.slice(requests).map(([path]) => path))
       .toEqual([expect.stringContaining('/api/mortgages/period-balances?')])
     expect(server.balanceRequests.at(-1)).toContain('disbursalDate=2000-02-01')
+
+    // 6% a year adds 3.95 to 790.00.
+    await addRates(user, [['6', '2000-02-01']])
+    await waitFor(() => expect(firstForecast()).toBe('$778.95'))
   })
 })
 
@@ -952,7 +986,7 @@ describe('MortgagesPage Actual Balance line', () => {
   async function renderWithAccount() {
     const server = installFakeApi([makeMortgage({ name: 'Home', openingBalance: 100000, duration: 12, accountId: accountA.id })])
     server.accounts = [accountA, accountB]
-    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '80000.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '80000.00'], payments: [] }
     const { queryClient } = renderWithProviders(<MortgagesPage userId="user-1" />)
     await waitFor(() => expect(actualLine()).not.toBeNull())
     return { server, queryClient }
@@ -963,7 +997,7 @@ describe('MortgagesPage Actual Balance line', () => {
     const user = setupUser()
     const before = actualLine()?.getAttribute('d')
 
-    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['70000.00', '60000.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['70000.00', '60000.00'], payments: [] }
     await user.selectOptions(screen.getByLabelText('Mortgage Account'), accountB.id)
     await waitFor(() => expect(actualLine()?.getAttribute('d')).not.toBe(before))
 
@@ -976,7 +1010,7 @@ describe('MortgagesPage Actual Balance line', () => {
     const { server, queryClient } = await renderWithAccount()
     const before = lastActualY()
 
-    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '50000.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '50000.00'], payments: [] }
     await act(async () => {
       await queryClient.invalidateQueries({ queryKey: periodBalancesQueryKey })
     })

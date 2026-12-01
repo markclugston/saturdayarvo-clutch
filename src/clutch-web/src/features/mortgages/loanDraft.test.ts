@@ -10,6 +10,7 @@ import {
   newRow,
   canEditDisbursalDate,
   openingRowKey,
+  rateChangeInputs,
   scheduleInputs,
   validateDraft,
   validateNewRateChange,
@@ -299,5 +300,27 @@ describe('scheduleInputs', () => {
 
   it('ignores an invalid Name', () => {
     expect(scheduleInputs({ ...valid(), name: '' }, today)).not.toBeNull()
+  })
+
+  describe('rateChangeInputs', () => {
+    it('gives the sorted rate changes whatever the Name and Opening Balance hold', () => {
+      expect(rateChangeInputs({ ...valid(), name: '', openingBalance: '' }, today)).toEqual([
+        { annualRatePercent: 6, effectiveDate: '2024-01-01' },
+        { annualRatePercent: 5.5, effectiveDate: '2025-01-01' },
+      ])
+    })
+
+    it.each([
+      ['duration', '0'],
+      ['disbursalDate', ''],
+      ['paymentFrequency', ''],
+    ] as const)('is null when %s is %j', (field, value) => {
+      expect(rateChangeInputs({ ...valid(), [field]: value }, today)).toBeNull()
+    })
+
+    it('is null when a rate is out of range or the opening rate is missing', () => {
+      expect(rateChangeInputs({ ...valid(), rows: [newRow('101', '2024-01-01')] }, today)).toBeNull()
+      expect(rateChangeInputs({ ...valid(), rows: [newRow('5', '2025-01-01')] }, today)).toBeNull()
+    })
   })
 })

@@ -27,6 +27,7 @@ import {
   headerIsValid,
   localToday,
   openingRowKey,
+  rateChangeInputs,
   scheduleInputs,
   mapServerErrors,
   mortgageToDraft,
@@ -62,6 +63,8 @@ type LoanDetailsFormProps = {
   onScheduleChange?: (schedule: DraftSchedule | undefined) => void
   /** The draft's calculation inputs while all are valid (the Name is ignored); undefined otherwise. */
   onCalculationInputsChange?: (inputs: ScheduleInputs | undefined) => void
+  /** The draft's rate changes while they and the Details are valid (the Opening Balance is ignored too). */
+  onRateChangesChange?: (rateChanges: ScheduleInputs['rateChanges'] | undefined) => void
 }
 
 export type DraftSchedule = { duration: number; disbursalDate: string; paymentFrequency: PaymentFrequency }
@@ -83,6 +86,7 @@ export function LoanDetailsForm({
   onAccountChange,
   onScheduleChange,
   onCalculationInputsChange,
+  onRateChangesChange,
 }: LoanDetailsFormProps) {
   const idPrefix = useId()
   const { isDirty: guardDirty, setDirty, run } = useUnsavedChanges()
@@ -146,6 +150,11 @@ export function LoanDetailsForm({
   useEffect(() => {
     onCalculationInputsChange?.(calculationInputs)
   }, [calculationInputs, onCalculationInputsChange])
+
+  const rateChanges = useMemo(() => rateChangeInputs(draft, today) ?? undefined, [draft, today])
+  useEffect(() => {
+    onRateChangesChange?.(rateChanges)
+  }, [rateChanges, onRateChangesChange])
 
   function change(patch: Partial<LoanDraft>) {
     setDraft((current) => ({ ...current, ...patch }))

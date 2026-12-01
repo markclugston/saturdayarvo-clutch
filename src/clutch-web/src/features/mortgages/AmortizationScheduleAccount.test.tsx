@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
 import { AmortizationSchedule, BALANCES_FAILED_MESSAGE, ENTER_DETAILS_MESSAGE } from './AmortizationSchedule'
-import { installFakeApi, problem, renderWithProviders, type FakeServer } from './testSupport'
+import { installFakeApi, NO_INTEREST, problem, renderWithProviders, type FakeServer } from './testSupport'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
@@ -23,7 +23,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
   })
 
   it('adds a balance column right of Bank Schedule headed with the account description', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 4, balances: [null, '1000.50', '980.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 4, balances: [null, '1000.50', '980.00'], payments: [] }
     renderWithProviders(<AmortizationSchedule accountId={account.id} duration={4} {...saved} />)
 
     expect(await screen.findByRole('columnheader', { name: 'Actual Balance' })).toBeInTheDocument()
@@ -41,7 +41,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
   })
 
   it('shows Duration rows with each period date beside its balance, mapping balances[k - 1] to period k', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 3, balances: ['1000.00', '990.00', '980.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 3, balances: ['1000.00', '990.00', '980.00'], payments: [] }
     renderWithProviders(<AmortizationSchedule accountId={account.id} duration={3} {...saved} />)
 
     expect(await screen.findByRole('columnheader', { name: 'Actual Balance' })).toBeInTheDocument()
@@ -64,6 +64,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
       currencyCode: 'AUD',
       periodCount: 360,
       balances: [...Array<null>(35).fill(null), '341841.51'],
+      payments: [],
     }
     renderWithProviders(
       <div data-testid="scroller" style={{ overflowY: 'auto' }}>
@@ -168,7 +169,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
     expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '4')
 
     server.balancesError = undefined
-    server.balances = { currencyCode: 'AUD', periodCount: 3, balances: ['1000.00', '990.00', '980.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 3, balances: ['1000.00', '990.00', '980.00'], payments: [] }
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     await waitFor(() => expect(within(screen.getByRole('table')).getByText('$980.00')).toBeInTheDocument())
@@ -186,7 +187,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
   })
 
   it('shows monthly fallback rows with only Period and the balance filled when details are incomplete', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 2, balances: ['500.00', '400.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 2, balances: ['500.00', '400.00'], payments: [] }
     renderWithProviders(<AmortizationSchedule accountId={account.id} />)
 
     const table = await screen.findByRole('table')
@@ -200,7 +201,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
   })
 
   it('shows the enter-details prompt when the fallback has no balance-bearing transactions', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 0, balances: [] }
+    server.balances = { currencyCode: 'AUD', periodCount: 0, balances: [], payments: [] }
     renderWithProviders(<AmortizationSchedule accountId={account.id} />)
 
     expect(await screen.findByText(ENTER_DETAILS_MESSAGE)).toBeInTheDocument()
@@ -208,7 +209,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
   })
 
   it('switches from fallback rows to the mortgage periods once its details are saved', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 1, balances: ['500.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 1, balances: ['500.00'], payments: [] }
     function Harness() {
       const [isSaved, setSaved] = useState(false)
       return (
@@ -223,7 +224,7 @@ describe('AmortizationSchedule with a Mortgage Account', () => {
     renderWithProviders(<Harness />)
     await waitFor(() => expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '2'))
 
-    server.balances = { currencyCode: 'AUD', periodCount: 4, balances: [null, '1.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 4, balances: [null, '1.00'], payments: [] }
     await userEvent.click(screen.getByRole('button', { name: 'Save details' }))
 
     await waitFor(() => expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '4'))
@@ -239,7 +240,7 @@ describe('AmortizationSchedule with a Mortgage Account and a calculated schedule
     vi.resetAllMocks()
     const server = installFakeApi([])
     server.accounts = [account]
-    server.balances = { currencyCode: 'AUD', periodCount: 2, balances: ['1000.50', '980.00'] }
+    server.balances = { currencyCode: 'AUD', periodCount: 2, balances: ['1000.50', '980.00'], payments: [] }
     const schedule = [
       { period: 1, date: '2026-02-02', openingCents: 100000, interestCents: 500, repaymentCents: 50500, closingCents: 50000 },
       { period: 2, date: '2026-03-02', openingCents: 50000, interestCents: 250, repaymentCents: 50250, closingCents: 0 },
@@ -274,14 +275,23 @@ describe('AmortizationSchedule Forecast Balance column', () => {
     vi.resetAllMocks()
     server = installFakeApi([])
     server.accounts = [account]
-    server.balances = { currencyCode: 'AUD', periodCount: 6, balances: [null, '300.00', '200.00'] }
+    server.balances = {
+      currencyCode: 'AUD',
+      periodCount: 6,
+      balances: [null, '300.00', '200.00'],
+      payments: ['0.00', '0.00', '100.00'],
+    }
   })
 
   const forecastCells = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
     .map((row) => within(row).getAllByRole('cell')[4]?.textContent)
 
-  async function renderLinked(duration = 6) {
-    const view = renderWithProviders(<AmortizationSchedule accountId={account.id} duration={duration} {...saved} />)
+  const linked = (rateChanges = NO_INTEREST) => (
+    <AmortizationSchedule accountId={account.id} duration={6} rateChanges={rateChanges} {...saved} />
+  )
+
+  async function renderLinked() {
+    const view = renderWithProviders(linked())
     await screen.findByRole('columnheader', { name: 'Forecast Balance' })
     await waitFor(() => expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy'))
     return view
@@ -301,6 +311,41 @@ describe('AmortizationSchedule Forecast Balance column', () => {
     expect(within(screen.getByRole('table')).getAllByText('Not yet calculated')).toHaveLength(6)
   })
 
+  // 042 SC-001: 1% a month. Interest 2.00 on 200.00, 1.02 on 102.00 and 0.03 on 3.02.
+  it('adds each row interest from the rate changes and subtracts the median payment', async () => {
+    renderWithProviders(linked([{ annualRatePercent: 12, effectiveDate: '2026-01-01' }]))
+
+    await waitFor(() => expect(forecastCells()).toEqual(['', '', '', '$102.00', '$3.02', '$0.00']))
+  })
+
+  it('is blank without rate changes', async () => {
+    renderWithProviders(<AmortizationSchedule accountId={account.id} duration={6} {...saved} />)
+
+    await waitFor(() => expect(screen.getByRole('table')).toHaveTextContent('$200.00'))
+    expect(forecastCells()).toEqual(Array(6).fill(''))
+  })
+
+  // 042 US1 scenario 7.
+  it('recalculates for new rate changes without reloading the balances', async () => {
+    const changed = [{ annualRatePercent: 12, effectiveDate: '2026-01-01' }]
+    function Harness() {
+      const [rateChanges, setRateChanges] = useState(NO_INTEREST)
+      return (
+        <>
+          <button onClick={() => setRateChanges(changed)} type="button">Change rate</button>
+          {linked(rateChanges)}
+        </>
+      )
+    }
+    renderWithProviders(<Harness />)
+    await waitFor(() => expect(forecastCells()[3]).toBe('$100.00'))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change rate' }))
+
+    expect(forecastCells()[3]).toBe('$102.00')
+    expect(server.balanceRequests).toHaveLength(1)
+  })
+
   it('right aligns the header and cells with tabular figures', async () => {
     await renderLinked()
 
@@ -310,7 +355,7 @@ describe('AmortizationSchedule Forecast Balance column', () => {
 
   it('is blank while the balances load', async () => {
     const release = server.holdBalances()
-    renderWithProviders(<AmortizationSchedule accountId={account.id} duration={6} {...saved} />)
+    renderWithProviders(linked())
 
     await screen.findByRole('columnheader', { name: 'Forecast Balance' })
     expect(forecastCells()).toEqual(Array(6).fill(''))
@@ -320,7 +365,7 @@ describe('AmortizationSchedule Forecast Balance column', () => {
 
   it('is blank when the balances fail to load', async () => {
     server.balancesError = problem(500)
-    renderWithProviders(<AmortizationSchedule accountId={account.id} duration={6} {...saved} />)
+    renderWithProviders(linked())
 
     expect(await screen.findByText(BALANCES_FAILED_MESSAGE)).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Forecast Balance' })).toBeInTheDocument()
@@ -328,7 +373,7 @@ describe('AmortizationSchedule Forecast Balance column', () => {
   })
 
   it('is shown blank in the monthly fallback', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 3, balances: ['300.00', '200.00', null] }
+    server.balances = { currencyCode: 'AUD', periodCount: 3, balances: ['300.00', '200.00', null], payments: [] }
     renderWithProviders(<AmortizationSchedule accountId={account.id} />)
 
     await screen.findByRole('columnheader', { name: 'Forecast Balance' })
@@ -337,7 +382,7 @@ describe('AmortizationSchedule Forecast Balance column', () => {
   })
 
   it('is shown blank with no Actual Balance data', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 0, balances: [] }
+    server.balances = { currencyCode: 'AUD', periodCount: 0, balances: [], payments: [] }
     await renderLinked()
 
     expect(forecastCells()).toEqual(Array(6).fill(''))
@@ -357,15 +402,30 @@ describe('AmortizationSchedule Forecast Balance column', () => {
   })
 
   it('shows the forecast for 1,560 periods within 500 ms of the balances', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 1560, balances: ['100000.00', '99950.00'] }
+    server.balances = {
+      currencyCode: 'AUD',
+      periodCount: 1560,
+      balances: ['100000.00', '99950.00'],
+      payments: ['0.00', '50.00'],
+    }
     const release = server.holdBalances()
-    renderWithProviders(<AmortizationSchedule accountId={account.id} duration={1560} {...saved} />)
+    // 1% a year: interest stays under the payment, so all 1,558 rows after the balances are forecast.
+    renderWithProviders(
+      <AmortizationSchedule
+        accountId={account.id}
+        disbursalDate="2026-01-01"
+        duration={1560}
+        paymentFrequency="Weekly"
+        rateChanges={[{ annualRatePercent: 1, effectiveDate: '2026-01-01' }]}
+      />,
+    )
     await screen.findByRole('columnheader', { name: 'Forecast Balance' })
     await waitFor(() => expect(server.balanceRequests).toHaveLength(1))
 
     const start = performance.now()
     await act(async () => release())
-    await waitFor(() => expect(forecastCells()[2]).toBe('$99,900.00'))
+    // Interest on 99,950.00 is 19.22.
+    await waitFor(() => expect(forecastCells()[2]).toBe('$99,919.22'))
 
     expect(performance.now() - start).toBeLessThan(500)
   })

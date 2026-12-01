@@ -318,15 +318,30 @@ export function scheduleInputs(draft: LoanDraft, today: string): ScheduleInputs 
   if (Object.keys(errors).length > 0 || draft.paymentFrequency === '') {
     return null
   }
-  const rateChanges = draft.rows
-    .filter((row) => !isEmptyRow(row))
-    .map((row) => ({ annualRatePercent: Number(row.rate.trim()), effectiveDate: row.date }))
-    .sort((left, right) => left.effectiveDate.localeCompare(right.effectiveDate))
   return {
     openingBalanceCents: toCents(draft.openingBalance),
     disbursalDate: draft.disbursalDate,
     duration: Number(draft.duration.trim()),
     paymentFrequency: draft.paymentFrequency,
-    rateChanges,
+    rateChanges: sortedRateChanges(draft),
   }
+}
+
+/**
+ * The draft's rate changes, oldest first, for the Forecast Balance; null when they or the Details they depend
+ * on are invalid. Neither the Name nor the Opening Balance is one of those.
+ */
+export function rateChangeInputs(draft: LoanDraft, today: string): ScheduleInputs['rateChanges'] | null {
+  const errors = validateDraft(draft, today)
+  delete errors.name
+  delete errors.openingBalance
+  return Object.keys(errors).length > 0 ? null : sortedRateChanges(draft)
+}
+
+/** Only for a draft whose rate changes have been validated. */
+function sortedRateChanges(draft: LoanDraft): ScheduleInputs['rateChanges'] {
+  return draft.rows
+    .filter((row) => !isEmptyRow(row))
+    .map((row) => ({ annualRatePercent: Number(row.rate.trim()), effectiveDate: row.date }))
+    .sort((left, right) => left.effectiveDate.localeCompare(right.effectiveDate))
 }

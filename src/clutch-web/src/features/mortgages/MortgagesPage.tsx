@@ -52,6 +52,8 @@ export function MortgagesPage({ userId }: MortgagesPageProps) {
 
   // The form's calculation inputs while all are valid; drives the Bank Schedule values.
   const [calculation, setCalculation] = useState<ScheduleInputs | undefined>(undefined)
+  // Kept apart from the calculation: the table's Forecast Balance needs no Opening Balance.
+  const [rateChanges, setRateChanges] = useState<ScheduleInputs['rateChanges'] | undefined>(undefined)
 
   const mortgages = query.data
   // The default (first) mortgage is pinned by id so a refetch cannot silently change what is selected.
@@ -158,6 +160,7 @@ export function MortgagesPage({ userId }: MortgagesPageProps) {
         }}
         onAccountChange={setLiveAccountId}
         onCalculationInputsChange={setCalculation}
+        onRateChangesChange={setRateChanges}
         onScheduleChange={setDraftSchedule}
         onGone={() => handleGone(selectedMortgage?.id ?? '')}
         onReloadAll={async () => {
@@ -198,6 +201,7 @@ export function MortgagesPage({ userId }: MortgagesPageProps) {
           queryClient.setQueryData(loanPayoffTimelinePreferenceQueryKey(userId), { view: next })
           viewSave.save(next)
         }}
+        rateChanges={rateChanges}
         saved={selectedMortgage !== undefined}
         view={view}
       />

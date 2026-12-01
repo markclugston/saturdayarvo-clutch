@@ -8,7 +8,7 @@ import { useActualBalances } from './actualBalances'
 import { formatCents } from './formatCents'
 import { formatDisplayDate } from './loanDraft'
 import { repaymentDate, type PaymentFrequency } from './repaymentDates'
-import type { ScheduledPeriod } from './scheduleCalculation'
+import type { ScheduleInputs, ScheduledPeriod } from './scheduleCalculation'
 
 function findScrollParent(element: HTMLElement): HTMLElement | null {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -41,6 +41,8 @@ type AmortizationScheduleProps = {
   accountId?: string
   /** The calculated Bank Schedule; absent shows "Not yet calculated". */
   schedule?: ScheduledPeriod[]
+  /** The form's valid interest rate changes; without them the Forecast Balance is blank. */
+  rateChanges?: ScheduleInputs['rateChanges']
   /** Receives the element that scrolls the rows, so the card around it can be stopped (`usePinnedList`). */
   listRef?: Ref<HTMLDivElement>
 }
@@ -98,9 +100,10 @@ function AccountSchedule({
   disbursalDate,
   paymentFrequency,
   schedule,
+  rateChanges,
   listRef,
 }: AmortizationScheduleProps & { accountId: string }) {
-  const actual = useActualBalances(accountId, { duration, disbursalDate, paymentFrequency })
+  const actual = useActualBalances(accountId, { duration, disbursalDate, paymentFrequency, rateChanges })
   const complete = duration !== undefined && disbursalDate !== undefined && paymentFrequency !== undefined
 
   if (actual.status === 'none') {

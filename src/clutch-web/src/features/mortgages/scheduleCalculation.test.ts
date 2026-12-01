@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calculateSchedule, type ScheduleInputs } from './scheduleCalculation'
+import { calculateSchedule, periodRates, type ScheduleInputs } from './scheduleCalculation'
 import { daysBetween, repaymentDate } from './repaymentDates'
 
 function inputs(patch: Partial<ScheduleInputs> = {}): ScheduleInputs {
@@ -233,5 +233,62 @@ describe('calculateSchedule: rate changes (US2)', () => {
       expect(Math.abs(period.interestCents - period.openingCents * (weighted / length))).toBeLessThanOrEqual(1)
     })
     expectInvariants(periods)
+  })
+})
+
+// 042 FR-004, FR-005: the rate method shared by the Bank Schedule and the forecast.
+describe('periodRates', () => {
+  const changes = [
+    { annualRatePercent: 12, effectiveDate: '2026-02-11' },
+    { annualRatePercent: 6, effectiveDate: '2026-01-01' },
+  ]
+
+  it('gives the annual rate over the periods in a year for a period with one rate', () => {
+    const rate = periodRates(changes, 'Monthly')('2026-01-01', '2026-02-01')
+
+    expect(rate).toEqual({
+      weighted: 6 / 100 / 12,
+      startPeriodicRate: 6 / 100 / 12,
+      startRate: changes[1],
+      wholePeriod: true,
+    })
+  })
+
+  it.each([
+    ['Weekly', 52],
+    ['Fortnightly', 26],
+    ['Monthly', 12],
+  ] as const)('divides a %s annual rate by %i', (frequency, perYear) => {
+    expect(periodRates(changes, frequency)('2026-01-01', '2026-01-08')?.weighted).toBe(6 / 100 / perYear)
+  })
+
+  it('takes the latest change effective on or before the start', () => {
+    expect(periodRates(changes, 'Monthly')('2026-02-11', '2026-03-11')).toMatchObject({
+      weighted: 12 / 100 / 12,
+      startRate: changes[0],
+      wholePeriod: true,
+    })
+  })
+
+  it('blends a change inside the period by days', () => {
+    // [1 Feb, 1 Mar): 10 days at 6% and 18 days at 12%.
+    const rate = periodRates(changes, 'Monthly')('2026-02-01', '2026-03-01')
+
+    expect(rate?.weighted).toBeCloseTo(((6 * 10 + 12 * 18) / 28) / 100 / 12, 15)
+    expect(rate).toMatchObject({ startPeriodicRate: 6 / 100 / 12, startRate: changes[1], wholePeriod: false })
+  })
+
+  it('leaves a change effective on the end date to the next period', () => {
+    expect(periodRates(changes, 'Monthly')('2026-01-11', '2026-02-11')).toMatchObject({
+      weighted: 6 / 100 / 12,
+      wholePeriod: true,
+    })
+  })
+
+  it.each([
+    ['no change is effective on or before the start', changes, '2025-12-31'],
+    ['there are no changes', [], '2026-01-01'],
+  ])('is null when %s', (_, rateChanges, start) => {
+    expect(periodRates(rateChanges, 'Monthly')(start, '2026-03-01')).toBeNull()
   })
 })

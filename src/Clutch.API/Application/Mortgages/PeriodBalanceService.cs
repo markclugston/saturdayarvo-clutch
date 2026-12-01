@@ -11,7 +11,8 @@ namespace Clutch.API.Application.Mortgages;
 public sealed record PeriodBalancesResult(
     string CurrencyCode,
     int PeriodCount,
-    IReadOnlyList<string?> Balances);
+    IReadOnlyList<string?> Balances,
+    IReadOnlyList<string> Payments);
 
 public sealed class PeriodBalanceService(
     AppDbContext dbContext,
@@ -47,22 +48,40 @@ public sealed class PeriodBalanceService(
             var schedule = ParseSchedule(disbursalDate, frequency, duration);
             mode = schedule is null ? "fallback" : "mortgage";
 
-            var points = await dbContext.Transactions
+            var transactions = await dbContext.Transactions
                 .AsNoTracking()
-                .Where(transaction => transaction.AccountId == accountId && transaction.Balance != null)
+                .Where(transaction => transaction.AccountId == accountId)
                 .OrderBy(transaction => transaction.TransactionDate)
                 .ThenBy(transaction => transaction.Sequence)
-                .Select(transaction => new BalancePoint(transaction.TransactionDate, transaction.Balance!.Value))
+                .Select(transaction => new
+                {
+                    transaction.TransactionDate,
+                    transaction.Amount,
+                    transaction.Direction,
+                    transaction.Balance,
+                })
                 .ToListAsync(cancellationToken);
-            points = PeriodBalances.Orient(points).ToList();
+            var stored = transactions
+                .Where(transaction => transaction.Balance != null)
+                .Select(transaction => new BalancePoint(transaction.TransactionDate, transaction.Balance!.Value))
+                .ToList();
+            var points = PeriodBalances.Orient(stored);
 
             IReadOnlyList<decimal?> balances;
+            IReadOnlyList<decimal> payments = [];
             int periodCount;
             if (schedule is { } valid)
             {
-                balances = PeriodBalances.Lookup(
-                    points,
-                    PeriodBalances.MortgagePeriods(valid.DisbursalDate, valid.Duration, valid.Frequency));
+                var periods = PeriodBalances.MortgagePeriods(valid.DisbursalDate, valid.Duration, valid.Frequency);
+                balances = PeriodBalances.Lookup(points, periods);
+                var reducing = PeriodBalances.DebtReducingDirection(stored);
+                payments = PeriodBalances.PaymentTotals(
+                    transactions
+                        .Where(transaction => transaction.Direction == reducing)
+                        .Select(transaction => new PaymentPoint(transaction.TransactionDate, transaction.Amount))
+                        .ToList(),
+                    periods,
+                    balances.Count);
                 periodCount = valid.Duration;
             }
             else
@@ -85,7 +104,8 @@ public sealed class PeriodBalanceService(
             return new PeriodBalancesResult(
                 account.CurrencyCode,
                 periodCount,
-                balances.Select(balance => balance?.ToString(format, CultureInfo.InvariantCulture)).ToList());
+                balances.Select(balance => balance?.ToString(format, CultureInfo.InvariantCulture)).ToList(),
+                payments.Select(total => total.ToString(format, CultureInfo.InvariantCulture)).ToList());
         }
         catch (ApiProblemException exception)
         {

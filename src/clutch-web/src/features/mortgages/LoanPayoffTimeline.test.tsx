@@ -175,7 +175,12 @@ describe('LoanPayoffTimeline Actual Balance', () => {
   it('gives the chart the account and the calculation, and draws the Actual Balance line', async () => {
     const server = installFakeApi([])
     server.accounts = [account]
-    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['480000.00', '470000.00'] }
+    server.balances = {
+      currencyCode: 'AUD',
+      periodCount: 12,
+      balances: ['480000.00', '470000.00'],
+      payments: ['0.00', '10000.00'],
+    }
     renderWithProviders(
       <LoanPayoffTimeline accountId={account.id} calculation={calculation} onSwitch={vi.fn()} saved view="Burndown" />,
     )
@@ -189,5 +194,31 @@ describe('LoanPayoffTimeline Actual Balance', () => {
     expect(params.get('disbursalDate')).toBe('2023-11-29')
     expect(params.get('frequency')).toBe('Monthly')
     expect(params.get('duration')).toBe('12')
+  })
+
+  // 042 FR-005: 6% a year on 470,000.00 is 2,350.00 a month.
+  it('gives the schedule table the rate changes for its Forecast Balance without a calculation', async () => {
+    const server = installFakeApi([])
+    server.accounts = [account]
+    server.balances = {
+      currencyCode: 'AUD',
+      periodCount: 12,
+      balances: ['480000.00', '470000.00'],
+      payments: ['0.00', '10000.00'],
+    }
+    renderWithProviders(
+      <LoanPayoffTimeline
+        accountId={account.id}
+        disbursalDate={calculation.disbursalDate}
+        duration={calculation.duration}
+        onSwitch={vi.fn()}
+        paymentFrequency={calculation.paymentFrequency}
+        rateChanges={calculation.rateChanges}
+        saved
+        view="Schedule"
+      />,
+    )
+
+    expect(await screen.findByRole('cell', { name: '$462,350.00' })).toBeInTheDocument()
   })
 })

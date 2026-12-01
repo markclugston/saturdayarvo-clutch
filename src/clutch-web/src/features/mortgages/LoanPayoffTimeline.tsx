@@ -35,6 +35,8 @@ type LoanPayoffTimelineProps = {
   accountId?: string
   /** The form's valid calculation inputs; the Bank Schedule is calculated from them. */
   calculation?: ScheduleInputs
+  /** The form's valid interest rate changes, for the table's Forecast Balance. */
+  rateChanges?: ScheduleInputs['rateChanges']
 }
 
 /**
@@ -50,6 +52,7 @@ export function LoanPayoffTimeline({
   paymentFrequency,
   accountId,
   calculation,
+  rateChanges,
 }: LoanPayoffTimelineProps) {
   const schedule = useMemo(
     () => (calculation ? calculateSchedule(calculation) ?? undefined : undefined),
@@ -84,6 +87,7 @@ export function LoanPayoffTimeline({
               duration={calculation?.duration}
               openingBalanceCents={calculation?.openingBalanceCents}
               paymentFrequency={calculation?.paymentFrequency}
+              rateChanges={calculation?.rateChanges}
               saved={saved}
               schedule={schedule}
             />
@@ -95,6 +99,7 @@ export function LoanPayoffTimeline({
               duration={duration}
               listRef={listRef}
               paymentFrequency={paymentFrequency}
+              rateChanges={rateChanges}
               schedule={schedule}
             />
           )}

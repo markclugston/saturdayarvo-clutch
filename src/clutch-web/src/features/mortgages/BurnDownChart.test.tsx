@@ -8,7 +8,7 @@ import { BurnDownChart } from './BurnDownChart'
 import { forecastBalances } from './forecastBalances'
 import { formatCents } from './formatCents'
 import { calculateSchedule, type ScheduledPeriod } from './scheduleCalculation'
-import { installFakeApi, renderWithProviders, type FakeServer } from './testSupport'
+import { installFakeApi, NO_INTEREST, paymentsFor, renderWithProviders, type FakeServer } from './testSupport'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
@@ -284,6 +284,7 @@ describe('BurnDownChart with an Actual Balance', () => {
         duration={inputs.duration}
         openingBalanceCents={inputs.openingBalanceCents}
         paymentFrequency={inputs.paymentFrequency}
+        rateChanges={NO_INTEREST}
         saved
         schedule={plotted ? schedule : undefined}
       />,
@@ -291,7 +292,7 @@ describe('BurnDownChart with an Actual Balance', () => {
   }
 
   function setBalances(balances: PeriodBalances['balances']) {
-    server.balances = { currencyCode: 'AUD', periodCount: 360, balances }
+    server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: paymentsFor(balances) }
   }
 
   const svg = () => screen.getByRole('img')
@@ -637,6 +638,7 @@ describe('BurnDownChart with an Actual Balance', () => {
       currencyCode: 'AUD',
       periodCount: 1560,
       balances: longSchedule.map((period) => (period.closingCents / 100 - 100).toFixed(2)),
+      payments: [],
     }
 
     const start = performance.now()
@@ -692,6 +694,7 @@ describe('BurnDownChart hover label', () => {
         duration={rows.length}
         openingBalanceCents={inputs.openingBalanceCents}
         paymentFrequency={rows === schedule ? inputs.paymentFrequency : 'Weekly'}
+        rateChanges={NO_INTEREST}
         saved
         schedule={options.plotted === false ? undefined : rows}
       />,
@@ -699,7 +702,7 @@ describe('BurnDownChart hover label', () => {
   }
 
   function setBalances(balances: PeriodBalances['balances']) {
-    server.balances = { currencyCode: 'AUD', periodCount: 360, balances }
+    server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: paymentsFor(balances) }
   }
 
   const svg = () => screen.getByRole('img')
@@ -1039,7 +1042,14 @@ describe('BurnDownChart with a Forecast Balance', () => {
     vi.restoreAllMocks()
   })
 
-  function renderChart(options: { plotted?: boolean, periods?: ScheduledPeriod[], frequency?: 'Monthly' | 'Weekly' } = {}) {
+  type ChartOptions = {
+    plotted?: boolean
+    periods?: ScheduledPeriod[]
+    frequency?: 'Monthly' | 'Weekly'
+    rateChanges?: typeof inputs.rateChanges
+  }
+
+  function renderChart(options: ChartOptions = {}) {
     const rows = options.periods ?? schedule
     return renderWithProviders(
       <BurnDownChart
@@ -1048,6 +1058,7 @@ describe('BurnDownChart with a Forecast Balance', () => {
         duration={rows.length}
         openingBalanceCents={inputs.openingBalanceCents}
         paymentFrequency={options.frequency ?? 'Monthly'}
+        rateChanges={options.rateChanges ?? NO_INTEREST}
         saved
         schedule={options.plotted === false ? undefined : rows}
       />,
@@ -1055,7 +1066,7 @@ describe('BurnDownChart with a Forecast Balance', () => {
   }
 
   function setBalances(balances: PeriodBalances['balances']) {
-    server.balances = { currencyCode: 'AUD', periodCount: 360, balances }
+    server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: paymentsFor(balances) }
   }
 
   const svg = () => screen.getByRole('img')
@@ -1198,6 +1209,31 @@ describe('BurnDownChart with a Forecast Balance', () => {
     }
   })
 
+  it('raises the axis for a forecast that a later rate rise takes above it (042 US1/AC6)', async () => {
+    setBalances(falling)
+    // 100% a year from row 5 costs more than the $10,000.00 payment, so the forecast climbs past $500,000.
+    renderChart({
+      periods: schedule.slice(0, 24),
+      rateChanges: [...NO_INTEREST, { annualRatePercent: 100, effectiveDate: '2024-03-29' }],
+    })
+    await drawn()
+
+    for (const tick of ['$0', '$500K', '$1M', '$1.5M', '$2M']) {
+      expect(svg()).toHaveTextContent(tick)
+    }
+    for (const part of ['area', 'line']) {
+      for (const [, y] of allCoordinates(d('forecast', part))) {
+        expect(y).toBeGreaterThanOrEqual(30 - 1e-6)
+        expect(y).toBeLessThanOrEqual(260 + 1e-6)
+      }
+    }
+    // The highest forecast value is the last: its ring and label sit at that height on the raised axis.
+    hover(24)
+    const last = Number((amounts().at(-1) ?? '').replace(/[$,]/g, ''))
+    expect(last).toBeGreaterThan(1500000)
+    expect(Number(rings().at(-1)?.getAttribute('cy'))).toBeCloseTo(260 - (230 * last) / 2000000, 5)
+  })
+
   it('adds a solid legend entry and moves the others to make room (FR-012, R6)', async () => {
     setBalances(falling)
     renderChart()
@@ -1245,11 +1281,22 @@ describe('BurnDownChart with a Forecast Balance', () => {
     renderChart()
     await drawn()
 
-    const forecast = forecastBalances(falling, 'Monthly', 360)
+    const forecast = forecastBalances(
+      falling, paymentsFor(falling), 'Monthly', 360, inputs.disbursalDate, NO_INTEREST,
+    )
     for (let row = 3; row <= 49; row += 1) {
       hover(row)
       expect(amounts()[1]).toBe(formatCurrencyAmount(forecast[row - 1] ?? '', 'AUD'))
     }
+  })
+
+  // 042 SC-001: 6% a year is 2,350.00 on 470,000.00, so row 3 is 462,350.00.
+  it('plots the interest-aware forecast the schedule table shows', async () => {
+    setBalances(falling)
+    renderChart({ rateChanges: inputs.rateChanges })
+    await drawn()
+
+    expect(svg().getAttribute('aria-label')).toMatch(/ Forecast Balance: from \$462,350\.00 on 29 Feb 2024 to /)
   })
 
   it('announces the forecast amount on keyboard moves (FR-013)', async () => {

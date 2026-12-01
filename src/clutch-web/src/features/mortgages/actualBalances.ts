@@ -4,7 +4,7 @@ import { getAccounts } from '@/features/accounts/api'
 import { usePeriodBalances, type PeriodBalanceRequest } from './api'
 import { forecastBalances } from './forecastBalances'
 import type { PaymentFrequency } from './repaymentDates'
-import type { ScheduledPeriod } from './scheduleCalculation'
+import type { ScheduleInputs, ScheduledPeriod } from './scheduleCalculation'
 
 /** One plotted Actual or Forecast Balance: a non-blank balance at its schedule row's date. */
 export type BalancePoint = {
@@ -37,7 +37,7 @@ export type ActualBalances = {
   status: 'none' | 'loading' | 'failed' | 'ready'
   /** Index i is period i + 1; null or missing is a blank cell. Empty unless ready. */
   balances: (string | null)[]
-  /** Forecast Balance cells, indexed like `balances`. Empty unless ready with complete Details. */
+  /** Forecast Balance cells, indexed like `balances`. Empty unless ready with complete Details and rate changes. */
   forecast: (string | null)[]
   currencyCode?: string
   /** Monthly fallback row count (the table only). */
@@ -50,6 +50,8 @@ type ScheduleParams = {
   duration?: number
   disbursalDate?: string
   paymentFrequency?: PaymentFrequency
+  /** The mortgage's interest rate changes, for the forecast. */
+  rateChanges?: ScheduleInputs['rateChanges']
 }
 
 /** The Mortgage Account's balances through the request the schedule table uses, so both views share one query. */
@@ -57,7 +59,7 @@ export function useActualBalances(accountId: string | undefined, params: Schedul
   const accountsQuery = useQuery({ queryKey: ['accounts'], queryFn: getAccounts })
   // An account missing from the list (deleted elsewhere) behaves as none.
   const account = accountId === undefined ? undefined : accountsQuery.data?.find((item) => item.id === accountId)
-  const { duration, disbursalDate, paymentFrequency } = params
+  const { duration, disbursalDate, paymentFrequency, rateChanges } = params
   const complete = duration !== undefined && disbursalDate !== undefined && paymentFrequency !== undefined
   const request: PeriodBalanceRequest | null = account && accountId !== undefined
     ? {
@@ -67,12 +69,14 @@ export function useActualBalances(accountId: string | undefined, params: Schedul
     : null
   const balances = usePeriodBalances(request)
   const values = balances.data?.balances
+  const payments = balances.data?.payments
   // Both views read this one calculation, so they cannot disagree.
   const forecast = useMemo(
-    () => values === undefined || duration === undefined || disbursalDate === undefined || paymentFrequency === undefined
+    () => values === undefined || payments === undefined || duration === undefined || disbursalDate === undefined
+      || paymentFrequency === undefined || rateChanges === undefined
       ? []
-      : forecastBalances(values, paymentFrequency, duration),
-    [values, duration, disbursalDate, paymentFrequency],
+      : forecastBalances(values, payments, paymentFrequency, duration, disbursalDate, rateChanges),
+    [values, payments, duration, disbursalDate, paymentFrequency, rateChanges],
   )
 
   const retry = () => void balances.refetch()

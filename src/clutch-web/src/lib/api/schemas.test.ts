@@ -14,6 +14,7 @@ import {
   InterestRateChangeSchema,
   MortgageInputSchema,
   MortgageResponseSchema,
+  PeriodBalancesSchema,
   ProblemDetailsSchema,
 } from './schemas'
 
@@ -369,5 +370,33 @@ describe('asset schemas', () => {
     const item = { id: '550e8400-e29b-41d4-a716-446655440000', balanceDate: '2026-11-01', amount: '1.00' }
 
     expect(AvailableBalanceItemSchema.safeParse({ ...item, ...change }).success).toBe(false)
+  })
+})
+
+// 042: payment totals are validated like the balances they arrive with (SEC-004).
+describe('PeriodBalancesSchema payments', () => {
+  const response = { currencyCode: 'AUD', periodCount: 3, balances: ['1000.00', null, '-1.00'] }
+
+  it.each([
+    [[]],
+    [['2600.00', '0.00', '12']],
+    [['0', '5.000']],
+  ])('accepts %j', (payments) => {
+    expect(PeriodBalancesSchema.parse({ ...response, payments }).payments).toEqual(payments)
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['a null entry', [null]],
+    ['a number', [2600]],
+    ['a negative amount', ['-1.00']],
+    ['text', ['abc']],
+    ['an empty string', ['']],
+    ['grouped digits', ['2,600.00']],
+    ['exponent notation', ['1e3']],
+    ['a trailing point', ['1.']],
+  ])('rejects %s', (_, payments) => {
+    expect(PeriodBalancesSchema.safeParse({ ...response, payments }).success).toBe(false)
   })
 })

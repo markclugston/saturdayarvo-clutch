@@ -121,7 +121,10 @@ internal static class MortgageTestSupport
         Guid accountId,
         DateOnly date,
         decimal? balance,
-        string description = "Seeded")
+        string description = "Seeded",
+        decimal amount = 1m,
+        Clutch.API.Domain.Transactions.TransactionDirection direction =
+            Clutch.API.Domain.Transactions.TransactionDirection.Incoming)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -133,8 +136,8 @@ internal static class MortgageTestSupport
             accountId,
             date,
             description,
-            1m,
-            Clutch.API.Domain.Transactions.TransactionDirection.Incoming,
+            amount,
+            direction,
             balance,
             nextSequence,
             currency!,

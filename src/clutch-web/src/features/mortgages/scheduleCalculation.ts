@@ -22,16 +22,71 @@ export type ScheduledPeriod = {
 const PERIODS_PER_YEAR: Record<PaymentFrequency, number> = { Weekly: 52, Fortnightly: 26, Monthly: 12 }
 const AFTER_ALL_DATES = '9999-99-99'
 
-/** Half away from zero (FR-007). */
-function roundCents(value: number): number {
+/** Half away from zero (FR-007), in cents or another minor unit. */
+export function roundHalfAwayFromZero(value: number): number {
   return Math.sign(value) * Math.round(Math.abs(value))
 }
 
 /** Level principal and interest repayment of `balance` over `periods` at the periodic rate `rate`. */
 function levelRepayment(balance: number, rate: number, periods: number): number {
   return rate === 0
-    ? roundCents(balance / periods)
-    : roundCents((balance * rate) / (1 - (1 + rate) ** -periods))
+    ? roundHalfAwayFromZero(balance / periods)
+    : roundHalfAwayFromZero((balance * rate) / (1 - (1 + rate) ** -periods))
+}
+
+export type RateChange = ScheduleInputs['rateChanges'][number]
+
+export type PeriodRate = {
+  /** Day-weighted periodic rate over the period. */
+  weighted: number
+  /** The change effective at the period's start, and its periodic rate. */
+  startRate: RateChange
+  startPeriodicRate: number
+  /** False when a later change takes effect inside the period. */
+  wholePeriod: boolean
+}
+
+/**
+ * The interest rate method of the Bank Schedule and the forecast: for the period [start, end), the latest change
+ * effective on or before `start`, as its annual rate over the periods in a year, blended by days with each later
+ * change effective before `end`. Null when no change is effective on or before `start`.
+ */
+export function periodRates(
+  rateChanges: readonly RateChange[],
+  frequency: PaymentFrequency,
+): (start: string, end: string) => PeriodRate | null {
+  const perYear = PERIODS_PER_YEAR[frequency]
+  const changes = [...rateChanges].sort((left, right) => left.effectiveDate.localeCompare(right.effectiveDate))
+  const periodicRate = (change: RateChange) => change.annualRatePercent / 100 / perYear
+
+  return (start, end) => {
+    let next = 0
+    while ((changes[next]?.effectiveDate ?? AFTER_ALL_DATES) <= start) {
+      next += 1
+    }
+    const startRate = changes[next - 1]
+    if (!startRate) {
+      return null
+    }
+
+    const startPeriodicRate = periodicRate(startRate)
+    let weighted = startPeriodicRate
+    let segment = startRate
+    let segmentStart = start
+    let sum = 0
+    for (let change = changes[next]; change && change.effectiveDate < end; change = changes[next]) {
+      sum += periodicRate(segment) * daysBetween(segmentStart, change.effectiveDate)
+      segmentStart = change.effectiveDate
+      segment = change
+      next += 1
+    }
+    const wholePeriod = segment === startRate
+    if (!wholePeriod) {
+      sum += periodicRate(segment) * daysBetween(segmentStart, end)
+      weighted = sum / daysBetween(start, end)
+    }
+    return { weighted, startRate, startPeriodicRate, wholePeriod }
+  }
 }
 
 /**
@@ -46,8 +101,7 @@ export function calculateSchedule(inputs: ScheduleInputs): ScheduledPeriod[] | n
     || !Number.isInteger(duration) || duration < 1 || rateChanges.length === 0) {
     return null
   }
-  const perYear = PERIODS_PER_YEAR[paymentFrequency]
-  const changes = [...rateChanges].sort((left, right) => left.effectiveDate.localeCompare(right.effectiveDate))
+  const rateFor = periodRates(rateChanges, paymentFrequency)
 
   const dates: string[] = [disbursalDate]
   for (let period = 1; period <= duration; period += 1) {
@@ -58,9 +112,7 @@ export function calculateSchedule(inputs: ScheduleInputs): ScheduledPeriod[] | n
     dates.push(date)
   }
 
-  const periodicRate = (annualPercent: number) => annualPercent / 100 / perYear
   const result: ScheduledPeriod[] = []
-  let rateIndex = -1
   let opening = openingBalanceCents
   let repayment = 0
   // Start date of the period in which the repayment was last calculated.
@@ -69,40 +121,15 @@ export function calculateSchedule(inputs: ScheduleInputs): ScheduledPeriod[] | n
   for (let period = 1; period <= duration; period += 1) {
     const start = dates[period - 1] ?? ''
     const end = dates[period] ?? ''
-    while (rateIndex + 1 < changes.length && (changes[rateIndex + 1]?.effectiveDate ?? '') <= start) {
-      rateIndex += 1
-    }
-    const startRate = changes[rateIndex]
-    if (!startRate) {
+    const rate = rateFor(start, end)
+    if (!rate) {
       return null
     }
+    const { weighted, startRate, startPeriodicRate, wholePeriod } = rate
 
-    // Day-weighted periodic rate over [start, end).
-    let weighted = periodicRate(startRate.annualRatePercent)
-    let wholePeriod = true
-    let next = rateIndex + 1
-    if ((changes[next]?.effectiveDate ?? AFTER_ALL_DATES) < end) {
-      wholePeriod = false
-      let segmentStart = start
-      let segmentRate = startRate.annualRatePercent
-      let sum = 0
-      while (next < changes.length && (changes[next]?.effectiveDate ?? AFTER_ALL_DATES) < end) {
-        const change = changes[next]
-        if (!change) {
-          return null
-        }
-        sum += periodicRate(segmentRate) * daysBetween(segmentStart, change.effectiveDate)
-        segmentStart = change.effectiveDate
-        segmentRate = change.annualRatePercent
-        next += 1
-      }
-      sum += periodicRate(segmentRate) * daysBetween(segmentStart, end)
-      weighted = sum / daysBetween(start, end)
-    }
-
-    const interest = roundCents(opening * weighted)
+    const interest = roundHalfAwayFromZero(opening * weighted)
     if (period === 1 || (wholePeriod && calculatedFrom < startRate.effectiveDate)) {
-      repayment = levelRepayment(opening, periodicRate(startRate.annualRatePercent), duration - period + 1)
+      repayment = levelRepayment(opening, startPeriodicRate, duration - period + 1)
       calculatedFrom = start
     }
     const owed = opening + interest

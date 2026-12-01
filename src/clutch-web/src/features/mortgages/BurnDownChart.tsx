@@ -14,7 +14,7 @@ import {
 import { formatCents } from './formatCents'
 import { formatDisplayDate } from './loanDraft'
 import { daysBetween, type PaymentFrequency } from './repaymentDates'
-import type { ScheduledPeriod } from './scheduleCalculation'
+import type { ScheduleInputs, ScheduledPeriod } from './scheduleCalculation'
 
 export const NOT_CALCULATED_CHART_MESSAGE = 'The burn down will appear once the schedule is calculated.'
 
@@ -28,6 +28,8 @@ type BurnDownChartProps = {
   /** With the Disbursal Date, build the same balances request as the schedule table. */
   paymentFrequency?: PaymentFrequency
   duration?: number
+  /** The form's valid interest rate changes, for the Forecast Balance. */
+  rateChanges?: ScheduleInputs['rateChanges']
   /** The Mortgage Account selection, saved or not; its Actual Balances are plotted when there is a schedule. */
   accountId?: string
 }
@@ -118,7 +120,10 @@ type BalanceAxis = {
   guides: number[]
 }
 
-/** The balance axis in dollars: $0 to a nice maximum, extended below $0 for negative Actual Balances. */
+/**
+ * The balance axis in dollars: $0 to a nice maximum covering the Opening Balance and every point, extended below $0
+ * for negative Actual Balances.
+ */
 function balanceAxis(openingBalanceCents: number, points: BalancePoint[]): BalanceAxis {
   let largest = openingBalanceCents / 100
   let smallest = 0
@@ -664,8 +669,8 @@ export function BurnDownChart(props: BurnDownChartProps) {
 
 /** Reads the account's balances through the schedule table's own request, then draws the chart. */
 function AccountChart({ accountId, ...props }: BurnDownChartProps & { accountId: string }) {
-  const { schedule, duration, disbursalDate, paymentFrequency } = props
-  const balances = useActualBalances(accountId, { duration, disbursalDate, paymentFrequency })
+  const { schedule, duration, disbursalDate, paymentFrequency, rateChanges } = props
+  const balances = useActualBalances(accountId, { duration, disbursalDate, paymentFrequency, rateChanges })
   const plotted = schedule !== undefined && schedule.length > 0
     && props.openingBalanceCents !== undefined && disbursalDate !== undefined
   const points = useMemo(
@@ -711,8 +716,11 @@ function Chart({
     && openingBalanceCents !== undefined && disbursalDate !== undefined
   const finalDate = schedule?.[schedule.length - 1]?.date
   const axis = useMemo(
-    () => (openingBalanceCents === undefined ? null : balanceAxis(openingBalanceCents, actual.points)),
-    [openingBalanceCents, actual.points],
+    // A later rate rise can take the forecast above every other balance.
+    () => (openingBalanceCents === undefined
+      ? null
+      : balanceAxis(openingBalanceCents, [...actual.points, ...actual.forecast])),
+    [openingBalanceCents, actual.points, actual.forecast],
   )
   const [boxRef, viewWidth] = useViewWidth()
   const layout = useMemo(() => layoutFor(viewWidth), [viewWidth])

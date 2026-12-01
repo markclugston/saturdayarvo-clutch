@@ -42,7 +42,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | List standard: shared list parts and delete confirmation, and the reference list | `src/clutch-web/src/components/ui/list.tsx`, `delete-dialog.tsx`; `src/clutch-web/src/features/assets/AssetsPage.tsx`; rules in `clutch-ui-style` §12 |
 | List card stopped at the top of the content panel while the page scroll moves its rows, with the column header held | `src/clutch-web/src/lib/usePinnedList.ts` |
 | Mortgage Actual Balance values shared by the schedule column and the Burndown chart | `src/clutch-web/src/features/mortgages/actualBalances.ts` |
-| Mortgage Forecast Balance calculation (median recent reduction) | `src/clutch-web/src/features/mortgages/forecastBalances.ts` |
+| Mortgage Forecast Balance calculation (median recent payment and each period's interest) | `src/clutch-web/src/features/mortgages/forecastBalances.ts` |
 | Style-guide browser states (axe, focus, surfaces, screenshots) | `src/clutch-web/e2e/style-guide.spec.ts`, `playwright.style-guide.config.ts` |
 | Component test helpers | `src/clutch-web/src/test/` |
 | Browser test setup: mocked-API config, real-API config and its user provisioning | `src/clutch-web/playwright.config.ts`, `playwright.integration.config.ts`, `e2e/integration-setup.ts`, `e2e/fixtures.ts` |

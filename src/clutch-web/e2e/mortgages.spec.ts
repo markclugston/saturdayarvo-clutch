@@ -366,7 +366,7 @@ async function importBalanceStatement(page: Page) {
     name: 'balances.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(
-      ['Date,Description,Amount,Balance', '2000-01-15,First,10.00,1000.00', '2000-02-15,Second,20.00,900.00'].join('\n'),
+      ['Date,Description,Amount,Balance', '2000-01-15,First,10.00,1000.00', '2000-02-15,Second,-100.00,900.00'].join('\n'),
     ),
   })
   await enterSignedConfiguration(page)
@@ -417,13 +417,13 @@ test('mortgage account: linking shows a balance column right of Bank Schedule an
     const headers = timeline(page).getByRole('columnheader')
     await expect(headers).toHaveText(['Period', 'Date', 'Bank Schedule', 'Actual Balance', 'Forecast Balance'])
     await expect(timeline(page).getByRole('cell', { name: '$900.00' }).first()).toBeVisible()
-    // 027: the forecast falls by the 100.00 reduction from the row after the last Actual Balance.
+    // 042: from the row after the last Actual Balance, each row adds 5.25% interest and takes off the 100.00 payment.
     const forecast = (period: number) => timeline(page).getByRole('row').nth(period).getByRole('cell').nth(4)
     await expect(forecast(1)).toHaveText('')
     await expect(forecast(2)).toHaveText('')
-    await expect(forecast(3)).toHaveText('$800.00')
-    await expect(forecast(11)).toHaveText('$0.00')
-    await expect(forecast(12)).toHaveText('')
+    await expect(forecast(3)).toHaveText('$803.94')
+    await expect(forecast(11)).toHaveText('$20.17')
+    await expect(forecast(12)).toHaveText('$0.00')
 
     for (const mode of ['Light', 'Dark']) {
       await page.getByLabel('Theme').selectOption(mode)

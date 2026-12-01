@@ -1,4 +1,5 @@
 using Clutch.API.Domain.Mortgages;
+using Clutch.API.Domain.Transactions;
 
 namespace Clutch.API.Tests.Unit.Mortgages;
 
@@ -7,6 +8,84 @@ public sealed class PeriodBalancesTests
     private static DateOnly D(int year, int month, int day) => new(year, month, day);
 
     private static BalancePoint P(DateOnly date, decimal balance) => new(date, balance);
+
+    private static PaymentPoint Paid(DateOnly date, decimal amount) => new(date, amount);
+
+    // 042 FR-001: Incoming reduces a debt stored as negative (inverted by Orient), Outgoing otherwise.
+    [Theory]
+    [InlineData(TransactionDirection.Incoming, -1000, -900)]
+    [InlineData(TransactionDirection.Incoming, 0, -900)]
+    [InlineData(TransactionDirection.Incoming, -1000, 50)]
+    [InlineData(TransactionDirection.Outgoing, 1000, 900)]
+    [InlineData(TransactionDirection.Outgoing, 0, 900)]
+    [InlineData(TransactionDirection.Outgoing, 1000, -50)]
+    [InlineData(TransactionDirection.Outgoing, 0, 0)]
+    public void The_debt_reducing_direction_follows_the_sign_of_the_first_non_zero_balance(
+        TransactionDirection expected,
+        int first,
+        int second)
+    {
+        var points = new[] { P(D(2026, 1, 1), first), P(D(2026, 2, 1), second) };
+
+        Assert.Equal(expected, PeriodBalances.DebtReducingDirection(points));
+    }
+
+    [Fact]
+    public void The_debt_reducing_direction_without_balances_is_outgoing() =>
+        Assert.Equal(TransactionDirection.Outgoing, PeriodBalances.DebtReducingDirection([]));
+
+    [Fact]
+    public void Payment_totals_sum_each_window_including_both_boundary_dates()
+    {
+        // Windows: [open, 2 Feb], [3 Feb, 2 Mar], [3 Mar, 1 Apr].
+        var periods = PeriodBalances.MortgagePeriods(D(2026, 1, 1), 3, PaymentFrequency.Monthly);
+        var payments = new[]
+        {
+            Paid(D(2020, 1, 1), 1m),
+            Paid(D(2026, 2, 2), 2m),
+            Paid(D(2026, 2, 3), 4m),
+            Paid(D(2026, 3, 2), 8.25m),
+            Paid(D(2026, 3, 3), 16m),
+            Paid(D(2026, 4, 1), 32m),
+            Paid(D(2026, 4, 2), 64m),
+        };
+
+        Assert.Equal([3m, 12.25m, 48m], PeriodBalances.PaymentTotals(payments, periods, 3));
+    }
+
+    [Fact]
+    public void A_period_without_a_payment_totals_zero()
+    {
+        var periods = PeriodBalances.MortgagePeriods(D(2026, 1, 1), 4, PaymentFrequency.Monthly);
+
+        var totals = PeriodBalances.PaymentTotals([Paid(D(2026, 3, 10), 5m)], periods, 4);
+
+        Assert.Equal([0m, 0m, 5m, 0m], totals);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void There_is_one_payment_total_per_balance_entry(int count)
+    {
+        var periods = PeriodBalances.MortgagePeriods(D(2026, 1, 1), 6, PaymentFrequency.Monthly);
+
+        var totals = PeriodBalances.PaymentTotals([Paid(D(2026, 6, 1), 5m)], periods, count);
+
+        Assert.Equal(Enumerable.Repeat(0m, count), totals);
+    }
+
+    [Fact]
+    public void Payment_totals_skip_payments_before_the_first_window()
+    {
+        var periods = PeriodBalances.MonthlyPeriods(D(2026, 1, 15));
+
+        var totals = PeriodBalances.PaymentTotals(
+            [Paid(D(2026, 1, 14), 1m), Paid(D(2026, 1, 15), 2m)], periods, 1);
+
+        Assert.Equal([2m], totals);
+    }
 
     // 022: period k ends on its date D(k) and starts the day after D(k - 1). 041: D(k) is the disbursal date plus
     // k intervals, moved to the following Monday when that is a Saturday or Sunday.

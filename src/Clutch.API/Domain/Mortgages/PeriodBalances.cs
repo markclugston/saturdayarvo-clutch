@@ -1,12 +1,17 @@
+using Clutch.API.Domain.Transactions;
+
 namespace Clutch.API.Domain.Mortgages;
 
 // One balance-bearing transaction: the account balance after it, on its date.
 public readonly record struct BalancePoint(DateOnly Date, decimal Balance);
 
+// One debt-reducing transaction: its amount, on its date.
+public readonly record struct PaymentPoint(DateOnly Date, decimal Amount);
+
 // An inclusive span of days.
 public readonly record struct BalancePeriod(DateOnly Start, DateOnly End);
 
-// Pure period-end lookup: balances are read from transactions, never calculated.
+// Pure period lookups: balances are read from transactions, never calculated; payments are summed per period.
 public static class PeriodBalances
 {
     // Periods 1 to duration of a mortgage. Period k is dated D(k), its repayment date (the disbursal date plus k
@@ -58,13 +63,45 @@ public static class PeriodBalances
     // balance), every balance has its sign inverted. The column goes negative only if the balance crosses zero.
     public static IReadOnlyList<BalancePoint> Orient(IReadOnlyList<BalancePoint> points)
     {
-        var first = points.FirstOrDefault(point => point.Balance != 0m);
-        if (first.Balance >= 0m)
+        if (!IsStoredNegative(points))
         {
             return points;
         }
 
         return points.Select(point => point with { Balance = -point.Balance }).ToList();
+    }
+
+    // The direction that reduces the debt, from the balances as stored (before Orient). Incoming adds to a stored
+    // balance, so it reduces a debt stored as negative; Outgoing reduces one stored as positive.
+    public static TransactionDirection DebtReducingDirection(IReadOnlyList<BalancePoint> points) =>
+        IsStoredNegative(points) ? TransactionDirection.Incoming : TransactionDirection.Outgoing;
+
+    // The payment total of each of the first count periods: the amounts dated inside its window, otherwise 0.
+    // payments must be ordered by date, and periods must be in order and not overlap.
+    public static IReadOnlyList<decimal> PaymentTotals(
+        IReadOnlyList<PaymentPoint> payments,
+        IEnumerable<BalancePeriod> periods,
+        int count)
+    {
+        var totals = new List<decimal>(count);
+        var next = 0;
+        foreach (var period in periods.Take(count))
+        {
+            while (next < payments.Count && payments[next].Date < period.Start)
+            {
+                next++;
+            }
+
+            var total = 0m;
+            while (next < payments.Count && payments[next].Date <= period.End)
+            {
+                total += payments[next++].Amount;
+            }
+
+            totals.Add(total);
+        }
+
+        return totals;
     }
 
     // points must be ordered by date then Sequence (the Transactions list order, reversed). A period holds the last
@@ -104,6 +141,9 @@ public static class PeriodBalances
 
         return balances;
     }
+
+    private static bool IsStoredNegative(IReadOnlyList<BalancePoint> points) =>
+        points.FirstOrDefault(point => point.Balance != 0m).Balance < 0m;
 
     private static DateOnly DayBefore(DateOnly date) =>
         date == DateOnly.MinValue ? date : date.AddDays(-1);

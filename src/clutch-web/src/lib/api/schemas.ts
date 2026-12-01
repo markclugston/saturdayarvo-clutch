@@ -235,6 +235,8 @@ export const PeriodBalancesSchema = z.object({
   currencyCode: z.string().regex(/^[A-Z]{3}$/),
   periodCount: z.number().int().min(0),
   balances: z.array(z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/).nullable()),
+  /** Index i is the payment total of period i + 1; empty in the monthly fallback. */
+  payments: z.array(z.string().regex(/^[0-9]+(\.[0-9]+)?$/)),
 })
 
 /** The established amount cap: it round-trips exactly through a JavaScript number. */

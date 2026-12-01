@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,19 @@ namespace Clutch.API.Tests.Integration.Mortgages;
 [Collection(SqlServerCollection.Name)]
 public sealed class PeriodBalancesTests(SqlServerFixture fixture)
 {
-    private sealed record BalancesDto(string CurrencyCode, int PeriodCount, List<string?> Balances);
+    private sealed record BalancesDto(
+        string CurrencyCode,
+        int PeriodCount,
+        List<string?> Balances,
+        List<string> Payments);
+
+    private Task SeedAsync(
+        Guid accountId,
+        DateOnly date,
+        decimal? balance,
+        decimal amount,
+        TransactionDirection direction) =>
+        SeedTransactionAsync(fixture, accountId, date, balance, amount: amount, direction: direction);
 
     private static async Task<HttpResponseMessage> GetAsync(HttpClient client, string query) =>
         await client.GetAsync($"/api/mortgages/period-balances?{query}");
@@ -171,6 +184,48 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
         Assert.Equal<string?>(["1000.00", "200.00", "-50.00"], body.Balances);
     }
 
+    // 042 FR-001: a debt stored as negative is reduced by Incoming transactions, with or without a balance.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Payments_total_the_incoming_amounts_of_each_period_for_a_debt_stored_as_negative()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var accountId = await CreateAccountAsync(client);
+        await SeedAsync(accountId, new DateOnly(2026, 1, 10), -1000m, 1000m, TransactionDirection.Outgoing);
+        // Period 1 ends Monday 2 Feb.
+        await SeedAsync(accountId, new DateOnly(2026, 2, 2), -900m, 100m, TransactionDirection.Incoming);
+        await SeedAsync(accountId, new DateOnly(2026, 2, 3), null, 40.25m, TransactionDirection.Incoming);
+        await SeedAsync(accountId, new DateOnly(2026, 3, 2), -839.75m, 20m, TransactionDirection.Incoming);
+        await SeedAsync(accountId, new DateOnly(2026, 3, 2), -844.75m, 5m, TransactionDirection.Outgoing);
+        await SeedAsync(accountId, new DateOnly(2026, 5, 4), -849.75m, 5m, TransactionDirection.Outgoing);
+
+        using var response = await GetAsync(client, $"accountId={accountId}&{Schedule()}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = (await response.Content.ReadFromJsonAsync<BalancesDto>())!;
+        // Period 3 (3 Mar to 1 Apr) repeats the latest balance; period 4 ends 1 May; period 5 ends 1 Jun.
+        Assert.Equal<string?>(["900.00", "844.75", "844.75", "844.75", "849.75"], body.Balances);
+        Assert.Equal(["100.00", "60.25", "0.00", "0.00", "0.00"], body.Payments);
+    }
+
+    // 042 FR-001: balances stored as positive are reduced by Outgoing transactions.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Payments_total_the_outgoing_amounts_for_balances_stored_as_positive()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var accountId = await CreateAccountAsync(client);
+        await SeedAsync(accountId, new DateOnly(2026, 1, 10), 1000m, 1000m, TransactionDirection.Incoming);
+        await SeedAsync(accountId, new DateOnly(2026, 2, 10), 900m, 100m, TransactionDirection.Outgoing);
+        await SeedAsync(accountId, new DateOnly(2026, 2, 20), 850m, 50m, TransactionDirection.Outgoing);
+
+        using var response = await GetAsync(client, $"accountId={accountId}&{Schedule()}");
+
+        var body = (await response.Content.ReadFromJsonAsync<BalancesDto>())!;
+        Assert.Equal<string?>(["1000.00", "850.00"], body.Balances);
+        Assert.Equal(["0.00", "150.00"], body.Payments);
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task A_foreign_or_unknown_account_is_404()
@@ -178,6 +233,7 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
         using var client = await SignedInClientAsync(fixture.Factory);
         using var other = await SignedInClientAsync(fixture.Factory);
         var foreign = await CreateAccountAsync(other);
+        await SeedAsync(foreign, new DateOnly(2026, 1, 10), -100m, 50m, TransactionDirection.Incoming);
 
         foreach (var id in new[] { foreign, Guid.NewGuid() })
         {
@@ -200,6 +256,7 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
 
         var body = (await response.Content.ReadFromJsonAsync<BalancesDto>())!;
         Assert.Empty(body.Balances);
+        Assert.Empty(body.Payments);
         Assert.Equal(6, body.PeriodCount);
     }
 
@@ -275,6 +332,8 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
         // Periods: [31 Jan, 27 Feb], [28 Feb, 30 Mar], and none after 15 Mar (the latest balance-bearing date).
         Assert.Equal(2, body.PeriodCount);
         Assert.Equal<string?>(["500.00", "400.00"], body.Balances);
+        // 042: no payment totals in the monthly fallback.
+        Assert.Empty(body.Payments);
     }
 
     [Fact]

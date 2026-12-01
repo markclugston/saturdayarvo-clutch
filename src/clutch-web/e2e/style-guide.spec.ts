@@ -182,12 +182,15 @@ const actualBalancesFixture = () => ({
     const period = index + 1
     return period % 50 === 0 ? null : (500000 - period * 1388.89 + 8000 * Math.sin(period / 20)).toFixed(2)
   }),
+  payments: Array.from({ length: 360 }, () => '2750.00'),
 })
-// 027: 120 balances falling $2,000 a month, so the forecast starts at row 121, is $0.00 at row 250 and blank after.
+// 027, 042: 120 balances falling $2,000 a month and payments of $2,725.00, so with interest at 6% the forecast
+// starts at row 121, is $0.00 at row 250 and blank after.
 const forecastBalancesFixture = () => ({
   currencyCode: 'AUD',
   periodCount: 360,
   balances: Array.from({ length: 120 }, (_, index) => (500000 - (index + 1) * 2000).toFixed(2)),
+  payments: Array.from({ length: 120 }, () => '2725.00'),
 })
 // Mortgage 1 has one change, Mortgage 2 has 60 (monthly from the disbursal date).
 const rateFixtures = () => [
@@ -1844,7 +1847,7 @@ for (const theme of ['Light', 'Dark'] as const) {
         await expectNoViolations(page)
         await expect(page).toHaveScreenshot(`mortgages-schedule-forecast-${name}-${theme}${suffix}.png`)
       }
-      await expect(cell(249)).toHaveText('$2,000.00')
+      await expect(cell(249)).toHaveText('$2,666.01')
       await expect(cell(250)).toHaveText('$0.00')
       await expect(cell(251)).toHaveText('')
     })
