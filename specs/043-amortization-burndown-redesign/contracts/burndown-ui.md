@@ -1,0 +1,49 @@
+# UI Contract: Burndown View
+
+Behaviour is in [spec.md](spec.md); values in [data-model.md](data-model.md). This file fixes the component shapes, accessible names and test hooks.
+
+## Components
+
+| Component | Props | Notes |
+|-----------|-------|-------|
+| `LoanPayoffTimeline` | existing + `currentRate?: string` | Rate string from `currentInterestRate` (`loanDraft.ts`); calls `useActualBalances` once and passes the result down. |
+| `PayoffBoxes` | `summary: PayoffSummary \| null` | null → every value a dash. |
+| `BurnDownChart` | existing + `summary`, `currentRate`, `balances: ActualBalances` | Replaces its own balances query. |
+| `PayoffTimeline` | `summary: PayoffSummary \| null`, `disbursalDate?: string` | One time scale from the Disbursal Date to the later of the two payoff dates. |
+
+## Structure And Accessible Names
+
+```text
+section  aria-labelledby → h2 "Amortization Schedule"
+  p      "Your Mortgage Balance Over Time"
+  dl     (one per box)  dt label / dd value + secondary line
+         "Forecast Payoff"            "Aug 2032"   "N years earlier" | "-"
+         "Estimated Interest Saved"   "$123,456"   "vs. Bank Schedule"   | "-"
+         "Years Saved"                "21 years"   "N months"            | "-"
+         each dd value and secondary line right aligned (text-right tabular-nums, as CurrentInterestRate.tsx) (WEB-001)
+  group  "Burndown Values" > svg role=img (text alternative adds payoff dates and savings, FR-013)
+  figure aria-label "Payoff Timeline"
+         row "Bank Schedule"  end label month-year
+         row "Your Forecast"  end label month-year | "-"
+         text "N years earlier" | "-"
+```
+
+Labels and headings are Title Case (FR-012); value lines ("N years earlier", "N months") are values, not labels, and keep the spec's wording.
+
+## SVG Test Hooks
+
+Existing `data-part` / `data-series` hooks stay. Added:
+
+| `data-part` | `data-series` | Element |
+|-------------|---------------|---------|
+| `point` | `start`, `today`, `forecast-payoff`, `bank-payoff` | Callout dot |
+| `callout` | same as above | Callout label group (with leader line) |
+| `interest-saved` | — | Annotation text group |
+| `guide` | `x` / `y` | Dashed guides |
+| `axis-title` | `x` / `y` | "Year", "Balance ($)" |
+
+Removed: the hatch pattern and mask (`ids.hatch`, `ids.hatchMask`) and the `--chart-hatch-*` tokens.
+
+## Tokens
+
+`index.css`, both themes: one colour per series (`--chart-schedule`, `--chart-actual`, `--chart-forecast`), area opacity tokens (`--chart-area-opacity`, `--chart-forecast-area-opacity`), and badge tints for the boxes. The three-stop `--chart-*-start/mid/end` tokens are replaced. Exact values come from the reference image (light) and its contrast-matched equivalents (Soft Dark).
