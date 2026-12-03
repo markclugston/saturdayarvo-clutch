@@ -58,6 +58,8 @@ async function mockApi(page: Page, options: MockOptions = {}) {
       } })
     } else if (path === `/api/accounts/${accountId}/csv-file-configurations`) {
       await route.fulfill({ json: { rememberedConfigurationId: null, configurations: [] } })
+    } else if (path === '/api/dashboard/cash-at-bank-delta') {
+      await route.fulfill({ json: { charts: [] } })
     } else if (path === '/api/category-nodes') {
       await route.fulfill({ json: [
         { id: 'group-1', parentId: null, name: 'Food', depth: 0 },
@@ -806,13 +808,28 @@ test('reaches the hamburger and every destination by keyboard in order', async (
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Primary' })
   await page.getByRole('button', { name: 'Sign Out' }).focus()
-  for (const name of ['Toggle navigation', 'Accounts', 'Assets', 'Mortgages', 'Categories']) {
+  for (const name of ['Toggle navigation', 'Dashboard', 'Accounts', 'Assets', 'Mortgages', 'Categories']) {
     await page.keyboard.press('Tab')
     await expect(nav.getByRole('button', { name })).toBeFocused()
   }
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Categories and Groups' })).toBeVisible()
   await expect(nav.getByRole('button', { name: 'Categories' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('lists Dashboard directly above Accounts and opens it', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Primary' })
+  const dashboard = nav.getByRole('button', { name: 'Dashboard' })
+  const accounts = nav.getByRole('button', { name: 'Accounts' })
+  const [above, below] = [await dashboard.boundingBox(), await accounts.boundingBox()]
+  expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y)
+
+  await dashboard.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+  await expect(dashboard).toHaveAttribute('aria-current', 'page')
 })
 
 test('expands on hover and the hamburger pins it open', async ({ page }) => {

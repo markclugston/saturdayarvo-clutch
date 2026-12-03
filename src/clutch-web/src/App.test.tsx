@@ -815,6 +815,28 @@ describe('session loading', () => {
     expect(screen.queryByText('Owner private configurations')).not.toBeInTheDocument()
   })
 
+  it('lists Dashboard directly above Accounts, opens it in one click and still lands on Accounts', async () => {
+    vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
+    const user = setupUser()
+    renderWithQueryClient(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Your Accounts' })).toBeInTheDocument()
+    const dashboard = screen.getByRole('button', { name: 'Dashboard' })
+    const accounts = screen.getByRole('button', { name: 'Accounts' })
+    expect(dashboard.nextElementSibling).toBe(accounts)
+
+    await user.click(dashboard)
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(dashboard).toHaveAttribute('aria-current', 'page')
+    expect(accounts).not.toHaveAttribute('aria-current')
+
+    await user.click(screen.getByRole('button', { name: 'Assets' }))
+    expect(dashboard).not.toHaveAttribute('aria-current')
+    await user.click(dashboard)
+    await user.click(accounts)
+    expect(screen.getByRole('heading', { name: 'Your Accounts' })).toBeInTheDocument()
+  })
+
   describe('Assets pages and their URLs', () => {
     const assetId = '550e8400-e29b-41d4-a716-446655440000'
     const editId = '550e8400-e29b-41d4-a716-446655440002'

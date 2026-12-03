@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderTree, Gem, Landmark, Menu, Wallet } from 'lucide-react'
+import { FolderTree, Gem, Landmark, LayoutDashboard, Menu, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useNavigationPreference, useSaveNavigationPreference } from '@/features/preferences/api'
 import { AccountDetails } from '@/features/accounts/AccountDetails'
@@ -13,6 +13,7 @@ import { StartupLoadingDialog } from '@/features/auth/StartupLoadingDialog'
 import { AddCategoryForm } from '@/features/categories/AddCategoryForm'
 import { CategoriesPage } from '@/features/categories/CategoriesPage'
 import { signOut, getSession } from '@/features/auth/api'
+import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { ImportPage } from '@/features/imports/ImportPage'
 import { MortgagesPage } from '@/features/mortgages/MortgagesPage'
 import { ApiError } from '@/lib/api/client'
@@ -53,6 +54,7 @@ function AppContent() {
   const [showAdminSettings, setShowAdminSettings] = useState(false)
   const [showCategories, setShowCategories] = useState(false)
   const [showMortgages, setShowMortgages] = useState(false)
+  const [showDashboard, setShowDashboard] = useState(false)
   // Null outside Assets. Only the Assets pages have URLs of their own.
   const [assetRoute, setAssetRoute] = useState<AssetRoute | null>(
     () => parseAssetRoute(window.location.pathname),
@@ -63,6 +65,7 @@ function AppContent() {
   }, [assetRoute])
 
   function openAssets(route: AssetRoute) {
+    setShowDashboard(false)
     setShowCategories(false)
     setShowMortgages(false)
     setShowAdminSettings(false)
@@ -91,6 +94,7 @@ function AppContent() {
         pushPath(target)
         const route = parseAssetRoute(target)
         if (route) {
+          setShowDashboard(false)
           setShowCategories(false)
           setShowMortgages(false)
           setShowAdminSettings(false)
@@ -151,6 +155,7 @@ function AppContent() {
       setShowAdminSettings(false)
       setShowCategories(false)
       setShowMortgages(false)
+      setShowDashboard(false)
       pushPath('/')
       setAssetRoute(null)
       setMode('Light')
@@ -221,6 +226,7 @@ function AppContent() {
   // Identifies the page on show, so choosing another destination clears a page's error.
   const pageKey = showAdminSettings ? 'admin'
     : assetRoute ? assetPath(assetRoute)
+      : showDashboard ? 'dashboard'
       : showMortgages ? 'mortgages'
         : showCategories ? 'categories'
           : selectedAccountId ? `${isImporting ? 'import' : 'account'}:${selectedAccountId}`
@@ -232,12 +238,23 @@ function AppContent() {
       key={userId ?? 'anonymous'}
       userId={userId}
       initialPinned={navigationPreference.data?.state === 'Pinned'}
-      accountsCurrent={!showAssets && !showCategories && !showMortgages && !showAdminSettings}
+      dashboardCurrent={showDashboard && !showAdminSettings}
+      accountsCurrent={!showDashboard && !showAssets && !showCategories && !showMortgages && !showAdminSettings}
       assetsCurrent={showAssets}
       categoriesCurrent={showCategories && !showMortgages && !showAdminSettings}
       mortgagesCurrent={showMortgages && !showAdminSettings}
+      onDashboard={() => run(() => {
+        leaveAssets()
+        setShowDashboard(true)
+        setShowCategories(false)
+        setShowMortgages(false)
+        setShowAdminSettings(false)
+        setSelectedAccountId(null)
+        setIsImporting(false)
+      })}
       onAccounts={() => run(() => {
         leaveAssets()
+        setShowDashboard(false)
         setShowCategories(false)
         setShowMortgages(false)
         setShowAdminSettings(false)
@@ -247,12 +264,14 @@ function AppContent() {
       onAssets={() => run(() => openAssets({ page: 'list' }))}
       onCategories={() => run(() => {
         leaveAssets()
+        setShowDashboard(false)
         setShowCategories(true)
         setShowMortgages(false)
         setShowAdminSettings(false)
       })}
       onMortgages={() => run(() => {
         leaveAssets()
+        setShowDashboard(false)
         setShowMortgages(true)
         setShowCategories(false)
         setShowAdminSettings(false)
@@ -326,6 +345,8 @@ function AppContent() {
               assetId={assetRoute.page === 'asset' ? assetRoute.assetId : undefined}
               onExit={() => openAssets({ page: 'list' })}
             />
+          ) : showDashboard ? (
+            <DashboardPage />
           ) : showMortgages ? (
             <MortgagesPage userId={sessionQuery.data.id} />
           ) : showCategories ? (
@@ -453,10 +474,12 @@ function useNavigationExpansion(initialPinned: boolean) {
 
 type PrimaryNavigationProps = {
   navigation: NavigationExpansion
+  dashboardCurrent: boolean
   accountsCurrent: boolean
   assetsCurrent: boolean
   categoriesCurrent: boolean
   mortgagesCurrent: boolean
+  onDashboard: () => void
   onAccounts: () => void
   onAssets: () => void
   onCategories: () => void
@@ -465,10 +488,12 @@ type PrimaryNavigationProps = {
 
 function PrimaryNavigation({
   navigation: { expanded, toggle, handlers },
+  dashboardCurrent,
   accountsCurrent,
   assetsCurrent,
   categoriesCurrent,
   mortgagesCurrent,
+  onDashboard,
   onAccounts,
   onAssets,
   onCategories,
@@ -487,6 +512,13 @@ function PrimaryNavigation({
       >
         <Menu aria-hidden="true" className="size-5" />
       </Button>
+      <SideNavItem
+        current={dashboardCurrent}
+        expanded={expanded}
+        icon={LayoutDashboard}
+        label="Dashboard"
+        onClick={onDashboard}
+      />
       <SideNavItem
         current={accountsCurrent}
         expanded={expanded}

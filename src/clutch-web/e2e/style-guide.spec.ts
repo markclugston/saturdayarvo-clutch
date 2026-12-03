@@ -213,7 +213,42 @@ const rateFixtures = () => [
   },
 ]
 
+// 044: 30 months for the Dashboard chart, rising and falling, so it scrolls.
+const cashDelta = {
+  charts: [{
+    currencyCode: 'AUD',
+    accounts: accounts.map(({ id, description }) => ({ id, description })),
+    months: Array.from({ length: 30 }, (_, index) => ({
+      month: `${2022 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
+      total: '25000.00',
+      delta: index % 5 === 4 ? '0.00' : `${index % 3 === 1 ? '-' : ''}${(index % 4 + 1) * 1250}.00`,
+      accounts: [
+        { accountId, availableBalance: '12500.00', balance: '-480000.00' },
+        { accountId: otherAccountId, availableBalance: null, balance: '12500.00' },
+      ],
+    })),
+  }],
+}
+
+// Large amounts, and enough accounts that the hover panel scrolls.
+const largeAccountIds = Array.from(
+  { length: 40 },
+  (_, index) => `550e8400-e29b-41d4-a716-4466554401${String(index).padStart(2, '0')}`,
+)
+const largeCashDelta = {
+  charts: [{
+    currencyCode: 'AUD',
+    accounts: largeAccountIds.map((id, index) => ({ id, description: `Account ${index + 1}` })),
+    months: cashDelta.charts[0]!.months.map((month, index) => ({
+      ...month,
+      delta: index % 2 === 0 ? '100000.00' : '-1250000.00',
+      accounts: largeAccountIds.map((id) => ({ accountId: id, availableBalance: '1250000.00', balance: '-4800000.00' })),
+    })),
+  }],
+}
+
 type Mock = {
+  dashboard: 'ok' | 'empty' | 'error' | 'hang' | 'large'
   theme: Theme | 'System'
   session: Session
   themeLoadFails: boolean
@@ -246,6 +281,7 @@ type Mock = {
 
 async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
   const mock: Mock = {
+    dashboard: 'ok',
     theme: 'Light',
     session: 'ok',
     themeLoadFails: false,
@@ -374,6 +410,12 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       return route.fulfill({ json: mock.forecast ? forecastBalancesFixture() : actualBalancesFixture() })
     }
     if (path === '/api/accounts') return route.fulfill({ json: accounts })
+    if (path === '/api/dashboard/cash-at-bank-delta') {
+      if (mock.dashboard === 'hang') return new Promise<void>(() => {})
+      if (mock.dashboard === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
+      if (mock.dashboard === 'large') return route.fulfill({ json: largeCashDelta })
+      return route.fulfill({ json: mock.dashboard === 'empty' ? { charts: [] } : cashDelta })
+    }
     if (path === '/api/currencies') return route.fulfill({ json: [currency, usd] })
     if (path === `/api/accounts/${accountId}`) return route.fulfill({ json: accounts[0] })
     if (path === `/api/accounts/${accountId}/transactions`) {
@@ -730,6 +772,13 @@ type StateDef = {
 
 const signedIn = { session: 'ok' } as const
 
+async function openDashboard(page: Page) {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  await page.mouse.move(600, 40)
+}
+
+const cashBars = (page: Page) => page.getByRole('img', { name: /\d{4}:/ })
+
 /** Scrolls the content panel until the schedule's row for `period` sits just below the sticky header. */
 async function scrollScheduleTo(page: Page, period: number) {
   const table = timelineGroup(page).getByRole('table')
@@ -781,6 +830,57 @@ const states: StateDef[] = [
   {
     name: 'startup-loading', manualDark: true, mock: { session: 'hang' },
     reach: async (page) => { await expect(page.getByRole('status')).toContainText('Checking Your Session') },
+  },
+  {
+    name: 'dashboard-loading', mock: { dashboard: 'hang' },
+    reach: async (page) => {
+      await openDashboard(page)
+      await expect(page.getByRole('status')).toContainText('Loading dashboard')
+    },
+  },
+  {
+    name: 'dashboard-error', mock: { dashboard: 'error' },
+    reach: async (page) => {
+      await openDashboard(page)
+      await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 15_000 })
+    },
+  },
+  {
+    name: 'dashboard-empty', mock: { dashboard: 'empty' },
+    reach: async (page) => {
+      await openDashboard(page)
+      await expect(page.getByText('There are no accounts to chart yet.')).toBeVisible()
+    },
+  },
+  {
+    name: 'dashboard-chart', mock: signedIn,
+    reach: async (page) => {
+      await openDashboard(page)
+      await expect(cashBars(page).first()).toBeInViewport()
+      // SC-003: all of the latest 12 months are in view.
+      await expect(cashBars(page).nth(11)).toBeInViewport({ ratio: 0.99 })
+    },
+  },
+  {
+    name: 'dashboard-hover', mock: signedIn,
+    reach: async (page) => {
+      await openDashboard(page)
+      await cashBars(page).first().hover()
+      await expect(page.getByRole('tooltip')).toBeVisible()
+    },
+  },
+  {
+    name: 'dashboard-large', mock: { dashboard: 'large' },
+    reach: async (page) => {
+      await openDashboard(page)
+      // SC-003: long amounts do not push any of the latest 12 months out of view.
+      await expect(cashBars(page).first()).toBeInViewport()
+      await expect(cashBars(page).nth(11)).toBeInViewport({ ratio: 0.99 })
+      await cashBars(page).first().hover()
+      const panel = page.getByRole('tooltip')
+      await expect(panel).toBeVisible()
+      expect(await panel.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+    },
   },
   {
     name: 'accounts', mock: signedIn,

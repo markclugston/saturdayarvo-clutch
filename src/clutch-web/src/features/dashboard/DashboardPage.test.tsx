@@ -1,0 +1,117 @@
+import { act, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiRequest } from '@/lib/api/client'
+import { renderWithQueryClient } from '@/test/renderWithQueryClient'
+import { DashboardPage } from './DashboardPage'
+import { chartOf } from './testSupport'
+
+vi.mock('@/lib/api/client', async (importActual) => ({
+  ...await importActual<typeof import('@/lib/api/client')>(),
+  apiRequest: vi.fn(),
+}))
+
+function respond(charts: unknown[]) {
+  vi.mocked(apiRequest).mockResolvedValue({ charts } as never)
+}
+
+const cardTitles = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+
+describe('DashboardPage', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('shows progress at once and asks with the local date', () => {
+    vi.mocked(apiRequest).mockReturnValue(new Promise(() => {}))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 0, 5, 0, 30))
+    try {
+      renderWithQueryClient(<DashboardPage />)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading dashboard…')
+    expect(vi.mocked(apiRequest).mock.calls[0]?.[0])
+      .toBe('/api/dashboard/cash-at-bank-delta?asOf=2026-01-05')
+  })
+
+  it('shows an error with Retry, which loads again', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ charts: [chartOf(['50.00'])] } as never)
+    renderWithQueryClient(<DashboardPage />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the dashboard.')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })).toBeInTheDocument()
+  })
+
+  it('shows the error rather than an earlier result when reloading fails', async () => {
+    respond([chartOf(['50.00'])])
+    const { queryClient } = renderWithQueryClient(<DashboardPage />)
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+
+    vi.mocked(apiRequest).mockRejectedValue(new TypeError('Failed to fetch'))
+    await act(() => queryClient.refetchQueries())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the dashboard.')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /2024:/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the cash at bank for the last completed month and the one before', async () => {
+    const chart = chartOf(['50.00', '-30.00'])
+    chart.months[0]!.total = '150.00'
+    chart.months[1]!.total = '120.00'
+    respond([chart])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(screen.getByTestId('last-month-total')).toHaveTextContent('Last Month$120.00Feb 2024')
+    expect(screen.getByTestId('prior-month-total')).toHaveTextContent('Prior Month$150.00Jan 2024')
+  })
+
+  it('works out the earlier month from the change when the chart has one month', async () => {
+    respond([chartOf(['200.00'])])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$200.00' })
+    expect(screen.getByTestId('prior-month-total')).toHaveTextContent('Prior Month-$50.00Dec 2023')
+  })
+
+  it('says there are no accounts', async () => {
+    respond([])
+    renderWithQueryClient(<DashboardPage />)
+
+    expect(await screen.findByText('There are no accounts to chart yet.')).toBeInTheDocument()
+    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)'])
+  })
+
+  it('says there are not yet two month ends of data', async () => {
+    respond([chartOf([])])
+    renderWithQueryClient(<DashboardPage />)
+
+    expect(await screen.findByText('The chart appears once there are two month ends of data.'))
+      .toBeInTheDocument()
+  })
+
+  it('titles a single chart without a currency code', async () => {
+    respond([chartOf(['50.00'])])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)'])
+  })
+
+  it('gives each currency its own card named by code', async () => {
+    respond([chartOf(['50.00']), chartOf([], 'JPY')])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(cardTitles()).toEqual(['Cash at Bank (End of Month) (AUD)', 'Cash at Bank (End of Month) (JPY)'])
+    expect(screen.getByText('The chart appears once there are two month ends of data.')).toBeInTheDocument()
+  })
+})

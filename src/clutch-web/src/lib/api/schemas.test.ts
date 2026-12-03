@@ -6,6 +6,7 @@ import {
   ImportUploadLimitsSchema,
   AssetListSchema,
   AvailableBalanceItemSchema,
+  CashAtBankDeltaSchema,
   ConfirmImportResponseSchema,
   CurrencySchema,
   EditLeaseSchema,
@@ -398,5 +399,37 @@ describe('PeriodBalancesSchema payments', () => {
     ['a trailing point', ['1.']],
   ])('rejects %s', (_, payments) => {
     expect(PeriodBalancesSchema.safeParse({ ...response, payments }).success).toBe(false)
+  })
+})
+
+// 044: dashboard amounts and months are validated like other server data (SEC-004).
+describe('CashAtBankDeltaSchema', () => {
+  const accountId = '550e8400-e29b-41d4-a716-446655440001'
+  const month = {
+    month: '2026-11',
+    total: '150.00',
+    delta: '-50.00',
+    accounts: [{ accountId, availableBalance: null, balance: '150' }],
+  }
+  const response = (changes: object) => ({
+    charts: [{
+      currencyCode: 'AUD',
+      accounts: [{ id: accountId, description: 'Everyday' }],
+      months: [{ ...month, ...changes }],
+    }],
+  })
+
+  it('accepts a response and one with no charts', () => {
+    expect(CashAtBankDeltaSchema.parse(response({}))).toEqual(response({}))
+    expect(CashAtBankDeltaSchema.parse({ charts: [] }).charts).toEqual([])
+  })
+
+  it.each([
+    ['a month out of range', { month: '2026-13' }],
+    ['a numeric total', { total: 150 }],
+    ['a delta that is text', { delta: 'abc' }],
+    ['a missing available balance', { accounts: [{ accountId, balance: null }] }],
+  ])('rejects %s', (_, changes) => {
+    expect(CashAtBankDeltaSchema.safeParse(response(changes)).success).toBe(false)
   })
 })
