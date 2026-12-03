@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
+import { signedAmount } from './chartAxis'
 import { DashboardPage } from './DashboardPage'
 import { chartOf } from './testSupport'
 
@@ -72,8 +73,21 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(screen.getByTestId('last-month-total')).toHaveTextContent('Latest Month$120.00Feb 2024')
-    expect(screen.getByTestId('prior-month-total')).toHaveTextContent('Prior Month$150.00Jan 2024')
+    expect(screen.getByTestId('last-month-total'))
+      .toHaveTextContent('Latest Month$120.00Feb 2024ChangeDecrease −$30.00vs Jan 2024')
+    expect(screen.getByTestId('prior-month-total'))
+      .toHaveTextContent('Prior Month$150.00Jan 2024ChangeIncrease +$50.00vs Dec 2023')
+  })
+
+  it('shows each currency\'s change badges in its own currency', async () => {
+    respond([chartOf(['50.00']), chartOf(['-30.00'], 'USD')])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(card('Cash at Bank (End of Month) (AUD)').getByTestId('month-change'))
+      .toHaveTextContent('Increase +$50.00')
+    expect(card('Cash at Bank (End of Month) (USD)').getByTestId('month-change'))
+      .toHaveTextContent(`Decrease ${signedAmount('-30.00', 'USD')}`)
   })
 
   it('works out the earlier month from the change when the chart has one month', async () => {

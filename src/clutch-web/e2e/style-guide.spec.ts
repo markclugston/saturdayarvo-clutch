@@ -777,6 +777,9 @@ const cashPoints = (page: Page) => page.locator('section section')
   .filter({ has: page.getByRole('heading', { name: 'Cash at Bank (End of Month)', exact: true }) })
   .getByRole('img', { name: /\d{4}:/ })
 
+/** The change badge and "vs" line of a month box (047). */
+const monthChange = (page: Page, box: 'last' | 'prior') => page.getByTestId(`${box}-month-total`).getByTestId('month-change')
+
 async function showCashLine(page: Page) {
   await openDashboard(page)
   await cashPoints(page).first().scrollIntoViewIfNeeded()
@@ -866,12 +869,18 @@ const states: StateDef[] = [
       await expect(cashBars(page).first()).toBeInViewport()
       // SC-003: all of the latest 12 months are in view.
       await expect(cashBars(page).nth(11)).toBeInViewport({ ratio: 0.99 })
+      // 047: the latest month is flat (amber) and the one before is down (red).
+      await expect(monthChange(page, 'last')).toContainText('No change $0.00')
+      await expect(monthChange(page, 'prior')).toContainText('Decrease −$1,250.00')
     },
   },
   {
     name: 'dashboard-large', mock: { dashboard: 'large' },
     reach: async (page) => {
       await openDashboard(page)
+      // 047: the latest month is down (red) and the one before is up (green).
+      await expect(monthChange(page, 'last')).toContainText('Decrease −$1,250,000.00')
+      await expect(monthChange(page, 'prior')).toContainText('Increase +$100,000.00')
       // SC-003: long amounts do not push any of the latest 12 months out of view.
       await cashBars(page).first().scrollIntoViewIfNeeded()
       await expect(cashBars(page).first()).toBeInViewport()
@@ -1680,8 +1689,42 @@ for (const theme of ['Light', 'Dark'] as const) {
       })).toBe(true)
     }
     await expect(cashPoints(page).first()).toBeInViewport({ ratio: 1 })
+    // 047 SC-003: the month boxes are side by side from the left, with empty space to their right.
+    const { row, last, prior } = await monthBoxes(page)
+    expect(prior.y).toBe(last.y)
+    expect(last.x).toBe(row.x)
+    expect(prior.x).toBeGreaterThan(last.x + last.width)
+    expect(prior.x + prior.width).toBeLessThan(row.x + row.width * 0.75)
     if (process.env.FIT_SCREENSHOT) await page.screenshot({ path: `${process.env.FIT_SCREENSHOT}/fit-${theme}.png` })
   })
+
+  // 047 US2: on a narrow screen the Prior Month box wraps below, and large amounts stay inside their boxes.
+  test(`dashboard month boxes wrap on a narrow screen [${theme}]`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 919 })
+    await reachState(page, states.find((state) => state.name === 'dashboard-large')!, theme)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expect.poll(async () => {
+      const { last, prior } = await monthBoxes(page)
+      return prior.y >= last.y + last.height && prior.x === last.x
+    }).toBe(true)
+    for (const box of ['last', 'prior'] as const) {
+      const outer = (await page.getByTestId(`${box}-month-total`).boundingBox())!
+      const badge = (await monthChange(page, box).boundingBox())!
+      expect(badge.x).toBeGreaterThanOrEqual(outer.x)
+      expect(badge.x + badge.width).toBeLessThanOrEqual(outer.x + outer.width)
+    }
+    await expectNoHorizontalScroll(page)
+  })
+}
+
+/** Where the month boxes and their row are (047). */
+async function monthBoxes(page: Page) {
+  const last = page.getByTestId('last-month-total')
+  return {
+    row: (await last.locator('..').boundingBox())!,
+    last: (await last.boundingBox())!,
+    prior: (await page.getByTestId('prior-month-total').boundingBox())!,
+  }
 }
 
 // 023: the Bank Schedule line, framed on the chart itself (the page screenshots clip it below the fold).
