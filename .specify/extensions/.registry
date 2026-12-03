@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "clutch": {
+      "version": "1.0.0",
+      "source": "local",
+      "manifest_hash": "sha256:f8e2afbd9e83d2db3771467e0db66db29a3b98caf8ff4ef1fbcdd4f7c7628bb9",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {
+        "claude": [
+          "speckit.clutch.seed-check"
+        ]
+      },
+      "registered_skills": [],
+      "installed_at": "2026-12-03T21:19:38.836889+00:00"
+    }
+  }
+}

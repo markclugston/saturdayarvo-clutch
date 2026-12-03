@@ -1,0 +1,14 @@
+installed:
+- clutch
+settings:
+  auto_execute_hooks: true
+hooks:
+  after_implement:
+  - extension: clutch
+    command: speckit.clutch.seed-check
+    enabled: true
+    optional: false
+    priority: 10
+    prompt: Execute speckit.clutch.seed-check?
+    description: Check the seed script after a database schema change
+    condition: null
