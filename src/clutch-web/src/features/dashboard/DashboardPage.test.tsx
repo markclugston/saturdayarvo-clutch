@@ -72,7 +72,7 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(screen.getByTestId('last-month-total')).toHaveTextContent('Last Month$120.00Feb 2024')
+    expect(screen.getByTestId('last-month-total')).toHaveTextContent('Latest Month$120.00Feb 2024')
     expect(screen.getByTestId('prior-month-total')).toHaveTextContent('Prior Month$150.00Jan 2024')
   })
 

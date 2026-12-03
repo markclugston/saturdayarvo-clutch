@@ -22,7 +22,7 @@ export function MonthTotals({ chart }: { chart: CashDeltaChart }) {
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Total amount={last.total} currencyCode={chart.currencyCode} label="Last Month" month={last.month} testId="last-month-total" />
+      <Total amount={last.total} currencyCode={chart.currencyCode} label="Latest Month" month={last.month} testId="last-month-total" />
       <Total amount={prior} currencyCode={chart.currencyCode} label="Prior Month" month={monthBefore(last.month)} testId="prior-month-total" />
     </div>
   )
