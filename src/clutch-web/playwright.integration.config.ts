@@ -10,6 +10,7 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: [
     'accounts-available-balance.spec.ts',
+    'accounts-delete.spec.ts',
     'accounts-import.spec.ts',
     'accounts-transaction-delete.spec.ts',
     'active-import.spec.ts',

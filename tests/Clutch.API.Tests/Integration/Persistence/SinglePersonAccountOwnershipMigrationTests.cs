@@ -119,7 +119,8 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                     disableFamilyOwnerConstraint: true);
                 await dbContext.Database.MigrateAsync();
 
-                var accountService = new AccountService(dbContext);
+                var accountService = new AccountService(
+                    dbContext, TimeProvider.System, NullLogger<AccountService>.Instance);
                 Assert.Empty(await accountService.GetOwnedAccountsAsync(ownerUserId, CancellationToken.None));
                 Assert.Null(await accountService.GetOwnedAsync(
                     ownerUserId,
@@ -182,7 +183,8 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
             {
                 await dbContext.Database.ExecuteSqlInterpolatedAsync(
                     $"UPDATE Accounts SET OwnerUserId = {ownerUserId} WHERE Id = {accountId}");
-                var accountService = new AccountService(dbContext);
+                var accountService = new AccountService(
+                    dbContext, TimeProvider.System, NullLogger<AccountService>.Instance);
                 Assert.NotNull(await accountService.GetOwnedAsync(
                     ownerUserId,
                     accountId,

@@ -52,7 +52,7 @@ describe('AccountDetails', () => {
   it('edits the description while retaining currency and showing localized import time', async () => {
     const user = userEvent.setup()
     renderWithQueryClient(
-      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onImport={vi.fn()} />,
+      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onDeleted={vi.fn()} onImport={vi.fn()} />,
     )
 
     expect(await screen.findByText('Currency: Australian dollar (AUD)')).toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('AccountDetails', () => {
 
   it('puts the description and available balance in one box, and the balances list in a third beside the transactions', async () => {
     renderWithQueryClient(
-      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onImport={vi.fn()} />,
+      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onDeleted={vi.fn()} onImport={vi.fn()} />,
     )
 
     const form = await screen.findByRole('form', { name: 'Account and Available Balance' })
@@ -104,7 +104,7 @@ describe('AccountDetails', () => {
 
   it('shows empty states and works as before for an account with no available balances', async () => {
     renderWithQueryClient(
-      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onImport={vi.fn()} />,
+      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onDeleted={vi.fn()} onImport={vi.fn()} />,
     )
 
     expect(await screen.findByText('Save an available balance to see it here.')).toBeInTheDocument()
@@ -117,7 +117,7 @@ describe('AccountDetails', () => {
     const onBack = vi.fn()
     const onImport = vi.fn()
     renderWithQueryClient(
-      <AccountDetails accountId={existingAccount.id} onBack={onBack} onImport={onImport} />,
+      <AccountDetails accountId={existingAccount.id} onBack={onBack} onDeleted={vi.fn()} onImport={onImport} />,
     )
 
     await screen.findByRole('heading', { name: 'Account Details' })

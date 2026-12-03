@@ -1,6 +1,7 @@
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Api.Endpoints;
 using Clutch.API.Api.Security;
+using Clutch.API.Application.Accounts;
 using Clutch.API.Application.Assets;
 using Clutch.API.Application.AvailableBalances;
 using Clutch.API.Application.Imports;
@@ -24,6 +25,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
+        .AddMeter(AccountMetrics.MeterName)
         .AddMeter(ImportMetrics.MeterName)
         .AddMeter(TransactionMetrics.MeterName)
         .AddMeter(MortgageMetrics.MeterName)

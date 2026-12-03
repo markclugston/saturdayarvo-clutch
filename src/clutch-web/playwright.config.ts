@@ -8,6 +8,7 @@ export default defineConfig({
   testIgnore: [
     'style-guide.spec.ts',
     'accounts-available-balance.spec.ts',
+    'accounts-delete.spec.ts',
     'accounts-import.spec.ts',
     'accounts-transaction-delete.spec.ts',
     'active-import.spec.ts',

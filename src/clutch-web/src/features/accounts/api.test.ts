@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { clearCsrfToken } from '@/lib/api/client'
 import {
-  createAvailableBalance, deleteAvailableBalance, deleteTransaction, listAvailableBalances,
+  createAvailableBalance, deleteAccount, deleteAvailableBalance, deleteTransaction, listAvailableBalances,
 } from './api'
 
 afterEach(() => {
@@ -149,4 +149,18 @@ it('forwards caller cancellation to the delete request', async () => {
   controller.abort()
 
   await expect(request).rejects.toMatchObject({ name: 'AbortError' })
+})
+
+it('sends a DELETE for the account and accepts the empty response', async () => {
+  const fetchMock = vi.fn<typeof fetch>(async (input) => String(input) === '/api/security/csrf-token'
+    ? Response.json({ requestToken: 'test-token' })
+    : new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await expect(deleteAccount('account/id')).resolves.toBeUndefined()
+
+  const [path, init] = fetchMock.mock.calls.at(-1)!
+  expect(path).toBe('/api/accounts/account%2Fid')
+  expect(init?.method).toBe('DELETE')
+  expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('test-token')
 })

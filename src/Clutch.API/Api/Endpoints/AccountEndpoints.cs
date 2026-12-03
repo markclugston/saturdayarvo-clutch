@@ -106,6 +106,22 @@ public static class AccountEndpoints
         })
         .Accepts<UpdateAccountDescriptionRequest>("application/json");
 
+        group.MapDelete("/{accountId:guid}", async (
+            Guid accountId,
+            ClaimsPrincipal principal,
+            AccountService accountService,
+            CancellationToken cancellationToken) =>
+        {
+            var ownerUserId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (ownerUserId is null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            await accountService.DeleteAsync(ownerUserId, accountId, cancellationToken);
+            return Results.NoContent();
+        });
+
         return endpoints;
     }
 

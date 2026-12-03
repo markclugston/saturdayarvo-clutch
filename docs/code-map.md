@@ -24,6 +24,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Samples that hold a browser validation rule to its server copy | `src/clutch-web/src/test/*Samples.json`, read by .NET tests through `tests/Clutch.API.Tests/ParitySamples.cs` |
 | Endpoint pattern | any file in `src/Clutch.API/Api/Endpoints/` |
 | Use cases, metrics per area | `src/Clutch.API/Application/<Area>/` (e.g. `Imports/ImportMetrics.cs`) |
+| Account delete: what goes with it, lock order, audit entry; the button and its confirmation | `src/Clutch.API/Application/Accounts/AccountService.cs` (`DeleteAsync`); `src/clutch-web/src/features/accounts/DeleteAccountControl.tsx` |
 | Domain model, account ownership, audit events | `src/Clutch.API/Domain/<Area>/`, `Domain/Audit/` |
 | CSV file configurations: listing, deleting, saving with a review, remembering at confirm | `src/Clutch.API/Application/Imports/CsvFileConfigurationService.cs`, `ImportReviewService.cs`, `ConfirmImportService.cs`; `Domain/Imports/CsvFileConfiguration.cs`; UI in `src/clutch-web/src/features/imports/ImportPage.tsx` (panel `ImportMappingForm.tsx`, rules `csvFileConfigurationValidation.ts`) |
 | Database model and migrations | `src/Clutch.API/Infrastructure/Persistence/` |

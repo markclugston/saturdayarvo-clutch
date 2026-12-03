@@ -107,8 +107,11 @@ vi.mock('@/features/accounts/AccountsPage', () => ({
 }))
 
 vi.mock('@/features/accounts/AccountDetails', () => ({
-  AccountDetails: ({ onImport }: { onImport: () => void }) => (
-    <button onClick={onImport} type="button">Import Transactions</button>
+  AccountDetails: ({ onDeleted, onImport }: { onDeleted: () => void; onImport: () => void }) => (
+    <>
+      <button onClick={onImport} type="button">Import Transactions</button>
+      <button onClick={onDeleted} type="button">Report account deleted</button>
+    </>
   ),
 }))
 
@@ -457,6 +460,18 @@ describe('session loading', () => {
     expect(importLimitsButton.tagName).toBe('BUTTON')
     expect(signOutButton.tagName).toBe('BUTTON')
     expect(document.querySelectorAll('a[href]')).toHaveLength(0)
+  })
+
+  it('clears the selected account and shows the accounts list after it is deleted', async () => {
+    vi.mocked(getSession).mockResolvedValue({ id: 'owner', roles: [] })
+    const user = setupUser()
+    renderWithQueryClient(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Open account' }))
+
+    await user.click(screen.getByRole('button', { name: 'Report account deleted' }))
+
+    expect(screen.getByRole('heading', { name: 'Your Accounts' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import Transactions' })).not.toBeInTheDocument()
   })
 
   it('navigates between Accounts and Categories using buttons', async () => {

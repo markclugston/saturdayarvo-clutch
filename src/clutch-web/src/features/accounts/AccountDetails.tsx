@@ -11,10 +11,12 @@ import { TransactionsTable } from './TransactionsTable'
 type AccountDetailsProps = {
   accountId: string
   onBack: () => void
+  /** The shown account no longer exists. */
+  onDeleted: () => void
   onImport: () => void
 }
 
-export function AccountDetails({ accountId, onBack, onImport }: AccountDetailsProps) {
+export function AccountDetails({ accountId, onBack, onDeleted, onImport }: AccountDetailsProps) {
   const accountQuery = useQuery({
     queryKey: ['account', accountId],
     queryFn: () => getAccount(accountId),
@@ -71,7 +73,7 @@ export function AccountDetails({ accountId, onBack, onImport }: AccountDetailsPr
             : 'No successful imports'}
         </p>
       </div>
-      <AccountDetailsForm account={account} currency={currency} key={accountId} />
+      <AccountDetailsForm account={account} currency={currency} key={accountId} onDeleted={onDeleted} />
       {/* Side by side only where the transactions keep enough room; the balances take a third. */}
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start" data-testid="account-lists-row">
         <div className="min-w-0 xl:flex-1">

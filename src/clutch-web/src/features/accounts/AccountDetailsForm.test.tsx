@@ -20,7 +20,7 @@ const saved = { id: '550e8400-e29b-41d4-a716-446655440000', balanceDate: '2026-0
 
 function setup(currency = aud) {
   const user = userEvent.setup()
-  const rendered = renderWithQueryClient(<AccountDetailsForm account={account} currency={currency} />)
+  const rendered = renderWithQueryClient(<AccountDetailsForm account={account} currency={currency} onDeleted={vi.fn()} />)
   const form = screen.getByRole('form', { name: FORM_NAME })
   const description = screen.getByRole('textbox', { name: 'Account Description' })
   const date = screen.getByLabelText('Available Balance Date')
@@ -346,5 +346,27 @@ describe('AccountDetailsForm', () => {
     expect(pending).toBeDisabled()
     await user.click(pending)
     expect(createAvailableBalance).toHaveBeenCalledOnce()
+  })
+  it('ends the Save line with Delete Account, pushed to the far right', () => {
+    const { save } = setup()
+
+    const line = screen.getByTestId('available-balance-line')
+    const remove = screen.getByRole('button', { name: 'Delete Account' })
+    expect(line.lastElementChild).toBe(remove)
+    expect(remove).toHaveClass('ml-auto')
+    expect(save.compareDocumentPosition(remove)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('keeps Delete Account enabled while the form is unsaved or saving', async () => {
+    vi.mocked(updateAccountDescription).mockImplementation(() => new Promise(() => {}))
+    const { user, description, save } = setup()
+    const remove = screen.getByRole('button', { name: 'Delete Account' })
+    await user.type(description, ' changed')
+    expect(remove).toBeEnabled()
+
+    await user.click(save)
+
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+    expect(remove).toBeEnabled()
   })
 })

@@ -1,12 +1,19 @@
+using System.Data;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Domain.Accounts;
+using Clutch.API.Domain.Audit;
+using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Shared;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Clutch.API.Application.Accounts;
 
-public sealed class AccountService(AppDbContext dbContext)
+// Delete logs carry ids, status codes and exception types only: descriptions are user data.
+public sealed class AccountService(
+    AppDbContext dbContext,
+    TimeProvider timeProvider,
+    ILogger<AccountService> logger)
 {
     public async Task<IReadOnlyList<Account>> GetOwnedAccountsAsync(
         string ownerUserId,
@@ -80,6 +87,120 @@ public sealed class AccountService(AppDbContext dbContext)
         return account;
     }
 
+    // specs/044-delete-account/data-model.md: the step order is also the lock order.
+    public async Task DeleteAsync(
+        string ownerUserId,
+        Guid accountId,
+        CancellationToken cancellationToken)
+    {
+        var started = AccountMetrics.Start();
+        var outcome = "failure";
+        try
+        {
+            var strategy = dbContext.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                outcome = "failure";
+                dbContext.ChangeTracker.Clear();
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                    IsolationLevel.ReadCommitted,
+                    cancellationToken);
+
+                // A no-op update holds an exclusive row lock until the transaction ends.
+                var owned = OwnedAccounts(ownerUserId).Where(account => account.Id == accountId);
+                var locked = await owned.ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        account => account.ActiveImportId,
+                        account => account.ActiveImportId),
+                    cancellationToken);
+                if (locked != 1)
+                {
+                    outcome = "not_found";
+                    throw AccountNotFound();
+                }
+
+                // An import claim updates only its review row, so those rows are locked too
+                // before they are checked.
+                var reviews = dbContext.ImportReviews.Where(review => review.AccountId == accountId);
+                await reviews.ExecuteUpdateAsync(
+                    setters => setters.SetProperty(review => review.State, review => review.State),
+                    cancellationToken);
+                if (await reviews.AnyAsync(
+                        review => review.State == ImportReviewState.Processing,
+                        cancellationToken))
+                {
+                    outcome = "import_processing";
+                    throw ImportBeingProcessed();
+                }
+
+                // Read for the audit text only.
+                var details = await owned
+                    .AsNoTracking()
+                    .Select(account => new
+                    {
+                        account.Description,
+                        account.CurrencyCode,
+                        Transactions = dbContext.Transactions.Count(item => item.AccountId == accountId),
+                        Balances = dbContext.AccountAvailableBalances.Count(item => item.AccountId == accountId),
+                        Reviews = dbContext.ImportReviews.Count(item => item.AccountId == accountId),
+                    })
+                    .SingleAsync(cancellationToken);
+                var linked = dbContext.Mortgages.Where(mortgage => mortgage.AccountId == accountId);
+                var mortgageIds = await linked.Select(mortgage => mortgage.Id).ToListAsync(cancellationToken);
+                var unlinked = mortgageIds.Count == 0 ? "none" : string.Join(", ", mortgageIds.Order());
+
+                // Review rows go with their review through the database cascade.
+                await reviews.ExecuteDeleteAsync(cancellationToken);
+                await dbContext.Transactions
+                    .Where(item => item.AccountId == accountId)
+                    .ExecuteDeleteAsync(cancellationToken);
+                await dbContext.AccountAvailableBalances
+                    .Where(item => item.AccountId == accountId)
+                    .ExecuteDeleteAsync(cancellationToken);
+                // The version moves so an open edit of the mortgage gets the version conflict.
+                await linked.ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(mortgage => mortgage.AccountId, (Guid?)null)
+                        .SetProperty(mortgage => mortgage.Version, mortgage => mortgage.Version + 1),
+                    cancellationToken);
+
+                dbContext.Audits.Add(new Audit(
+                    ownerUserId,
+                    timeProvider.GetUtcNow(),
+                    "AccountDelete",
+                    $"Account {accountId} ({details.Description}, {details.CurrencyCode}) was deleted with "
+                    + $"{details.Transactions} transactions, {details.Balances} available balances "
+                    + $"and {details.Reviews} import reviews. Mortgages unlinked: {unlinked}."));
+                await owned.ExecuteDeleteAsync(cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            });
+
+            outcome = "success";
+            logger.LogInformation("Account {AccountId} was deleted.", accountId);
+        }
+        catch (ApiProblemException exception)
+        {
+            logger.LogInformation(
+                "Delete of account {AccountId} was rejected with status {StatusCode}.",
+                accountId,
+                exception.StatusCode);
+            throw;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(
+                "Account {AccountId} could not be deleted: {ExceptionType}.",
+                accountId,
+                exception.GetType().Name);
+            throw;
+        }
+        finally
+        {
+            AccountMetrics.RecordDelete(outcome, started);
+        }
+    }
+
     public static IReadOnlyList<Currency> GetCurrencies() => Currency.All;
 
     private IQueryable<Account> OwnedAccounts(string ownerUserId) =>
@@ -119,4 +240,10 @@ public sealed class AccountService(AppDbContext dbContext)
             StatusCodes.Status404NotFound,
             "Account not found.",
             "The account does not exist or is not available to this user.");
+
+    private static ApiProblemException ImportBeingProcessed() =>
+        new(
+            StatusCodes.Status409Conflict,
+            "The account cannot be deleted.",
+            "An import into this account is being processed. Try again when it has finished.");
 }

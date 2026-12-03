@@ -13,6 +13,7 @@ import type { Account, AvailableBalanceItem, Currency } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { maximumDescriptionLength, validateAccountDescription } from './accountDescriptionValidation'
 import { updateAccountDescription } from './api'
+import { DeleteAccountControl } from './DeleteAccountControl'
 import { useAvailableBalances, useCreateAvailableBalance } from './useAvailableBalances'
 
 export const FORM_NAME = 'Account and Available Balance'
@@ -31,13 +32,14 @@ const emptyBalance: BalanceDraft = { balanceDate: '', amount: '' }
 type AccountDetailsFormProps = {
   account: Pick<Account, 'id' | 'description'>
   currency: Pick<Currency, 'code' | 'minorUnits'>
+  onDeleted: () => void
 }
 
 /**
  * The account's description and, on the line beneath, an optional available balance, saved
  * together by one Save (spec FR-003, FR-004). Each is its own request, so one can fail alone.
  */
-export function AccountDetailsForm({ account, currency }: AccountDetailsFormProps) {
+export function AccountDetailsForm({ account, currency, onDeleted }: AccountDetailsFormProps) {
   const accountId = account.id
   const queryClient = useQueryClient()
   const [description, setDescription] = useState<string | null>(null)
@@ -166,6 +168,7 @@ export function AccountDetailsForm({ account, currency }: AccountDetailsFormProp
         <Button disabled={pending || (!descriptionChanged && !balanceEntered)} type="submit">
           {pending ? 'Saving…' : 'Save'}
         </Button>
+        <DeleteAccountControl account={account} onDeleted={onDeleted} />
       </div>
       {failures.map((message) => <ErrorMessage key={message}>{message}</ErrorMessage>)}
     </Card>

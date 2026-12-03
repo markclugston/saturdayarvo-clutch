@@ -340,6 +340,7 @@ function AppContent() {
               <AccountDetails
                 accountId={selectedAccountId}
                 onBack={() => setSelectedAccountId(null)}
+                onDeleted={() => setSelectedAccountId(null)}
                 onImport={() => setIsImporting(true)}
               />
             )

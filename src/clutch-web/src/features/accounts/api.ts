@@ -39,6 +39,12 @@ function availableBalancesPath(accountId: string): string {
   return `/api/accounts/${encodeURIComponent(accountId)}/available-balances`
 }
 
+export function deleteAccount(accountId: string): Promise<void> {
+  return apiRequest(`/api/accounts/${encodeURIComponent(accountId)}`, EmptyResponseSchema, {
+    method: 'DELETE',
+  })
+}
+
 export function listAvailableBalances(accountId: string): Promise<AvailableBalanceItem[]> {
   return apiRequest(availableBalancesPath(accountId), AvailableBalancesSchema)
 }

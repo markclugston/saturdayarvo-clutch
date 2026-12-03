@@ -926,6 +926,14 @@ const states: StateDef[] = [
     },
   },
   {
+    name: 'delete-account-dialog', mock: signedIn,
+    reach: async (page) => {
+      await openAccountDetails(page)
+      await page.getByRole('button', { name: 'Delete Account' }).click()
+      await expect(page.getByRole('alertdialog', { name: 'Delete Account' })).toBeVisible()
+    },
+  },
+  {
     name: 'delete-transaction-dialog', mock: signedIn,
     reach: async (page) => {
       await openAccountDetails(page)
@@ -2666,6 +2674,12 @@ for (const theme of ['Light', 'Dark'] as const) {
     }
     expect(transactions.y).toBeGreaterThanOrEqual(form.y + form.height)
     expect(balances.y).toBeGreaterThanOrEqual(transactions.y + transactions.height)
+    // 044: the wrapped Delete Account stays right aligned inside the box.
+    const line = (await page.getByTestId('available-balance-line').boundingBox())!
+    const remove = (await page.getByRole('button', { name: 'Delete Account' }).boundingBox())!
+    expect(remove.y).toBeGreaterThanOrEqual(amount.y + amount.height)
+    expect(Math.abs(remove.x + remove.width - (line.x + line.width))).toBeLessThanOrEqual(1)
+    expect(remove.x).toBeGreaterThanOrEqual(line.x)
     await expectNoHorizontalScroll(page)
     await expectNoViolations(page)
   })
