@@ -326,24 +326,16 @@ const SignedAmountSchema = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/)
 
 export const CashDeltaChartSchema = z.object({
   currencyCode: z.string().regex(/^[A-Z]{3}$/),
-  accounts: z.array(z.object({ id: z.uuid(), description: z.string().min(1).max(200) })),
   months: z.array(z.object({
     month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
     total: SignedAmountSchema,
     delta: SignedAmountSchema,
-    accounts: z.array(z.object({
-      accountId: z.uuid(),
-      availableBalance: SignedAmountSchema.nullable(),
-      balance: SignedAmountSchema.nullable(),
-    })),
   })),
 })
 
 export const CashAtBankDeltaSchema = z.object({ charts: z.array(CashDeltaChartSchema) })
 
 export type CashDeltaChart = z.infer<typeof CashDeltaChartSchema>
-export type CashDeltaMonth = CashDeltaChart['months'][number]
-
 export type AssetList = z.infer<typeof AssetListSchema>
 export type AssetListItem = z.infer<typeof AssetListItemSchema>
 export type AssetDetail = z.infer<typeof AssetDetailSchema>

@@ -7,6 +7,8 @@
 
 ## 200 OK
 
+Superseded by 046 FR-013: both `accounts` arrays are no longer returned. A chart is `currencyCode` and `months`; a month is `month`, `total` and `delta`.
+
 ```json
 {
   "charts": [

@@ -93,11 +93,11 @@ A user with more than a year of data sees 12 months at once and scrolls to see t
 - **FR-006**: An account with no value dated on or before a month end MUST count as zero at that month end, so its first value shows as a change in that month.
 - **FR-007**: The chart MUST run from the first month that has a prior month end to compare with, through the most recent completed month, with no months skipped.
 - **FR-008**: The chart MUST fit 12 months in view, scroll horizontally for more, and open at the latest months. Months MUST run left to right from newest to oldest, starting at the left of the plot.
-- **FR-013**: Each chart's card MUST show the cash at bank (the month-end total of FR-003) for the most recent completed month and for the month before it. The current month MUST NOT be shown.
+- **FR-013**: Each chart's card MUST show the cash at bank (the month-end total of FR-003) for the most recent completed month and for the month before it. The current month MUST NOT be shown. Superseded in part: 046 FR-001 puts these on the line chart card only.
 - **FR-009**: Increases and decreases MUST be distinguishable without relying on colour, and each month's amount MUST be available as text.
 - **FR-010**: Amounts in different currencies MUST NOT be added together; each currency gets its own labelled chart.
 - **FR-011**: The month in which an account changes from its transaction balance to an available amount MUST include the full difference in that month's bar.
-- **FR-012**: Hovering a month's bar MUST show one line per account in that chart, with its latest available balance and latest transaction balance on or before the month end, each shown as "-" if it has none.
+- **FR-012**: Hovering a month's bar MUST show one line per account in that chart, with its latest available balance and latest transaction balance on or before the month end, each shown as "-" if it has none. Superseded: 046 FR-012 removes the panel.
 
 ### Key Entities *(include if feature involves data)*
 

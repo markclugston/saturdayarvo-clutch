@@ -2,6 +2,8 @@
 
 No schema change. Read from existing entities: `Account` (owner, currency), `Transaction` (`TransactionDate`, `Sequence`, optional `Balance`) and `AvailableBalance` (`BalanceDate`, `Amount`). Derived values only; nothing is stored.
 
+046 FR-013: the account values and account list below are inputs to the totals only; neither is returned.
+
 ## Month End (derived)
 
 | Field | Rule |

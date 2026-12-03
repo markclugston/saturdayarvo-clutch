@@ -218,35 +218,23 @@ const rateFixtures = () => [
 const cashDelta = {
   charts: [{
     currencyCode: 'AUD',
-    accounts: accounts.map(({ id, description }) => ({ id, description })),
     months: Array.from({ length: 30 }, (_, index) => ({
       month: `${2022 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
       // Above, below and at zero, for the balance line (046).
       total: index % 10 === 9 ? '0.00' : `${index % 7 === 3 ? '-' : ''}${(index % 6 + 1) * 4000}.00`,
       delta: index % 5 === 4 ? '0.00' : `${index % 3 === 1 ? '-' : ''}${(index % 4 + 1) * 1250}.00`,
-      accounts: [
-        { accountId, availableBalance: '12500.00', balance: '-480000.00' },
-        { accountId: otherAccountId, availableBalance: null, balance: '12500.00' },
-      ],
     })),
   }],
 }
 
-// Large amounts, and enough accounts that the hover panel scrolls.
-const largeAccountIds = Array.from(
-  { length: 40 },
-  (_, index) => `550e8400-e29b-41d4-a716-4466554401${String(index).padStart(2, '0')}`,
-)
+// Large amounts.
 const largeCashDelta = {
   charts: [{
     currencyCode: 'AUD',
-    accounts: largeAccountIds.map((id, index) => ({ id, description: `Account ${index + 1}` })),
     months: cashDelta.charts[0]!.months.map((month, index) => ({
       ...month,
       total: index % 3 === 0 ? '-1250000.00' : '98765432.10',
-      delta: index % 2 === 0 ? '100000.00' : '-1250000.00',
-      accounts: largeAccountIds.map((id) => ({ accountId: id, availableBalance: '1250000.00', balance: '-4800000.00' })),
-    })),
+      delta: index % 2 === 0 ? '100000.00' : '-1250000.00',    })),
   }],
 }
 
@@ -780,7 +768,9 @@ async function openDashboard(page: Page) {
   await page.mouse.move(600, 40)
 }
 
-const cashBars = (page: Page) => page.getByRole('img', { name: /\d{4}:/ })
+const cashBars = (page: Page) => page.locator('section section')
+  .filter({ has: page.getByRole('heading', { name: 'Cash at Bank Delta (End of Month)', exact: true }) })
+  .getByRole('img', { name: /\d{4}:/ })
 
 /** The balance line's points, in the card below the delta chart's (046). */
 const cashPoints = (page: Page) => page.locator('section section')
@@ -872,17 +862,10 @@ const states: StateDef[] = [
     name: 'dashboard-chart', mock: signedIn,
     reach: async (page) => {
       await openDashboard(page)
+      await cashBars(page).first().scrollIntoViewIfNeeded()
       await expect(cashBars(page).first()).toBeInViewport()
       // SC-003: all of the latest 12 months are in view.
       await expect(cashBars(page).nth(11)).toBeInViewport({ ratio: 0.99 })
-    },
-  },
-  {
-    name: 'dashboard-hover', mock: signedIn,
-    reach: async (page) => {
-      await openDashboard(page)
-      await cashBars(page).first().hover()
-      await expect(page.getByRole('tooltip')).toBeVisible()
     },
   },
   {
@@ -890,12 +873,9 @@ const states: StateDef[] = [
     reach: async (page) => {
       await openDashboard(page)
       // SC-003: long amounts do not push any of the latest 12 months out of view.
+      await cashBars(page).first().scrollIntoViewIfNeeded()
       await expect(cashBars(page).first()).toBeInViewport()
       await expect(cashBars(page).nth(11)).toBeInViewport({ ratio: 0.99 })
-      await cashBars(page).first().hover()
-      const panel = page.getByRole('tooltip')
-      await expect(panel).toBeVisible()
-      expect(await panel.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
     },
   },
   {

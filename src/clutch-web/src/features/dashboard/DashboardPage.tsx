@@ -39,7 +39,7 @@ export function DashboardPage() {
 
 function Charts({ charts, plotHeight }: { charts: CashDeltaChart[], plotHeight: number }) {
   if (charts.length === 0) {
-    return [DELTA_TITLE, BALANCE_TITLE].map((title) => (
+    return [BALANCE_TITLE, DELTA_TITLE].map((title) => (
       <ChartCard key={title} title={title}>
         <p className="text-fg-secondary">There are no accounts to chart yet.</p>
       </ChartCard>
@@ -52,12 +52,12 @@ function Charts({ charts, plotHeight }: { charts: CashDeltaChart[], plotHeight: 
       && <p className="text-fg-secondary">The chart appears once there are two month ends of data.</p>
     return (
       <Fragment key={chart.currencyCode}>
-        <ChartCard title={`${DELTA_TITLE}${code}`}>
-          <MonthTotals chart={chart} />
-          {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
-        </ChartCard>
         <ChartCard title={`${BALANCE_TITLE}${code}`}>
+          <MonthTotals chart={chart} />
           {tooFew || <CashAtBankBalanceChart chart={chart} plotHeight={plotHeight} />}
+        </ChartCard>
+        <ChartCard title={`${DELTA_TITLE}${code}`}>
+          {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
         </ChartCard>
       </Fragment>
     )

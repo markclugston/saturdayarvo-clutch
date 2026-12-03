@@ -89,7 +89,7 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     expect(await screen.findAllByText('There are no accounts to chart yet.')).toHaveLength(2)
-    expect(cardTitles()).toEqual(['Cash at Bank Delta (End of Month)', 'Cash at Bank (End of Month)'])
+    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
   it('says there are not yet two month ends of data', async () => {
@@ -98,7 +98,7 @@ describe('DashboardPage', () => {
 
     expect(await screen.findAllByText('The chart appears once there are two month ends of data.'))
       .toHaveLength(2)
-    expect(cardTitles()).toEqual(['Cash at Bank Delta (End of Month)', 'Cash at Bank (End of Month)'])
+    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
   it('titles a single chart without a currency code', async () => {
@@ -106,18 +106,19 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual(['Cash at Bank Delta (End of Month)', 'Cash at Bank (End of Month)'])
+    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
-  it('puts the line card, without totals boxes, below the delta card', async () => {
+  it('puts the line card, with the totals boxes, above the delta card', async () => {
     respond([chartOf(['50.00'])])
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
     const line = card('Cash at Bank (End of Month)')
     expect(line.getByRole('img', { name: 'Jan 2024: $150.00' })).toBeInTheDocument()
-    expect(line.queryByTestId('last-month-total')).not.toBeInTheDocument()
-    expect(card('Cash at Bank Delta (End of Month)').getByTestId('last-month-total')).toBeInTheDocument()
+    expect(line.getByTestId('last-month-total')).toBeInTheDocument()
+    expect(card('Cash at Bank Delta (End of Month)').queryByTestId('last-month-total')).not.toBeInTheDocument()
+    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
   it('gives each currency its own delta and line cards named by code', async () => {
@@ -126,8 +127,8 @@ describe('DashboardPage', () => {
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
     expect(cardTitles()).toEqual([
-      'Cash at Bank Delta (End of Month) (AUD)', 'Cash at Bank (End of Month) (AUD)',
-      'Cash at Bank Delta (End of Month) (JPY)', 'Cash at Bank (End of Month) (JPY)',
+      'Cash at Bank (End of Month) (AUD)', 'Cash at Bank Delta (End of Month) (AUD)',
+      'Cash at Bank (End of Month) (JPY)', 'Cash at Bank Delta (End of Month) (JPY)',
     ])
     expect(card('Cash at Bank (End of Month) (AUD)').getByRole('img', { name: 'Jan 2024: $150.00' }))
       .toBeInTheDocument()

@@ -2,7 +2,7 @@
 
 ## Navigation
 
-- "Dashboard" `SideNavItem` directly above "Accounts", with a Lucide outline icon; active state and expand/collapse behaviour as today (§3). The page after sign-in stays Accounts.
+- "Dashboard" `SideNavItem` directly above "Accounts", with a Lucide outline icon; active state and expand/collapse behaviour as today (§3). The page after sign-in stays Accounts (superseded: `specs/046-dashboard-cash-balance/spec.md` FR-010).
 
 ## Dashboard Page
 
@@ -10,6 +10,8 @@
 - States: loading (progress at once), error (message and a "Retry" `Button`), empty (card with text saying there are no accounts, or not yet two month ends of data), chart.
 
 ## Cash At Bank Totals
+
+Moved to the line chart's card: `specs/046-dashboard-cash-balance/spec.md` FR-001.
 
 - Above the chart in each card, two information boxes (style guide §5): "Last Month" (the most recent completed month) and "Prior Month" (the one before), each with its cash at bank and month (`MMM yyyy`) (FR-013).
 - Not shown when the chart has no months.
@@ -22,6 +24,8 @@
 - Each bar is focusable; its accessible name is the month and signed amount (FR-009).
 
 ## Hover Panel
+
+Removed: `specs/046-dashboard-cash-balance/spec.md` FR-012.
 
 - Shown on pointer hover and on keyboard focus of a bar; dismissed with Escape or by moving away (WCAG 1.4.13).
 - Heading: month; then the month's delta; then one line per account in `accounts` order: description, "Available Balance" value and "Balance" value, each "-" when null (FR-012). A line wraps only where the chart is too narrow for it.

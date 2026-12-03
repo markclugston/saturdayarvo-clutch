@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts, openAccounts } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton, openAccounts } from './fixtures.js'
 import { randomUUID } from 'node:crypto'
 
 const testPassword = 'Clutch-E2e!Password-2026'
@@ -37,7 +37,7 @@ test('waits for the API to become available before showing sign-in', async ({ pa
     })
   })
 
-  await gotoAccounts(page)
+  await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(requests).toBe(2)
@@ -80,7 +80,7 @@ test('switches to account creation using a button without hyperlink controls', a
       contentType: 'application/problem+json',
       body: JSON.stringify({ status: 401, title: 'Authentication required' }),
     }))
-  await gotoAccounts(page)
+  await page.goto('/')
 
   const createAccountButton = page.getByRole('button', { name: 'New Here? Create an Account' })
   await expect(createAccountButton).toBeVisible()
@@ -140,6 +140,7 @@ test.describe('authenticated personal accounts and transaction import', () => {
   }) => {
     const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:5173'
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.locator('a[href]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Import Limits' })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()

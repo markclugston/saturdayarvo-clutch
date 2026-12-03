@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import type { Browser, Page } from '@playwright/test'
-import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts, openAccounts } from './fixtures.js'
 
 const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const mismatch = 'This configuration does not match this file or account currency. Change its values or select another configuration.'
@@ -445,6 +445,7 @@ test.describe('CSV file configurations', () => {
     })
 
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByLabel('Account Description')).toBeFocused()
     await page.getByRole('heading', { name: 'Your Accounts' }).evaluate((heading) => heading.focus())
     await expect(page.getByLabel('Account Description')).toBeFocused()

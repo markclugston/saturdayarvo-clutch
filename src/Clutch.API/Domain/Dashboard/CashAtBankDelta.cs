@@ -1,26 +1,16 @@
 namespace Clutch.API.Domain.Dashboard;
 
-public sealed record CashAccount(Guid Id, string Description, string CurrencyCode);
+public sealed record CashAccount(Guid Id, string CurrencyCode);
 
 // The balance recorded on one transaction; transactions without one are never passed in.
 public readonly record struct CashBalance(Guid AccountId, DateOnly Date, int Sequence, decimal Balance);
 
 public readonly record struct CashAvailable(Guid AccountId, DateOnly Date, decimal Amount);
 
-// An account's latest values on or before a month end.
-public sealed record CashAccountValue(Guid AccountId, decimal? AvailableBalance, decimal? Balance);
+// Month is the first day of the month.
+public sealed record CashDeltaMonth(DateOnly Month, decimal Total, decimal Delta);
 
-// Month is the first day of the month. Accounts are in the chart's account order.
-public sealed record CashDeltaMonth(
-    DateOnly Month,
-    decimal Total,
-    decimal Delta,
-    IReadOnlyList<CashAccountValue> Accounts);
-
-public sealed record CashDeltaChart(
-    string CurrencyCode,
-    IReadOnlyList<CashAccount> Accounts,
-    IReadOnlyList<CashDeltaMonth> Months);
+public sealed record CashDeltaChart(string CurrencyCode, IReadOnlyList<CashDeltaMonth> Months);
 
 // Pure month-end and delta calculation (044 data-model.md; 046 FR-009). Balances are read, never calculated from amounts.
 public static class CashAtBankDelta
@@ -47,24 +37,19 @@ public static class CashAtBankDelta
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group =>
             {
-                var ordered = group
-                    .OrderBy(account => account.Description, StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(account => account.Id)
-                    .ToList();
-                var series = ordered
+                var series = group
                     .Select(account => (
-                        account.Id,
                         Balances: new Series(balancesByAccount[account.Id].ToList()),
                         Available: new Series(availableByAccount[account.Id].ToList())))
                     .ToList();
-                return new CashDeltaChart(group.Key, ordered, Months(series, asOf));
+                return new CashDeltaChart(group.Key, Months(series, asOf));
             })
             .ToList();
     }
 
     // From the month after the first month with data through the month before asOf's, none skipped.
     private static List<CashDeltaMonth> Months(
-        IReadOnlyList<(Guid Id, Series Balances, Series Available)> accounts,
+        IReadOnlyList<(Series Balances, Series Available)> accounts,
         DateOnly asOf)
     {
         var months = new List<CashDeltaMonth>();
@@ -83,16 +68,12 @@ public static class CashAtBankDelta
         for (var month = new DateOnly(first.Year, first.Month, 1); month < current; month = month.AddMonths(1))
         {
             var end = month.AddMonths(1).AddDays(-1);
-            var values = accounts
-                .Select(account => new CashAccountValue(
-                    account.Id,
-                    account.Available.ValueAt(end),
-                    account.Balances.ValueAt(end)))
-                .ToList();
-            var total = values.Sum(Counted);
+            var total = accounts.Sum(account => Counted(
+                account.Available.ValueAt(end),
+                account.Balances.ValueAt(end)));
             if (previous is { } prior)
             {
-                months.Add(new CashDeltaMonth(month, total, total - prior, values));
+                months.Add(new CashDeltaMonth(month, total, total - prior));
             }
 
             previous = total;
@@ -102,8 +83,8 @@ public static class CashAtBankDelta
     }
 
     // A negative balance with no available amount is a loan: only its redraw, the available amount, is cash.
-    private static decimal Counted(CashAccountValue value) =>
-        value.AvailableBalance ?? Math.Max(value.Balance ?? 0m, 0m);
+    private static decimal Counted(decimal? available, decimal? balance) =>
+        available ?? Math.Max(balance ?? 0m, 0m);
 
     // Date-ordered points read forwards: each call must ask for a later date than the last.
     private sealed class Series(IReadOnlyList<(DateOnly Date, decimal Value)> points)

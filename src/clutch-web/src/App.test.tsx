@@ -847,6 +847,30 @@ describe('session loading', () => {
     expect(screen.queryByText('Owner private configurations')).not.toBeInTheDocument()
   })
 
+  it.each([['/', 'Dashboard'], ['/assets', 'Assets']])(
+    'opens the page for %s on signing in after the session expired',
+    async (path, title) => {
+      vi.mocked(getSession)
+        .mockResolvedValueOnce({ id: 'user-1', roles: [] })
+        .mockRejectedValueOnce(new ApiError(401, { title: 'Authentication required' }))
+        .mockResolvedValue({ id: 'user-1', roles: [] })
+      vi.mocked(signIn).mockResolvedValue()
+      const user = setupUser()
+      const { queryClient } = renderWithQueryClient(<App />)
+      await user.click(await screen.findByRole('button', { name: 'Mortgages' }))
+      if (path !== '/') {
+        await user.click(screen.getByRole('button', { name: 'Assets' }))
+      }
+
+      await act(() => queryClient.resetQueries({ queryKey: ['session'], exact: true }))
+      await user.type(await screen.findByLabelText('Email'), 'owner@example.test')
+      await user.type(screen.getByLabelText('Password'), 'Owner-user!Password-123')
+      await user.click(screen.getByRole('button', { name: 'Sign In' }))
+
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+    },
+  )
+
   it('lands on Dashboard, listed directly above Accounts, and returns to it in one click', async () => {
     vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
     const user = setupUser()
@@ -963,6 +987,17 @@ describe('session loading', () => {
       expect(window.location.pathname).toBe('/')
       expect(nav(destination)).toHaveAttribute('aria-current', 'page')
       expect(nav('Assets')).not.toHaveAttribute('aria-current')
+    })
+
+    it('returns to Dashboard on Back from Assets opened from it', async () => {
+      const user = await signedIn()
+      await user.click(nav('Assets'))
+      expect(await heading('Assets')).toBeInTheDocument()
+
+      await traverseTo('/')
+
+      expect(await heading('Dashboard')).toBeInTheDocument()
+      expect(nav('Dashboard')).toHaveAttribute('aria-current', 'page')
     })
 
     it('follows Back and Forward while there is nothing to lose', async () => {

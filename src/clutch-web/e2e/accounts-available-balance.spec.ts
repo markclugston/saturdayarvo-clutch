@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { test, expect, gotoAccounts } from './fixtures.js'
+import { test, expect, gotoAccounts, openAccounts } from './fixtures.js'
 
 // 033: record, list, reload and delete an available balance against the real API.
 
@@ -86,6 +86,7 @@ test('records, lists, reloads and deletes an available balance', async ({ page }
 
   // SC-002: both entries are still there after a reload.
   await page.reload()
+  await openAccounts(page)
   await page.getByRole('button', { name: description }).click()
   await expect.poll(() => rows(page)).toEqual(expected)
 
@@ -106,6 +107,7 @@ test('records, lists, reloads and deletes an available balance', async ({ page }
   await expect.poll(() => rows(page)).toEqual([expected[1]])
 
   await page.reload()
+  await openAccounts(page)
   await page.getByRole('button', { name: description }).click()
   await expect.poll(() => rows(page)).toEqual([expected[1]])
 })

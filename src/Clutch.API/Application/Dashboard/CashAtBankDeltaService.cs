@@ -10,20 +10,9 @@ namespace Clutch.API.Application.Dashboard;
 
 public sealed record CashDeltaResponse(IReadOnlyList<CashDeltaChartItem> Charts);
 
-public sealed record CashDeltaChartItem(
-    string CurrencyCode,
-    IReadOnlyList<CashDeltaAccountItem> Accounts,
-    IReadOnlyList<CashDeltaMonthItem> Months);
+public sealed record CashDeltaChartItem(string CurrencyCode, IReadOnlyList<CashDeltaMonthItem> Months);
 
-public sealed record CashDeltaAccountItem(Guid Id, string Description);
-
-public sealed record CashDeltaMonthItem(
-    string Month,
-    string Total,
-    string Delta,
-    IReadOnlyList<CashDeltaValueItem> Accounts);
-
-public sealed record CashDeltaValueItem(Guid AccountId, string? AvailableBalance, string? Balance);
+public sealed record CashDeltaMonthItem(string Month, string Total, string Delta);
 
 public static class CashAtBankDeltaRequest
 {
@@ -68,7 +57,7 @@ public sealed class CashAtBankDeltaService(
                 .AsNoTracking()
                 .Where(account => account.OwnerUserId == ownerUserId);
             var accounts = await owned
-                .Select(account => new CashAccount(account.Id, account.Description, account.CurrencyCode))
+                .Select(account => new CashAccount(account.Id, account.CurrencyCode))
                 .ToListAsync(cancellationToken);
             var balances = await dbContext.Transactions
                 .AsNoTracking()
@@ -116,18 +105,11 @@ public sealed class CashAtBankDeltaService(
         string Amount(decimal value) => value.ToString(format, CultureInfo.InvariantCulture);
         return new CashDeltaChartItem(
             chart.CurrencyCode,
-            chart.Accounts.Select(account => new CashDeltaAccountItem(account.Id, account.Description)).ToList(),
             chart.Months
                 .Select(month => new CashDeltaMonthItem(
                     month.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
                     Amount(month.Total),
-                    Amount(month.Delta),
-                    month.Accounts
-                        .Select(value => new CashDeltaValueItem(
-                            value.AccountId,
-                            value.AvailableBalance is { } available ? Amount(available) : null,
-                            value.Balance is { } balance ? Amount(balance) : null))
-                        .ToList()))
+                    Amount(month.Delta)))
                 .ToList());
     }
 }

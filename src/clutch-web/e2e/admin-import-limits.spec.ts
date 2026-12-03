@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Browser, Locator, Page } from '@playwright/test'
-import { test, expect } from './fixtures.js'
+import { test, expect, openAccounts } from './fixtures.js'
 
 const grouped = (value: number) => value.toLocaleString('en-US')
 
@@ -121,6 +121,7 @@ test.describe('administrator import limits', () => {
     test(`starts at the same left edge as other screens at ${name} width`, async ({ browser }) => {
       await asAdministrator(browser, async (page) => {
         await page.setViewportSize({ width, height: 900 })
+        await openAccounts(page)
         const accountsEdge = await leftEdge(page.getByRole('heading', { name: 'Your Accounts' }))
 
         await page.getByRole('button', { name: 'Import Limits' }).click()

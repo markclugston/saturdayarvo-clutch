@@ -22,7 +22,7 @@ function monthStart(back: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-test('shows seeded balances and available amounts as bars and a line, with hover and scroll', async ({ page }) => {
+test('shows seeded balances and available amounts as bars and a line, with line hover and scroll', async ({ page }) => {
   const api = page.context().request
   const email = `dashboard-${randomUUID()}@example.test`
   const credentials = { email, password: testPassword }
@@ -85,6 +85,7 @@ test('shows seeded balances and available amounts as bars and a line, with hover
   await expect(page.getByTestId('prior-month-total')).toContainText('$1,100.00')
 
   // Opens on the latest month at the left, with 12 months in view and the rest reached by scrolling.
+  await bars.nth(0).scrollIntoViewIfNeeded()
   await expect(bars.nth(0)).toBeInViewport()
   await expect(bars.nth(11)).toBeInViewport()
   await expect(bars.nth(12)).not.toBeInViewport({ ratio: 0.5 })
@@ -92,16 +93,14 @@ test('shows seeded balances and available amounts as bars and a line, with hover
   expect(await scroller.evaluate((element) => element.scrollLeft)).toBe(0)
   expect(await scroller.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
 
+  // The delta chart has no hover panel (046 FR-012).
   await bars.nth(0).hover()
   const panel = page.getByRole('tooltip')
-  await expect(panel.getByRole('group', { name: 'Everyday' })).toHaveText('Everyday Available Balance - Balance $150.00')
-  await expect(panel.getByRole('group', { name: 'Home Loan' })).toHaveText('Home Loan Available Balance $1,500.00 Balance -')
+  await expect(panel).toHaveCount(0)
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze()
   expect(accessibility.violations).toEqual([])
-  await page.keyboard.press('Escape')
-  await expect(panel).toHaveCount(0)
 
   await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth })
   await expect(bars.nth(27)).toBeInViewport()

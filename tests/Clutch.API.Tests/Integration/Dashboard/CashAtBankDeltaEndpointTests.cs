@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Clutch.API.Tests.Integration.Accounts;
 using static Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
@@ -11,17 +12,12 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
 {
     private sealed record Response(List<Chart> Charts);
 
-    private sealed record Chart(string CurrencyCode, List<AccountName> Accounts, List<MonthDto> Months);
-
-    private sealed record AccountName(Guid Id, string Description);
+    private sealed record Chart(string CurrencyCode, List<MonthDto> Months);
 
     private sealed record MonthDto(
         [property: JsonPropertyName("month")] string Name,
         string Total,
-        string Delta,
-        List<Value> Accounts);
-
-    private sealed record Value(Guid AccountId, string? AvailableBalance, string? Balance);
+        string Delta);
 
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -48,18 +44,32 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
 
         Assert.Equal(["AUD", "JPY"], body.Charts.Select(chart => chart.CurrencyCode));
         var chart = body.Charts[0];
-        Assert.Equal([new AccountName(accountId, "Everyday")], chart.Accounts);
         var month = Assert.Single(chart.Months);
         Assert.Equal(MonthsAgo(1).ToString("yyyy-MM"), month.Name);
         Assert.Equal("150.00", month.Total);
         Assert.Equal("50.00", month.Delta);
-        Assert.Equal([new Value(accountId, null, "150.00")], month.Accounts);
         Assert.Empty(body.Charts[1].Months);
     }
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Owned_available_amounts_take_precedence_and_each_account_reports_both_values()
+    public async Task The_response_carries_no_account_data()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var accountId = await CreateAccountAsync(client, "Everyday");
+        await SeedTransactionAsync(fixture, accountId, MonthsAgo(2), 100m);
+
+        using var body = JsonDocument.Parse(await client.GetStringAsync(Url(Today)));
+
+        var chart = Assert.Single(body.RootElement.GetProperty("charts").EnumerateArray());
+        Assert.Equal(["currencyCode", "months"], chart.EnumerateObject().Select(property => property.Name));
+        var month = Assert.Single(chart.GetProperty("months").EnumerateArray());
+        Assert.Equal(["month", "total", "delta"], month.EnumerateObject().Select(property => property.Name));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Owned_available_amounts_take_precedence_over_balances()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var loan = await CreateAccountAsync(client, "A loan");
@@ -78,9 +88,6 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
         Assert.Equal("100.50", month.Total);
         // The loan's negative balance counted as zero the month before.
         Assert.Equal("80.50", month.Delta);
-        Assert.Equal(
-            [new Value(loan, "80.50", "-500.00"), new Value(savings, null, "20.00")],
-            month.Accounts);
     }
 
     [Fact]

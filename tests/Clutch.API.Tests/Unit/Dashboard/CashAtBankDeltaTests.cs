@@ -8,8 +8,7 @@ public sealed class CashAtBankDeltaTests
     private static readonly Guid Second = Guid.Parse("00000000-0000-0000-0000-000000000002");
     private static readonly DateOnly AsOf = new(2026, 5, 20);
 
-    private static CashAccount Account(Guid id, string description = "Everyday", string currency = "AUD") =>
-        new(id, description, currency);
+    private static CashAccount Account(Guid id, string currency = "AUD") => new(id, currency);
 
     private static CashBalance Balance(Guid id, int month, int day, decimal amount, int sequence = 1) =>
         new(id, new DateOnly(2026, month, day), sequence, amount);
@@ -42,7 +41,7 @@ public sealed class CashAtBankDeltaTests
         var chart = Single(
             [Balance(First, 1, 5, 100m), Balance(Second, 1, 6, 80m), Balance(First, 2, 5, 150m), Balance(Second, 2, 6, 60m)],
             null,
-            Account(First), Account(Second, "Savings"));
+            Account(First), Account(Second));
 
         Assert.Equal(30m, chart.Months[0].Delta);
         Assert.Equal(210m, chart.Months[0].Total);
@@ -62,11 +61,10 @@ public sealed class CashAtBankDeltaTests
         var chart = Single(
             [Balance(First, 1, 10, 100m), Balance(Second, 2, 10, 10_000m)],
             null,
-            Account(First), Account(Second, "New"), Account(Guid.NewGuid(), "Empty"));
+            Account(First), Account(Second), Account(Guid.NewGuid()));
 
         Assert.Equal(10_000m, chart.Months[0].Delta);
-        Assert.Equal(3, chart.Accounts.Count);
-        Assert.Equal(3, chart.Months[0].Accounts.Count);
+        Assert.Equal(10_100m, chart.Months[0].Total);
     }
 
     [Fact]
@@ -87,7 +85,6 @@ public sealed class CashAtBankDeltaTests
 
         Assert.Equal([(4, 10m)], Deltas(chart));
         Assert.Equal(110m, chart.Months[0].Total);
-        Assert.Null(chart.Months[0].Accounts[0].AvailableBalance);
     }
 
     [Fact]
@@ -96,12 +93,10 @@ public sealed class CashAtBankDeltaTests
         var chart = Single(
             [Balance(First, 3, 1, 100m), Balance(Second, 3, 1, -40m), Balance(Second, 4, 1, -90m)],
             null,
-            Account(First), Account(Second, "Loan"));
+            Account(First), Account(Second));
 
         Assert.Equal(0m, chart.Months[0].Delta);
         Assert.Equal(100m, chart.Months[0].Total);
-        // The recorded balance is still reported.
-        Assert.Equal(-90m, chart.Months[0].Accounts[1].Balance);
     }
 
     [Fact]
@@ -136,17 +131,15 @@ public sealed class CashAtBankDeltaTests
         Assert.Empty(CashAtBankDelta.Calculate([], [], [], AsOf));
 
     [Fact]
-    public void Currencies_are_charted_separately_ordered_by_code_and_accounts_by_description()
+    public void Currencies_are_charted_separately_ordered_by_code()
     {
-        var third = Guid.NewGuid();
         var charts = CashAtBankDelta.Calculate(
-            [Account(First, "Zed", "USD"), Account(Second, "Beta"), Account(third, "Alpha")],
+            [Account(First, "USD"), Account(Second)],
             [Balance(First, 1, 1, 7m), Balance(Second, 3, 1, 5m)],
             [],
             AsOf);
 
         Assert.Equal(["AUD", "USD"], charts.Select(chart => chart.CurrencyCode));
-        Assert.Equal(["Alpha", "Beta"], charts[0].Accounts.Select(account => account.Description));
         Assert.Equal([4], charts[0].Months.Select(month => month.Month.Month));
         Assert.Equal([2, 3, 4], charts[1].Months.Select(month => month.Month.Month));
     }
@@ -175,16 +168,13 @@ public sealed class CashAtBankDeltaTests
     }
 
     [Fact]
-    public void Each_account_reports_its_latest_available_amount_and_balance_or_none()
+    public void Each_account_counts_its_latest_available_amount_else_its_latest_balance()
     {
         var chart = Single(
             [Balance(First, 1, 5, 100m), Balance(Second, 1, 5, 40m), Balance(First, 2, 5, 110m)],
             [Available(First, 1, 20, 300m), Available(First, 2, 20, 320m)],
-            Account(First, "Alpha"), Account(Second, "Beta"));
+            Account(First), Account(Second));
 
-        Assert.Equal(
-            [new CashAccountValue(First, 320m, 110m), new CashAccountValue(Second, null, 40m)],
-            chart.Months[0].Accounts);
         Assert.Equal(360m, chart.Months[0].Total);
         Assert.Equal(20m, chart.Months[0].Delta);
     }

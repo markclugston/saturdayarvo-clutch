@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { CashAtBankDeltaChart } from './CashAtBankDeltaChart'
@@ -59,89 +59,17 @@ describe('CashAtBankDeltaChart long amounts', () => {
   })
 })
 
-describe('CashAtBankDeltaChart hover panel', () => {
-  const panel = () => screen.queryByRole('tooltip')
-
-  it('shows the month, delta and a line per account on hover, with "-" for a missing value', async () => {
+describe('CashAtBankDeltaChart without a hover panel', () => {
+  it('shows nothing on hover or keyboard focus', async () => {
     const user = userEvent.setup()
     render(<CashAtBankDeltaChart chart={chartOf(['50.00'])} />)
 
     await user.hover(bars()[0]!)
-
-    const shown = within(panel()!)
-    expect(shown.getByText('Jan 2024')).toBeInTheDocument()
-    expect(shown.getByText('+$50.00')).toBeInTheDocument()
-    expect(shown.getAllByRole('group').map((line) => line.textContent)).toEqual([
-      'Everyday Available Balance - Balance $100.00',
-      'Home Loan Available Balance $50.00 Balance -$500.00',
-    ])
-    expect(bars()[0]).toHaveAccessibleDescription(/Home Loan/)
-
-    await user.unhover(bars()[0]!)
-    expect(panel()).not.toBeInTheDocument()
-  })
-
-  it('shows on keyboard focus and is dismissed with Escape or by moving away', async () => {
-    const user = userEvent.setup()
-    render(<CashAtBankDeltaChart chart={chartOf(['50.00', '10.00'])} />)
-
-    await user.tab()
-    expect(panel()).toHaveTextContent('Feb 2024')
-    await user.keyboard('{Escape}')
-    expect(panel()).not.toBeInTheDocument()
-    await user.tab()
-    expect(panel()).toHaveTextContent('Jan 2024')
-    await user.tab()
-    expect(panel()).not.toBeInTheDocument()
-  })
-
-  it('stays for the focused bar when focusing it scrolls the plot', async () => {
-    const user = userEvent.setup()
-    render(<CashAtBankDeltaChart chart={chartOf(['50.00', '10.00'])} />)
-
-    await user.tab()
-    fireEvent.scroll(document.querySelector('[data-part="scroller"]')!)
-
-    expect(panel()).toHaveTextContent('Feb 2024')
-  })
-
-  it('scrolls a long panel with the arrow keys while its bar has focus', async () => {
-    const user = userEvent.setup()
-    render(<CashAtBankDeltaChart chart={chartOf(['50.00'])} />)
     await user.tab()
 
-    await user.keyboard('{ArrowDown}{ArrowDown}')
-    expect(panel()!.scrollTop).toBe(80)
-    await user.keyboard('{ArrowUp}')
-    expect(panel()!.scrollTop).toBe(40)
-  })
-
-  it('lets a panel that scrolls take focus, and returns to its bar on Escape', async () => {
-    const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')!
-    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get: () => 500 })
-    try {
-      const user = userEvent.setup()
-      render(<CashAtBankDeltaChart chart={chartOf(['50.00'])} />)
-      await user.tab()
-
-      await user.tab()
-      expect(panel()).toHaveFocus()
-      await user.keyboard('{Escape}')
-
-      expect(bars()[0]).toHaveFocus()
-    } finally {
-      Object.defineProperty(Element.prototype, 'scrollHeight', height)
-    }
-  })
-
-  it('is dismissed with Escape while only hovered', async () => {
-    const user = userEvent.setup()
-    render(<CashAtBankDeltaChart chart={chartOf(['50.00'])} />)
-
-    await user.hover(bars()[0]!)
-    fireEvent.keyDown(document, { key: 'Escape' })
-
-    expect(panel()).not.toBeInTheDocument()
+    expect(bars()[0]).toHaveFocus()
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(bars()[0]).not.toHaveAttribute('aria-describedby')
   })
 })
 

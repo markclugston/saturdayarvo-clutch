@@ -150,12 +150,6 @@ function AppContent() {
   const signOutMutation = useMutation({
     mutationFn: signOut,
     onSuccess: async () => {
-      setSelectedAccountId(null)
-      setIsImporting(false)
-      setShowAdminSettings(false)
-      setShowCategories(false)
-      setShowMortgages(false)
-      setShowDashboard(true)
       pushPath('/')
       setAssetRoute(null)
       setMode('Light')
@@ -166,13 +160,20 @@ function AppContent() {
     },
   })
 
-  // A persistent notice can name an asset, so it never outlives the sign-in it belongs to.
+  // A persistent notice can name an asset, so it never outlives the sign-in it belongs to. The chosen
+  // page does not either: however the sign-in ended, the next one opens Dashboard, or the URL's page.
   const { clearPersistent } = useToast()
   const signedOut = !userId
     || (sessionQuery.error instanceof ApiError && sessionQuery.error.status === 401)
   useEffect(() => {
     if (signedOut) {
       clearPersistent()
+      setSelectedAccountId(null)
+      setIsImporting(false)
+      setShowAdminSettings(false)
+      setShowCategories(false)
+      setShowMortgages(false)
+      setShowDashboard(true)
     }
   }, [signedOut, clearPersistent])
 
