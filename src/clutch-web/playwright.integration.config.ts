@@ -18,6 +18,7 @@ export default defineConfig({
     'asset-edit-lease.spec.ts',
     'categories-groups.spec.ts',
     'csv-file-configurations.spec.ts',
+    'dashboard.spec.ts',
     'mortgages.spec.ts',
     'theme-selector.spec.ts',
   ],

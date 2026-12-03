@@ -20,6 +20,19 @@ public static class QueryValue
             : throw JsonBody.WrongKind(name, JsonBody.WholeNumberMessage);
     }
 
+    /// <summary>A date, which is sent as yyyy-MM-dd text.</summary>
+    public static DateOnly? Date(string? value, string name)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        return DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : throw JsonBody.WrongKind(name, "Enter a valid date");
+    }
+
     /// <summary>An id, which is sent as text.</summary>
     public static Guid? Identifier(string? value, string name)
     {
