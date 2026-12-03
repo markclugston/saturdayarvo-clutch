@@ -15,7 +15,7 @@ No schema change. Read from existing entities: `Account` (owner, currency), `Tra
 |-------|------|
 | AvailableBalance | `Amount` of the account's `AvailableBalance` with the latest `BalanceDate` ≤ Date, else none. |
 | Balance | `Balance` of the account's transaction with the latest (`TransactionDate`, `Sequence`) ≤ Date whose `Balance` is not null, else none. Transactions without a balance are ignored. |
-| Value | AvailableBalance if present, else Balance, else 0 (FR-004–FR-006). Sign as stored. |
+| Value | AvailableBalance if present (sign as stored), else Balance if not below 0, else 0 (FR-004–FR-006; 046 FR-009). |
 
 ## Cash At Bank Delta Chart (derived, one per currency)
 

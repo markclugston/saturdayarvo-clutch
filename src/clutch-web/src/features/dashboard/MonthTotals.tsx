@@ -36,7 +36,7 @@ function Total({ amount, currencyCode, label, month, testId }: {
   testId: string
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-4 rounded-card bg-chart-panel p-4" data-testid={testId}>
+    <div className="flex min-w-0 flex-wrap items-center gap-4 rounded-card bg-chart-panel px-4 py-2" data-testid={testId}>
       <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-chart-forecast-tint text-chart-forecast">
         <Wallet className="size-6" />
       </span>

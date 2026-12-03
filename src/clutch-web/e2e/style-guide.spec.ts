@@ -2,6 +2,7 @@
 /// <reference lib="dom.iterable" />
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { gotoAccounts, openAccounts } from './fixtures.js'
 
 /*
  * Style-guide compliance states (specs/014-style-guide-compliance/contracts/visual-states.md).
@@ -220,7 +221,8 @@ const cashDelta = {
     accounts: accounts.map(({ id, description }) => ({ id, description })),
     months: Array.from({ length: 30 }, (_, index) => ({
       month: `${2022 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
-      total: '25000.00',
+      // Above, below and at zero, for the balance line (046).
+      total: index % 10 === 9 ? '0.00' : `${index % 7 === 3 ? '-' : ''}${(index % 6 + 1) * 4000}.00`,
       delta: index % 5 === 4 ? '0.00' : `${index % 3 === 1 ? '-' : ''}${(index % 4 + 1) * 1250}.00`,
       accounts: [
         { accountId, availableBalance: '12500.00', balance: '-480000.00' },
@@ -241,6 +243,7 @@ const largeCashDelta = {
     accounts: largeAccountIds.map((id, index) => ({ id, description: `Account ${index + 1}` })),
     months: cashDelta.charts[0]!.months.map((month, index) => ({
       ...month,
+      total: index % 3 === 0 ? '-1250000.00' : '98765432.10',
       delta: index % 2 === 0 ? '100000.00' : '-1250000.00',
       accounts: largeAccountIds.map((id) => ({ accountId: id, availableBalance: '1250000.00', balance: '-4800000.00' })),
     })),
@@ -779,6 +782,18 @@ async function openDashboard(page: Page) {
 
 const cashBars = (page: Page) => page.getByRole('img', { name: /\d{4}:/ })
 
+/** The balance line's points, in the card below the delta chart's (046). */
+const cashPoints = (page: Page) => page.locator('section section')
+  .filter({ has: page.getByRole('heading', { name: 'Cash at Bank (End of Month)', exact: true }) })
+  .getByRole('img', { name: /\d{4}:/ })
+
+async function showCashLine(page: Page) {
+  await openDashboard(page)
+  await cashPoints(page).first().scrollIntoViewIfNeeded()
+  // SC-002: all of the latest 12 months are in view.
+  await expect(cashPoints(page).nth(11)).toBeInViewport({ ratio: 0.99 })
+}
+
 /** Scrolls the content panel until the schedule's row for `period` sits just below the sticky header. */
 async function scrollScheduleTo(page: Page, period: number) {
   const table = timelineGroup(page).getByRole('table')
@@ -849,7 +864,8 @@ const states: StateDef[] = [
     name: 'dashboard-empty', mock: { dashboard: 'empty' },
     reach: async (page) => {
       await openDashboard(page)
-      await expect(page.getByText('There are no accounts to chart yet.')).toBeVisible()
+      await expect(page.getByText('There are no accounts to chart yet.')).toHaveCount(2)
+      await expect(page.getByText('There are no accounts to chart yet.').last()).toBeVisible()
     },
   },
   {
@@ -880,6 +896,26 @@ const states: StateDef[] = [
       const panel = page.getByRole('tooltip')
       await expect(panel).toBeVisible()
       expect(await panel.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+    },
+  },
+  {
+    name: 'dashboard-line', mock: signedIn,
+    reach: async (page) => { await showCashLine(page) },
+  },
+  {
+    name: 'dashboard-line-hover', mock: signedIn,
+    reach: async (page) => {
+      await showCashLine(page)
+      await cashPoints(page).first().hover()
+      await expect(page.getByRole('tooltip')).toBeVisible()
+    },
+  },
+  {
+    name: 'dashboard-line-large', mock: { dashboard: 'large' },
+    reach: async (page) => {
+      await showCashLine(page)
+      await cashPoints(page).nth(1).hover()
+      await expect(page.getByRole('tooltip')).toContainText('$98,765,432.10')
     },
   },
   {
@@ -1629,6 +1665,8 @@ async function runChecks(page: Page, name: string, theme: Theme) {
 async function reachState(page: Page, state: StateDef, theme: Theme) {
   const mock = await mockApi(page, { ...state.mock, theme })
   await page.goto('/')
+  // Dashboard is the landing page (046): other signed-in states start from Accounts.
+  if ((state.mock?.session ?? 'ok') === 'ok' && !state.name.startsWith('dashboard')) await openAccounts(page)
   await state.reach(page, mock)
   if (state.manualDark && theme === 'Dark') await forceDark(page)
   else if (!state.manualDark) await expectTheme(page, theme)
@@ -1642,6 +1680,28 @@ for (const theme of ['Light', 'Dark'] as const) {
       await runChecks(page, state.name, theme)
     })
   }
+}
+
+// 046 FR-011: both cards fill the content panel without vertical scrolling. 919 px is about what Chrome
+// leaves of a 1920×1080 screen once the tabs, address bar and taskbar are taken off.
+for (const theme of ['Light', 'Dark'] as const) {
+  test(`dashboard fills a 1920×1080 screen without vertical scrolling [${theme}]`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 919 })
+    await reachState(page, states.find((state) => state.name === 'dashboard-chart')!, theme)
+    await expect(cashPoints(page).first()).toBeVisible()
+    for (const height of [919, 1050, 919]) {
+      await page.setViewportSize({ width: 1920, height })
+      // The room left under the last card, inside the panel's padding; negative would mean scrolling.
+      await expect.poll(() => page.getByRole('main').evaluate((main) => {
+        const bottom = main.querySelector('section section:last-of-type')!.getBoundingClientRect().bottom
+        const edge = main.getBoundingClientRect().top + main.clientHeight - parseFloat(getComputedStyle(main).paddingBottom)
+        const gap = edge - bottom
+        return main.scrollHeight <= main.clientHeight && gap >= 0 && gap < 4
+      })).toBe(true)
+    }
+    await expect(cashPoints(page).first()).toBeInViewport({ ratio: 1 })
+    if (process.env.FIT_SCREENSHOT) await page.screenshot({ path: `${process.env.FIT_SCREENSHOT}/fit-${theme}.png` })
+  })
 }
 
 // 023: the Bank Schedule line, framed on the chart itself (the page screenshots clip it below the fold).
@@ -2117,7 +2177,7 @@ for (const theme of ['Light', 'Dark'] as const) {
   for (const list of pinnedLists) {
     const open = async (page: Page, options: Partial<Mock> = {}) => {
       await mockApi(page, { theme, longLists: true, ...options })
-      await page.goto('/')
+      await gotoAccounts(page)
       await list.open(page)
       await expectTheme(page, theme)
     }
@@ -2379,7 +2439,7 @@ for (const theme of ['Light', 'Dark'] as const) {
   test(`assets totals are seen only at the end of the list [${theme}]`, async ({ page }) => {
     const list = pinnedLists.find((item) => item.name === 'assets')!
     await mockApi(page, { theme, longLists: true })
-    await page.goto('/')
+    await gotoAccounts(page)
     await list.open(page)
     const total = page.getByRole('row', { name: /^Total AUD/ })
     const { start, end } = await pinnedRange(page, list)
@@ -2396,7 +2456,7 @@ for (const theme of ['Light', 'Dark'] as const) {
   test(`transactions Load More is reached at the end and adds rows without moving [${theme}]`, async ({ page }) => {
     const list = pinnedLists.find((item) => item.name === 'transactions')!
     await mockApi(page, { theme, longLists: true, morePages: true })
-    await page.goto('/')
+    await gotoAccounts(page)
     await list.open(page)
     const table = listTable(page, list)
     const loadMore = page.getByRole('button', { name: 'Load More' })
@@ -2655,7 +2715,7 @@ test('mortgages schedule stays where it is scrolled to', async ({ page }) => {
 for (const theme of ['Light', 'Dark'] as const) {
   test(`surface lightness [${theme}]`, async ({ page }) => {
     await mockApi(page, { theme })
-    await page.goto('/')
+    await gotoAccounts(page)
     await expectTheme(page, theme)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await settle(page)
@@ -2724,7 +2784,7 @@ for (const theme of ['Light', 'Dark'] as const) {
   const open = async (page: Page, width: number) => {
     await page.setViewportSize({ width, height: 900 })
     await mockApi(page, { theme })
-    await page.goto('/')
+    await gotoAccounts(page)
     await openAccountDetails(page)
     await expectTheme(page, theme)
     await settle(page)
@@ -2788,7 +2848,7 @@ for (const theme of ['Light', 'Dark'] as const) {
 test('account screens are left aligned: accounts capped, details and import full width', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 })
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
 
   const expectLeftAligned = async (name: string, width: 'readable' | 'full') => {
     const panel = page.getByRole('main')
@@ -2827,7 +2887,7 @@ for (const theme of ['Light', 'Dark'] as const) {
     test(`header logo and controls do not overlap at ${width} px${suffix} [${theme}]`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await mockApi(page, { theme, themeLoadFails })
-      await page.goto('/')
+      await gotoAccounts(page)
       if (themeLoadFails) {
         // A failed load leaves Light active, so Dark is applied by hand.
         await expect(page.getByText('Your saved theme could not be loaded.')).toBeVisible()
@@ -2911,7 +2971,7 @@ test.describe('Persistent toasts (029)', () => {
     test(`regular toasts sit above the persistent one at the toast edge at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await mockApi(page, { theme: 'Light', asset: 'expiring' })
-      await page.goto('/')
+      await gotoAccounts(page)
       await showBothToastStacks(page)
 
       const regular = (await regularToasts(page).getByRole('status').boundingBox())!
@@ -2939,7 +2999,7 @@ test.describe('Mortgages layout and motion', () => {
     await mockApi(page, { theme: 'Light' })
     for (const width of [1280, 320]) {
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/')
+      await gotoAccounts(page)
       await openMortgages(page)
       await page.getByRole('button', { name: 'Add Mortgage' }).click()
       await fillNewMortgage(page)
@@ -2971,7 +3031,7 @@ test.describe('Mortgages layout and motion', () => {
     test(`with 10 mortgages the tab strip scrolls within itself at ${width} px and the page does not scroll sideways`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await mockApi(page, { theme: 'Light', mortgages: 'many' })
-      await page.goto('/')
+      await gotoAccounts(page)
       await openMortgages(page)
       const strip = page.getByRole('navigation', { name: 'Mortgages' }).getByRole('list')
       await expect(page.getByRole('button', { name: 'Add Mortgage' })).toBeAttached()
@@ -2989,7 +3049,7 @@ test.describe('Mortgages layout and motion', () => {
     for (const width of [320, 1280]) {
       // Taller than before: the locked Disbursal Date shows a hint (021), which lengthens Details.
       await page.setViewportSize({ width, height: 1000 })
-      await page.goto('/')
+      await gotoAccounts(page)
       await openMortgages(page)
       const group = timelineGroup(page)
       await expect(group).toHaveCount(1)
@@ -3027,7 +3087,7 @@ test.describe('Mortgages layout and motion', () => {
 
   test('the switch tooltip stays while the pointer is over it and Escape dismisses it (SC 1.4.13)', async ({ page }) => {
     await mockApi(page, { theme: 'Light' })
-    await page.goto('/')
+    await gotoAccounts(page)
     await openMortgages(page)
     const button = page.getByRole('button', { name: 'Show Amortization Schedule' })
     await button.hover()
@@ -3045,7 +3105,7 @@ test.describe('Mortgages layout and motion', () => {
 
   test('the tooltip has no motion under reduced motion', async ({ page }) => {
     await mockApi(page, { theme: 'Light' })
-    await page.goto('/')
+    await gotoAccounts(page)
     await openMortgages(page)
     await page.getByRole('button', { name: 'Show Amortization Schedule' }).hover()
     const tooltip = timelineTooltip(page)
@@ -3063,7 +3123,7 @@ test.describe('Mortgages layout and motion', () => {
       }
       new MutationObserver(record).observe(document, { childList: true, subtree: true })
     })
-    await page.goto('/')
+    await gotoAccounts(page)
     await openMortgages(page)
 
     await expect(timelineGroup(page).getByRole('img', { name: /balance over time/i })).toBeVisible({ timeout: 4000 })
@@ -3081,7 +3141,7 @@ test.describe('Mortgages layout and motion', () => {
     test(`Interest Rates: value and button layout, 60-row dialog scrolling and focus at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 })
       await mockApi(page, { theme: 'Light', mortgages: 'rates' })
-      await page.goto('/')
+      await gotoAccounts(page)
       await openMortgages(page)
       const form = page.getByRole('form', { name: 'Details' })
 
@@ -3152,7 +3212,7 @@ test.describe('Mortgages layout and motion', () => {
     test(`System theme: the Interest Rates dialog passes the checks with an emulated ${scheme} scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await mockApi(page, { theme: 'System' })
-      await page.goto('/')
+      await gotoAccounts(page)
       await openMortgages(page)
       await openRateDialog(page)
       await expectTheme(page, scheme === 'dark' ? 'Dark' : 'Light')
@@ -3164,7 +3224,7 @@ test.describe('Mortgages layout and motion', () => {
     test(`System theme follows an emulated ${scheme} colour scheme on the Mortgages screen`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await mockApi(page, { theme: 'System' })
-      await page.goto('/')
+      await gotoAccounts(page)
       await openMortgages(page)
       await expect(page.getByRole('heading', { name: 'Details' })).toBeVisible()
       await expectTheme(page, scheme === 'dark' ? 'Dark' : 'Light')

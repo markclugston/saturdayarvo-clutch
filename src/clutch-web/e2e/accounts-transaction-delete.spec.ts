@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton, openAccounts } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 // A row's delete button is named for its transaction: "Delete {description}, {date}" (031 FR-005).
@@ -185,6 +185,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `delete-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await createAccountWithTransactions(page, `Delete journey ${Date.now()}`)
 
@@ -226,6 +227,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `cancel-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await createAccountWithTransactions(page, `Cancel journey ${Date.now()}`)
 
@@ -246,6 +248,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `escape-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await createAccountWithTransactions(page, `Escape journey ${Date.now()}`)
 
@@ -267,6 +270,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `empty-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await createAccountWithTransactions(page, `Empty journey ${Date.now()}`)
 
@@ -292,6 +296,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `busy-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await createAccountWithTransactions(page, `Busy journey ${Date.now()}`)
 
@@ -320,6 +325,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `reimport-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await createAccountWithTransactions(page, `Reimport journey ${Date.now()}`)
 
@@ -341,6 +347,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, email)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     const description = `Close journey ${Date.now()}`
     await createAccountWithTransactions(page, description)
@@ -353,6 +360,7 @@ test.describe('delete imported transaction', () => {
     await signIn(reopened, email)
     const reopenedPage = await reopened.newPage()
     await reopenedPage.goto(baseUrl)
+    await openAccounts(reopenedPage)
     await expect(reopenedPage.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await openAccountFromList(reopenedPage, description)
     await expect(reopenedPage.getByTitle('Delete me first')).toBeVisible()
@@ -367,6 +375,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `concurrent-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     const description = `Concurrent journey ${Date.now()}`
     await createAccountWithTransactions(page, description)
@@ -377,6 +386,7 @@ test.describe('delete imported transaction', () => {
 
     const otherTab = await context.newPage()
     await otherTab.goto(baseUrl)
+    await openAccounts(otherTab)
     await expect(otherTab.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await openAccountFromList(otherTab, description)
     await expect(otherTab.getByTitle('Delete me first')).toBeVisible()
@@ -403,6 +413,7 @@ test.describe('delete imported transaction', () => {
     for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport)
       await page.goto(baseUrl)
+      await openAccounts(page)
       await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
       await createAccountWithTransactions(page, `Keyboard ${viewport.width} ${Date.now()}`)
 
@@ -443,6 +454,7 @@ test.describe('delete imported transaction', () => {
     await registerAndSignIn(context, `system-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await createAccountWithTransactions(page, `System theme ${Date.now()}`)
 
@@ -474,6 +486,7 @@ test.describe('delete imported transaction', () => {
       for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport)
         await page.goto(baseUrl)
+        await openAccounts(page)
         await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
         await selectAndExpectTheme(page, scheme === 'dark' ? 'Dark' : 'Light')
         await createAccountWithTransactions(page, `Axe ${scheme} ${viewport.width} ${Date.now()}`)
@@ -496,6 +509,7 @@ test.describe('delete imported transaction', () => {
       await registerAndSignIn(context, `contrast-${scheme}-${randomUUID()}@example.test`)
       const page = await context.newPage()
       await page.goto(baseUrl)
+      await openAccounts(page)
       await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
       await selectAndExpectTheme(page, scheme === 'dark' ? 'Dark' : 'Light')
       await createAccountWithTransactions(page, `Contrast ${scheme} ${Date.now()}`)

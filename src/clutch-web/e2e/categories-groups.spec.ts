@@ -1,6 +1,6 @@
 ﻿import AxeBuilder from '@axe-core/playwright'
 import { randomUUID } from 'node:crypto'
-import { test, expect } from './fixtures.js'
+import { test, expect, gotoAccounts } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 
@@ -29,7 +29,7 @@ test('categories journey: create, nest, rename, reload, themes and delete', asyn
     const list = () => page.getByRole('group', { name: 'Groups and categories' })
     const item = (name: string) => list().getByText(name, { exact: true })
 
-    await page.goto('/')
+    await gotoAccounts(page)
     await page.getByRole('button', { name: 'Categories' }).click()
     await expect(page.getByRole('heading', { name: 'Categories and Groups' })).toBeVisible()
     await expect(page.getByText(/no groups or categories yet/i)).toBeVisible()

@@ -50,6 +50,10 @@ vi.mock('@/features/accounts/AccountsPage', () => ({
   },
 }))
 
+vi.mock('@/features/dashboard/DashboardPage', () => ({
+  DashboardPage: () => <h1>Dashboard</h1>,
+}))
+
 vi.mock('@/features/categories/CategoriesPage', () => ({
   CategoriesPage: () => <h1>Categories and Groups</h1>,
 }))
@@ -107,7 +111,8 @@ describe('page content failures', () => {
 
   it('keeps the header and navigation when a page fails', async () => {
     failing.accounts = true
-    await renderSignedIn()
+    const user = await renderSignedIn()
+    await user.click(screen.getByRole('button', { name: 'Accounts' }))
 
     expect(within(screen.getByRole('main')).getByRole('alert'))
       .toHaveTextContent('This content could not be displayed.')

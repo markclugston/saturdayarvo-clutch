@@ -91,15 +91,36 @@ public sealed class CashAtBankDeltaTests
     }
 
     [Fact]
-    public void Negative_balances_keep_their_sign()
+    public void A_negative_balance_without_an_available_amount_counts_as_zero()
     {
         var chart = Single(
             [Balance(First, 3, 1, 100m), Balance(Second, 3, 1, -40m), Balance(Second, 4, 1, -90m)],
             null,
             Account(First), Account(Second, "Loan"));
 
-        Assert.Equal(-50m, chart.Months[0].Delta);
-        Assert.Equal(10m, chart.Months[0].Total);
+        Assert.Equal(0m, chart.Months[0].Delta);
+        Assert.Equal(100m, chart.Months[0].Total);
+        // The recorded balance is still reported.
+        Assert.Equal(-90m, chart.Months[0].Accounts[1].Balance);
+    }
+
+    [Fact]
+    public void A_loan_counts_only_its_redraw_once_it_has_an_available_amount()
+    {
+        var chart = Single(
+            [Balance(First, 2, 1, -500m), Balance(First, 4, 1, -450m)],
+            [Available(First, 3, 15, 80m)]);
+
+        Assert.Equal([(3, 80m), (4, 0m)], Deltas(chart));
+        Assert.Equal([80m, 80m], chart.Months.Select(month => month.Total));
+    }
+
+    [Fact]
+    public void A_negative_available_amount_keeps_its_sign()
+    {
+        var chart = Single([Balance(First, 3, 1, 100m)], [Available(First, 4, 1, -25m)]);
+
+        Assert.Equal(-25m, chart.Months[0].Total);
     }
 
     [Fact]

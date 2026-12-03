@@ -76,7 +76,8 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
         var month = Assert.Single(Assert.Single((await ReadAsync(client)).Charts).Months);
 
         Assert.Equal("100.50", month.Total);
-        Assert.Equal("580.50", month.Delta);
+        // The loan's negative balance counted as zero the month before.
+        Assert.Equal("80.50", month.Delta);
         Assert.Equal(
             [new Value(loan, "80.50", "-500.00"), new Value(savings, null, "20.00")],
             month.Accounts);

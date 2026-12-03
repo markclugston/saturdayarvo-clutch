@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
-import { enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
+import { enterSignedConfiguration, saveAndReviewButton, gotoAccounts } from './fixtures.js'
 import AxeBuilder from '@axe-core/playwright'
 
 test.skip(!process.env.CLUTCH_E2E_RESOURCE_NAME, 'Run with playwright.active-import.config.ts for isolated API/SQL Server.')
@@ -136,7 +136,7 @@ for (const restored of [false, true]) {
   })
 }
 async function openImport(page: Page, description: string) {
-  await page.goto('/')
+  await gotoAccounts(page)
   await page.getByRole('button', { name: new RegExp(description) }).click()
   const actionAt = Date.now()
   await page.getByRole('button', { name: 'Import Transactions', exact: true }).click()

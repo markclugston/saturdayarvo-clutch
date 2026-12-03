@@ -35,3 +35,17 @@ export const saveAndReviewButton = (page: Page) =>
   page.getByRole('button', { name: 'Save Configuration & Review Import', exact: true })
 
 export { expect }
+
+/** Dashboard is the landing page (046), so journeys that start on Accounts go there as a user would. */
+export async function openAccounts(page: Page) {
+  const accounts = page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts', exact: true })
+  await accounts.click()
+  // Leave the navigation collapsed and unfocused, as it is on arrival.
+  await accounts.blur()
+  await page.mouse.move(600, 400)
+}
+
+export async function gotoAccounts(page: Page) {
+  await page.goto('/')
+  await openAccounts(page)
+}

@@ -22,7 +22,7 @@ public sealed record CashDeltaChart(
     IReadOnlyList<CashAccount> Accounts,
     IReadOnlyList<CashDeltaMonth> Months);
 
-// Pure month-end and delta calculation (044 data-model.md). Balances are read, never calculated from amounts.
+// Pure month-end and delta calculation (044 data-model.md; 046 FR-009). Balances are read, never calculated from amounts.
 public static class CashAtBankDelta
 {
     // One chart per currency, ordered by code. asOf's month has not ended, so it is not charted.
@@ -89,7 +89,7 @@ public static class CashAtBankDelta
                     account.Available.ValueAt(end),
                     account.Balances.ValueAt(end)))
                 .ToList();
-            var total = values.Sum(value => value.AvailableBalance ?? value.Balance ?? 0m);
+            var total = values.Sum(Counted);
             if (previous is { } prior)
             {
                 months.Add(new CashDeltaMonth(month, total, total - prior, values));
@@ -100,6 +100,10 @@ public static class CashAtBankDelta
 
         return months;
     }
+
+    // A negative balance with no available amount is a loan: only its redraw, the available amount, is cash.
+    private static decimal Counted(CashAccountValue value) =>
+        value.AvailableBalance ?? Math.Max(value.Balance ?? 0m, 0m);
 
     // Date-ordered points read forwards: each call must ask for a later date than the last.
     private sealed class Series(IReadOnlyList<(DateOnly Date, decimal Value)> points)

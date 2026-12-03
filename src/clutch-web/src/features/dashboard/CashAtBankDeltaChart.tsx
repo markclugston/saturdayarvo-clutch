@@ -2,44 +2,16 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import type { CashDeltaChart, CashDeltaMonth } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { cn } from '@/lib/utils'
+import { amountAxis, LEVEL_ROOM, MIN_MONTH_WIDTH, MONTH_WIDTH_CLASS, PLOT_HEIGHT, signedAmount, tickFormat } from './chartAxis'
 import { monthText } from './monthText'
 
-/** Pixel heights: the plot, and the room above and below its range for level amounts. */
-const PLOT_HEIGHT = 216
-const LEVEL_ROOM = 24
-/** About how many steps the amount axis has. */
-const TARGET_STEPS = 4
-/** A month is never narrower than its label. Amounts are about this wide a character. */
+/** Amounts are about this wide a character. */
 const CHARACTER_WIDTH = 6.6
-const MIN_MONTH_WIDTH = 64
-/** `+$50.00`, `−$30.00` or `$0.00`: the direction never depends on colour. */
-function signedAmount(amount: string, currencyCode: string): string {
-  const value = Number(amount)
-  const unsigned = formatCurrencyAmount(amount.replace(/^-/, ''), currencyCode)
-  return value > 0 ? `+${unsigned}` : value < 0 ? `−${unsigned}` : unsigned
-}
-
-type Axis = { ticks: number[], y: (value: number) => number }
-
-/** Round ticks (1, 2 or 5 times a power of ten) covering zero and every delta. */
-function amountAxis(values: number[], plotTop: number): Axis {
-  const lowest = Math.min(0, ...values)
-  const highest = Math.max(0, ...values)
-  const rough = (highest - lowest || 1) / TARGET_STEPS
-  const magnitude = 10 ** Math.floor(Math.log10(rough))
-  const step = ([1, 2, 5, 10].find((factor) => factor * magnitude >= rough) ?? 10) * magnitude
-  const first = Math.floor(lowest / step)
-  const last = Math.max(Math.ceil(highest / step), first + 1)
-  const ticks = Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step)
-  const y = (value: number) =>
-    plotTop + PLOT_HEIGHT - (PLOT_HEIGHT * (value - first * step)) / ((last - first) * step)
-  return { ticks, y }
-}
 
 type Shown = { index: number, left: number }
 
 /** One bar per month, newest on the left; 12 fill the plot and older months scroll to the right. */
-export function CashAtBankDeltaChart({ chart }: { chart: CashDeltaChart }) {
+export function CashAtBankDeltaChart({ chart, plotHeight = PLOT_HEIGHT }: { chart: CashDeltaChart, plotHeight?: number }) {
   const { currencyCode } = chart
   const months = [...chart.months].reverse()
   const id = useId()
@@ -55,16 +27,9 @@ export function CashAtBankDeltaChart({ chart }: { chart: CashDeltaChart }) {
   )
   const upright = longest > Math.max(MIN_MONTH_WIDTH, plotWidth / 12)
   const room = upright ? Math.ceil(longest) + 8 : LEVEL_ROOM
-  const height = PLOT_HEIGHT + 2 * room
-  const axis = amountAxis(months.map((month) => Number(month.delta)), room)
-  const tickText = new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency: currencyCode,
-    currencyDisplay: 'narrowSymbol',
-    notation: 'compact',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })
+  const height = plotHeight + 2 * room
+  const axis = amountAxis(months.map((month) => Number(month.delta)), room, plotHeight)
+  const tickText = tickFormat(currencyCode)
   const zeroY = axis.y(0)
   const active = shown ? months[shown.index] : undefined
 
@@ -169,7 +134,8 @@ export function CashAtBankDeltaChart({ chart }: { chart: CashDeltaChart }) {
                 aria-describedby={shown?.index === index ? `${id}panel` : undefined}
                 aria-label={`${monthText(month.month)}: ${amount}`}
                 className={cn(
-                  'shrink-0 basis-[max(calc(100%/12),var(--month-width))] rounded-control focus-visible:focus-ring focus-visible:[outline-offset:-2px]',
+                  MONTH_WIDTH_CLASS,
+                  'rounded-control focus-visible:focus-ring focus-visible:[outline-offset:-2px]',
                 )}
                 data-part="month"
                 key={month.month}

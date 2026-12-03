@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
@@ -14,6 +14,8 @@ vi.mock('@/lib/api/client', async (importActual) => ({
 function respond(charts: unknown[]) {
   vi.mocked(apiRequest).mockResolvedValue({ charts } as never)
 }
+
+const card = (title: string) => within(screen.getByRole('heading', { level: 2, name: title }).closest('section')!)
 
 const cardTitles = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
 
@@ -86,16 +88,17 @@ describe('DashboardPage', () => {
     respond([])
     renderWithQueryClient(<DashboardPage />)
 
-    expect(await screen.findByText('There are no accounts to chart yet.')).toBeInTheDocument()
-    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)'])
+    expect(await screen.findAllByText('There are no accounts to chart yet.')).toHaveLength(2)
+    expect(cardTitles()).toEqual(['Cash at Bank Delta (End of Month)', 'Cash at Bank (End of Month)'])
   })
 
   it('says there are not yet two month ends of data', async () => {
     respond([chartOf([])])
     renderWithQueryClient(<DashboardPage />)
 
-    expect(await screen.findByText('The chart appears once there are two month ends of data.'))
-      .toBeInTheDocument()
+    expect(await screen.findAllByText('The chart appears once there are two month ends of data.'))
+      .toHaveLength(2)
+    expect(cardTitles()).toEqual(['Cash at Bank Delta (End of Month)', 'Cash at Bank (End of Month)'])
   })
 
   it('titles a single chart without a currency code', async () => {
@@ -103,15 +106,32 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)'])
+    expect(cardTitles()).toEqual(['Cash at Bank Delta (End of Month)', 'Cash at Bank (End of Month)'])
   })
 
-  it('gives each currency its own card named by code', async () => {
+  it('puts the line card, without totals boxes, below the delta card', async () => {
+    respond([chartOf(['50.00'])])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    const line = card('Cash at Bank (End of Month)')
+    expect(line.getByRole('img', { name: 'Jan 2024: $150.00' })).toBeInTheDocument()
+    expect(line.queryByTestId('last-month-total')).not.toBeInTheDocument()
+    expect(card('Cash at Bank Delta (End of Month)').getByTestId('last-month-total')).toBeInTheDocument()
+  })
+
+  it('gives each currency its own delta and line cards named by code', async () => {
     respond([chartOf(['50.00']), chartOf([], 'JPY')])
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual(['Cash at Bank (End of Month) (AUD)', 'Cash at Bank (End of Month) (JPY)'])
-    expect(screen.getByText('The chart appears once there are two month ends of data.')).toBeInTheDocument()
+    expect(cardTitles()).toEqual([
+      'Cash at Bank Delta (End of Month) (AUD)', 'Cash at Bank (End of Month) (AUD)',
+      'Cash at Bank Delta (End of Month) (JPY)', 'Cash at Bank (End of Month) (JPY)',
+    ])
+    expect(card('Cash at Bank (End of Month) (AUD)').getByRole('img', { name: 'Jan 2024: $150.00' }))
+      .toBeInTheDocument()
+    expect(card('Cash at Bank (End of Month) (JPY)')
+      .getByText('The chart appears once there are two month ends of data.')).toBeInTheDocument()
   })
 })

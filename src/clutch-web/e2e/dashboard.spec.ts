@@ -1,10 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext } from '@playwright/test'
-import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts } from './fixtures.js'
 import { testPassword } from './integration-auth.js'
 
-// 044: the Cash at Bank (End of Month) chart against the real API.
+// 045 delta chart and 046 balance chart against the real API.
 
 // A user of its own: the chart sums every account, so other journeys' accounts must not be in it.
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -22,7 +22,7 @@ function monthStart(back: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-test('shows seeded balances and available amounts as bars, with hover and scroll', async ({ page }) => {
+test('shows seeded balances and available amounts as bars and a line, with hover and scroll', async ({ page }) => {
   const api = page.context().request
   const email = `dashboard-${randomUUID()}@example.test`
   const credentials = { email, password: testPassword }
@@ -47,7 +47,7 @@ test('shows seeded balances and available amounts as bars, with hover and scroll
   }
 
   // The everyday account's balances arrive by import: $100 two months ago, $150 last month, $120 this month.
-  await page.goto('/')
+  await gotoAccounts(page)
   await page.getByRole('button', { name: 'Everyday' }).click()
   await page.getByRole('button', { name: 'Import Transactions' }).click()
   await page.locator('#csv-file').setInputFiles({
@@ -70,8 +70,12 @@ test('shows seeded balances and available amounts as bars, with hover and scroll
 
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
   await page.mouse.move(600, 40)
-  await expect(page.getByRole('heading', { name: 'Cash at Bank (End of Month)' })).toBeVisible()
-  const bars = page.getByRole('img', { name: /\d{4}:/ })
+  const card = (name: string) =>
+    page.locator('section section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  const delta = card('Cash at Bank Delta (End of Month)')
+  const line = card('Cash at Bank (End of Month)')
+  await expect(delta).toBeVisible()
+  const bars = delta.getByRole('img', { name: /\d{4}:/ })
   await expect(bars).toHaveCount(28)
 
   // Newest first, from last month (this one has not ended): +$50 and the loan's +$500, then +$100.
@@ -84,7 +88,7 @@ test('shows seeded balances and available amounts as bars, with hover and scroll
   await expect(bars.nth(0)).toBeInViewport()
   await expect(bars.nth(11)).toBeInViewport()
   await expect(bars.nth(12)).not.toBeInViewport({ ratio: 0.5 })
-  const scroller = page.locator('[data-part="scroller"]')
+  const scroller = delta.locator('[data-part="scroller"]')
   expect(await scroller.evaluate((element) => element.scrollLeft)).toBe(0)
   expect(await scroller.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
 
@@ -101,4 +105,24 @@ test('shows seeded balances and available amounts as bars, with hover and scroll
 
   await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth })
   await expect(bars.nth(27)).toBeInViewport()
+
+  // The line card below: the month-end totals themselves, over the same 28 months.
+  const points = line.getByRole('img', { name: /\d{4}:/ })
+  await expect(points).toHaveCount(28)
+  await expect(points.nth(0)).toHaveAccessibleName(/: \$1,650\.00$/)
+  await expect(points.nth(1)).toHaveAccessibleName(/: \$1,100\.00$/)
+  await expect(points.nth(2)).toHaveAccessibleName(/: \$1,000\.00$/)
+  await expect(points.nth(27)).toHaveAccessibleName(/: \$1,000\.00$/)
+  await points.nth(0).scrollIntoViewIfNeeded()
+  await expect(points.nth(11)).toBeInViewport()
+  await expect(points.nth(12)).not.toBeInViewport({ ratio: 0.5 })
+
+  await points.nth(0).hover()
+  await expect(panel).toHaveText(/^[A-Z][a-z]{2} \d{4}\$1,650\.00$/)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+
+  const lineScroller = line.locator('[data-part="scroller"]')
+  await lineScroller.evaluate((element) => { element.scrollLeft = element.scrollWidth })
+  await expect(points.nth(27)).toBeInViewport()
 })

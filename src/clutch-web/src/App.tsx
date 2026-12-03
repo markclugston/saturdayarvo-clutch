@@ -54,7 +54,8 @@ function AppContent() {
   const [showAdminSettings, setShowAdminSettings] = useState(false)
   const [showCategories, setShowCategories] = useState(false)
   const [showMortgages, setShowMortgages] = useState(false)
-  const [showDashboard, setShowDashboard] = useState(false)
+  // Dashboard is the landing page. An asset URL still opens its own page, which is shown ahead of it.
+  const [showDashboard, setShowDashboard] = useState(true)
   // Null outside Assets. Only the Assets pages have URLs of their own.
   const [assetRoute, setAssetRoute] = useState<AssetRoute | null>(
     () => parseAssetRoute(window.location.pathname),
@@ -64,8 +65,8 @@ function AppContent() {
     shownPath.current = assetRoute ? assetPath(assetRoute) : '/'
   }, [assetRoute])
 
+  // Dashboard stays chosen underneath Assets, so Back to the root URL returns to it.
   function openAssets(route: AssetRoute) {
-    setShowDashboard(false)
     setShowCategories(false)
     setShowMortgages(false)
     setShowAdminSettings(false)
@@ -94,7 +95,6 @@ function AppContent() {
         pushPath(target)
         const route = parseAssetRoute(target)
         if (route) {
-          setShowDashboard(false)
           setShowCategories(false)
           setShowMortgages(false)
           setShowAdminSettings(false)
@@ -155,7 +155,7 @@ function AppContent() {
       setShowAdminSettings(false)
       setShowCategories(false)
       setShowMortgages(false)
-      setShowDashboard(false)
+      setShowDashboard(true)
       pushPath('/')
       setAssetRoute(null)
       setMode('Light')
@@ -238,7 +238,7 @@ function AppContent() {
       key={userId ?? 'anonymous'}
       userId={userId}
       initialPinned={navigationPreference.data?.state === 'Pinned'}
-      dashboardCurrent={showDashboard && !showAdminSettings}
+      dashboardCurrent={showDashboard && !showAssets && !showAdminSettings}
       accountsCurrent={!showDashboard && !showAssets && !showCategories && !showMortgages && !showAdminSettings}
       assetsCurrent={showAssets}
       categoriesCurrent={showCategories && !showMortgages && !showAdminSettings}

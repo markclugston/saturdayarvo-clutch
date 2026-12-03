@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
-import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 
@@ -146,7 +146,7 @@ test('Amortization Schedule view is saved per user and shown on every load witho
     await watchForSwap(context)
 
     const page = await context.newPage()
-    await page.goto('/')
+    await gotoAccounts(page)
     await openMortgages(page)
     await expectView(page, 'Burndown')
 
@@ -213,7 +213,7 @@ test('mortgages journey: add, reload, sign out and in, switch, rename, guard and
     await registerAndSignIn(context, email)
 
     const page = await context.newPage()
-    await page.goto('/')
+    await gotoAccounts(page)
     await openMortgages(page)
     await expect(page.getByText('Please enter your mortgage details')).toHaveCount(1)
     // The schedule's row count is checked below; the view is saved, so it stays after reloads.
@@ -384,7 +384,7 @@ test('mortgage account: linking shows a balance column right of Bank Schedule an
   try {
     await registerAndSignIn(context, `mortgage-account-${randomUUID()}@example.test`)
     const page = await context.newPage()
-    await page.goto('/')
+    await gotoAccounts(page)
 
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts' }).click()
     await page.getByLabel('Account Description').fill('Offset Journey')
@@ -463,7 +463,7 @@ test('burndown boxes, chart callouts and payoff timeline, ahead of and behind sc
   try {
     await registerAndSignIn(context, `payoff-${randomUUID()}@example.test`)
     const page = await context.newPage()
-    await page.goto('/')
+    await gotoAccounts(page)
 
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts' }).click()
     await page.getByLabel('Account Description').fill('Offset Payoff')
@@ -538,7 +538,7 @@ test('calculated bank schedule: values, rate change, invalid edit and burndown l
     expect(created.status(), await created.text()).toBe(201)
 
     const page = await context.newPage()
-    await page.goto('/')
+    await gotoAccounts(page)
     await openMortgages(page)
 
     // Burndown: a plotted line with a value-describing text alternative.
@@ -584,7 +584,7 @@ async function openCalculatedBurndown(browser: import('@playwright/test').Browse
   })
   expect(created.status(), await created.text()).toBe(201)
   const page = await context.newPage()
-  await page.goto('/')
+  await gotoAccounts(page)
   await openMortgages(page)
   const chart = timeline(page).getByRole('img', { name: /balance over time/i })
   await expect(chart.locator('path[data-part="line"]')).toHaveCount(1)

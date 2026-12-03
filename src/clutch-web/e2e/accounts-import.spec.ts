@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts, openAccounts } from './fixtures.js'
 import { randomUUID } from 'node:crypto'
 
 const testPassword = 'Clutch-E2e!Password-2026'
@@ -37,7 +37,7 @@ test('waits for the API to become available before showing sign-in', async ({ pa
     })
   })
 
-  await page.goto('/')
+  await gotoAccounts(page)
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(requests).toBe(2)
@@ -80,7 +80,7 @@ test('switches to account creation using a button without hyperlink controls', a
       contentType: 'application/problem+json',
       body: JSON.stringify({ status: 401, title: 'Authentication required' }),
     }))
-  await page.goto('/')
+  await gotoAccounts(page)
 
   const createAccountButton = page.getByRole('button', { name: 'New Here? Create an Account' })
   await expect(createAccountButton).toBeVisible()
@@ -96,6 +96,7 @@ test('provisions two real API sessions and denies cross-user account access', as
     await registerAndSignIn(ownerContext, `owner-${randomUUID()}@example.test`)
     const ownerPage = await ownerContext.newPage()
     await ownerPage.goto(baseUrl)
+    await openAccounts(ownerPage)
     await expect(ownerPage.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
 
     const description = 'Private browser test account'
@@ -116,6 +117,7 @@ test('provisions two real API sessions and denies cross-user account access', as
     await registerAndSignIn(otherContext, `other-${randomUUID()}@example.test`)
     const otherPage = await otherContext.newPage()
     await otherPage.goto(baseUrl)
+    await openAccounts(otherPage)
     await expect(otherPage.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
 
     const otherUserResponse = await otherContext.request.get(`/api/accounts/${account.id}`)

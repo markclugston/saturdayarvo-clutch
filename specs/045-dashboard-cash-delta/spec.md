@@ -130,7 +130,7 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 ## Assumptions
 
 - Dashboard holds only this chart. The page shown after sign-in stays Accounts.
-- Balances and available amounts are summed with the sign they are stored with; a negative balance reduces the total.
+- Balances and available amounts are summed with the sign they are stored with; a negative balance reduces the total. Superseded for transaction balances by `specs/046-dashboard-cash-balance/spec.md` FR-009; "the page shown after sign-in stays Accounts" is superseded by its FR-010.
 - Currency conversion does not exist, hence FR-010; with one currency there is one chart.
 - On narrow screens fewer than 12 months may be in view, with the rest reached by scrolling.
 - Existing sign-in, account ownership, error format and data fetching behaviour apply unchanged (`docs/code-map.md`).

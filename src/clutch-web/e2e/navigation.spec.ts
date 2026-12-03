@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { gotoAccounts, openAccounts } from './fixtures.js'
 
 const accountId = '550e8400-e29b-41d4-a716-446655440011'
 const account = { id: accountId, description: 'Browser account', currencyCode: 'AUD' }
@@ -128,7 +129,7 @@ async function hasNoHorizontalScroll(page: Page) {
 
 test('shows contrasting current and keyboard focus indicators in both themes and pane states', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   const selector = page.getByRole('combobox', { name: 'Theme' })
 
@@ -198,7 +199,7 @@ test('shows contrasting current and keyboard focus indicators in both themes and
 test('keeps the pane and content usable across viewports and themes', async ({ page }) => {
     test.setTimeout(300_000)
     await mockApi(page)
-    await page.goto('/')
+    await gotoAccounts(page)
     const nav = page.getByRole('navigation', { name: 'Primary' })
     const main = page.getByRole('main')
     const selector = page.getByRole('combobox', { name: 'Theme' })
@@ -340,7 +341,7 @@ test('keeps deeply nested category actions usable beside navigation', async ({ p
   }))
   await page.route('**/api/category-nodes/level-5/deletion-impact', (route) =>
     route.fulfill({ json: { itemCount: 1 } }))
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   await nav.getByRole('button', { name: 'Categories' }).click()
 
@@ -413,7 +414,7 @@ for (const mode of ['Light', 'Dark'] as const) {
       groupName = (route.request().postDataJSON() as { name: string }).name
       return route.fulfill({ json: { id: 'group-1', parentId: null, name: groupName, depth: 0 } })
     })
-    await page.goto('/')
+    await gotoAccounts(page)
     await page.getByRole('combobox', { name: 'Theme' }).selectOption(mode)
 
     const nav = page.getByRole('navigation', { name: 'Primary' })
@@ -510,7 +511,7 @@ for (const mode of ['Light', 'Dark'] as const) {
 
 test('keeps destination controls in the signed-in navigation on every screen', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   const accounts = nav.getByRole('button', { name: 'Accounts' })
   const categories = nav.getByRole('button', { name: 'Categories' })
@@ -534,7 +535,7 @@ test('keeps destination controls in the signed-in navigation on every screen', a
 
 test('expands on hover and collapses on exit without changing destination behavior', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   const accounts = nav.getByRole('button', { name: 'Accounts' })
   const categories = nav.getByRole('button', { name: 'Categories' })
@@ -558,7 +559,7 @@ test('expands on hover and collapses on exit without changing destination behavi
 
 test('shrinks the main section on expand at 1280 and 1920 and restores it on collapse', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   const main = page.getByRole('main')
 
@@ -591,7 +592,7 @@ for (const theme of themes) {
   test(`shrinks content when the keyboard pins the navigation, without clipping, in ${theme.mode} (${theme.scheme} scheme)`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 })
     await mockApi(page)
-    await page.goto('/')
+    await gotoAccounts(page)
     await applyTheme(page, theme)
     const nav = page.getByRole('navigation', { name: 'Primary' })
     const main = page.getByRole('main')
@@ -621,7 +622,7 @@ for (const theme of themes) {
 test('keeps focus and typed input in the page while the navigation expands and collapses', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const field = page.getByLabel('Account Description')
   await field.fill('Typed value')
   await expect(field).toBeFocused()
@@ -644,7 +645,7 @@ test('keeps focus and typed input in the page while the navigation expands and c
 test('settles without oscillating when the pointer repeatedly crosses the navigation edge', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const label = page.getByRole('navigation', { name: 'Primary' }).getByText('Accounts', { exact: true })
   await page.mouse.move(600, 300)
   for (const x of [63, 64, 65, 64, 63, 65, 64, 63, 65, 64]) await page.mouse.move(x, 300)
@@ -662,7 +663,7 @@ test('applies the final geometry without a transition when reduced motion is req
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const main = page.getByRole('main')
   const compactMain = await settledBox(main)
   const grid = page.locator('div.grid.h-svh')
@@ -679,7 +680,7 @@ for (const theme of themes) {
   test(`stays expanded across a destination change with no layout jump or seam in ${theme.mode} (${theme.scheme} scheme)`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 })
     await mockApi(page)
-    await page.goto('/')
+    await gotoAccounts(page)
     await applyTheme(page, theme)
     const nav = page.getByRole('navigation', { name: 'Primary' })
     const main = page.getByRole('main')
@@ -704,7 +705,7 @@ for (const theme of themes) {
 for (const theme of themes) {
   test(`overlays the content below 768px without changing it in ${theme.mode} (${theme.scheme} scheme)`, async ({ page }) => {
     await mockApi(page)
-    await page.goto('/')
+    await gotoAccounts(page)
     await applyTheme(page, theme)
     const nav = page.getByRole('navigation', { name: 'Primary' })
     const main = page.getByRole('main')
@@ -741,7 +742,7 @@ for (const theme of themes) {
 
 test('overlays at 767px and shrinks the content at 768px', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const main = page.getByRole('main')
 
   for (const { width, shrinks } of [{ width: 767, shrinks: false }, { width: 768, shrinks: true }]) {
@@ -757,7 +758,7 @@ test('overlays at 767px and shrinks the content at 768px', async ({ page }) => {
 
 test('does not expand on hover at 767px, where it would cover content, but does at 768px', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   const toggle = page.getByRole('button', { name: 'Toggle navigation' })
   const label = nav.getByText('Accounts', { exact: true })
@@ -790,7 +791,7 @@ test('navigates directly from a compact touch pane', async ({ browser }) => {
   try {
     const page = await context.newPage()
     await mockApi(page)
-    await page.goto('/')
+    await gotoAccounts(page)
     const nav = page.getByRole('navigation', { name: 'Primary' })
     await expect(nav.getByText('Categories', { exact: true })).toBeHidden()
     await nav.getByRole('button', { name: 'Categories' }).tap()
@@ -805,7 +806,7 @@ test('navigates directly from a compact touch pane', async ({ browser }) => {
 
 test('reaches the hamburger and every destination by keyboard in order', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   await page.getByRole('button', { name: 'Sign Out' }).focus()
   for (const name of ['Toggle navigation', 'Dashboard', 'Accounts', 'Assets', 'Mortgages', 'Categories']) {
@@ -817,9 +818,11 @@ test('reaches the hamburger and every destination by keyboard in order', async (
   await expect(nav.getByRole('button', { name: 'Categories' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('lists Dashboard directly above Accounts and opens it', async ({ page }) => {
+test('lands on Dashboard, listed directly above Accounts', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+  await openAccounts(page)
   await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Primary' })
   const dashboard = nav.getByRole('button', { name: 'Dashboard' })
@@ -834,7 +837,7 @@ test('lists Dashboard directly above Accounts and opens it', async ({ page }) =>
 
 test('expands on hover and the hamburger pins it open', async ({ page }) => {
   await mockApi(page)
-  await page.goto('/')
+  await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   const label = nav.getByText('Accounts', { exact: true })
   const toggle = page.getByRole('button', { name: 'Toggle navigation' })
@@ -857,7 +860,7 @@ test.describe('saved navigation state', () => {
     test(`starts pinned on first paint without a layout change at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 })
       await mockApi(page, { navigation: 'Pinned' })
-      await page.goto('/')
+      await gotoAccounts(page)
       const nav = page.getByRole('navigation', { name: 'Primary' })
       const main = page.getByRole('main')
       await expect(nav).toBeVisible()
@@ -876,7 +879,7 @@ test.describe('saved navigation state', () => {
 
   test('starts compact when unpinned and still expands on hover', async ({ page }) => {
     await mockApi(page, { navigation: 'Unpinned' })
-    await page.goto('/')
+    await gotoAccounts(page)
     const nav = page.getByRole('navigation', { name: 'Primary' })
     const label = nav.getByText('Accounts', { exact: true })
     await expect(nav).toHaveCSS('width', '56px')
@@ -887,7 +890,7 @@ test.describe('saved navigation state', () => {
 
   test('toggling saves the new state and a reload restores it', async ({ page }) => {
     await mockApi(page)
-    await page.goto('/')
+    await gotoAccounts(page)
     const toggle = page.getByRole('button', { name: 'Toggle navigation' })
     const saved = page.waitForRequest((request) =>
       request.url().endsWith('/api/preferences/navigation') && request.method() === 'PUT')
@@ -918,7 +921,7 @@ test.describe('saved navigation state', () => {
     test(`pinned start has no accessibility violations in the ${scheme} theme`, async ({ page }, testInfo) => {
       await mockApi(page, { navigation: 'Pinned' })
       await page.emulateMedia({ colorScheme: scheme })
-      await page.goto('/')
+      await gotoAccounts(page)
       await page.getByRole('combobox', { name: 'Theme' }).selectOption(scheme === 'dark' ? 'Dark' : 'Light')
       await expect(page.locator('html')).toHaveClass(scheme === 'dark' ? /dark/ : /^(?!.*dark)/)
       await expect(page.getByRole('button', { name: 'Toggle navigation' }))
@@ -939,7 +942,7 @@ test.describe('saved navigation state', () => {
   test('applies the pinned start with no transition under reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await mockApi(page, { navigation: 'Pinned' })
-    await page.goto('/')
+    await gotoAccounts(page)
     const nav = page.getByRole('navigation', { name: 'Primary' })
     await expect(nav).toBeVisible()
     const widths: number[] = []

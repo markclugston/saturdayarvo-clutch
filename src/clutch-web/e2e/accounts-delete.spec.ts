@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { test, expect } from './fixtures.js'
+import { test, expect, openAccounts } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 
@@ -29,6 +29,7 @@ test.describe('delete account', () => {
     const headers = await registerAndSignIn(context, `delete-account-${randomUUID()}@example.test`)
     const page = await context.newPage()
     await page.goto(baseUrl)
+    await openAccounts(page)
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
 
     const description = `Closing offset ${Date.now()}`

@@ -1,19 +1,27 @@
+import { Fragment, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
 import type { CashDeltaChart } from '@/lib/api/schemas'
 import { useCashAtBankDelta } from './api'
+import { CashAtBankBalanceChart } from './CashAtBankBalanceChart'
 import { CashAtBankDeltaChart } from './CashAtBankDeltaChart'
 import { MonthTotals } from './MonthTotals'
+import { usePlotHeight } from './usePlotHeight'
 
-const TITLE = 'Cash at Bank (End of Month)'
+const DELTA_TITLE = 'Cash at Bank Delta (End of Month)'
+const BALANCE_TITLE = 'Cash at Bank (End of Month)'
 
 export function DashboardPage() {
   const query = useCashAtBankDelta()
+  const content = useRef<HTMLElement>(null)
+  // Each charted currency has two plots to share the screen's height.
+  const plots = 2 * (query.data?.charts.filter((chart) => chart.months.length > 0).length ?? 0)
+  const plotHeight = usePlotHeight(content, plots)
 
   return (
-    <section aria-labelledby="dashboard-heading" className="space-y-5">
+    <section aria-labelledby="dashboard-heading" className="space-y-5" ref={content}>
       <PageHeading id="dashboard-heading">Dashboard</PageHeading>
       {query.isError && !query.isFetching ? (
         <div className="space-y-3">
@@ -21,7 +29,7 @@ export function DashboardPage() {
           <Button onClick={() => void query.refetch()} type="button" variant="secondary">Retry</Button>
         </div>
       ) : query.data ? (
-        <Charts charts={query.data.charts} />
+        <Charts charts={query.data.charts} plotHeight={plotHeight} />
       ) : (
         <p className="text-fg-secondary" role="status">Loading dashboard…</p>
       )}
@@ -29,25 +37,38 @@ export function DashboardPage() {
   )
 }
 
-function Charts({ charts }: { charts: CashDeltaChart[] }) {
+function Charts({ charts, plotHeight }: { charts: CashDeltaChart[], plotHeight: number }) {
   if (charts.length === 0) {
-    return (
-      <Card as="section" className="space-y-3">
-        <CardTitle as="h2">{TITLE}</CardTitle>
+    return [DELTA_TITLE, BALANCE_TITLE].map((title) => (
+      <ChartCard key={title} title={title}>
         <p className="text-fg-secondary">There are no accounts to chart yet.</p>
-      </Card>
-    )
+      </ChartCard>
+    ))
   }
 
-  return charts.map((chart) => (
-    <Card as="section" className="space-y-3" key={chart.currencyCode}>
-      <CardTitle as="h2">
-        {charts.length > 1 ? `${TITLE} (${chart.currencyCode})` : TITLE}
-      </CardTitle>
-      <MonthTotals chart={chart} />
-      {chart.months.length > 0
-        ? <CashAtBankDeltaChart chart={chart} />
-        : <p className="text-fg-secondary">The chart appears once there are two month ends of data.</p>}
+  return charts.map((chart) => {
+    const code = charts.length > 1 ? ` (${chart.currencyCode})` : ''
+    const tooFew = chart.months.length === 0
+      && <p className="text-fg-secondary">The chart appears once there are two month ends of data.</p>
+    return (
+      <Fragment key={chart.currencyCode}>
+        <ChartCard title={`${DELTA_TITLE}${code}`}>
+          <MonthTotals chart={chart} />
+          {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
+        </ChartCard>
+        <ChartCard title={`${BALANCE_TITLE}${code}`}>
+          {tooFew || <CashAtBankBalanceChart chart={chart} plotHeight={plotHeight} />}
+        </ChartCard>
+      </Fragment>
+    )
+  })
+}
+
+function ChartCard({ title, children }: { title: string, children: ReactNode }) {
+  return (
+    <Card as="section" className="space-y-3">
+      <CardTitle as="h2">{title}</CardTitle>
+      {children}
     </Card>
-  ))
+  )
 }

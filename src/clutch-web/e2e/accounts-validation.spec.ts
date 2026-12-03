@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { gotoAccounts } from './fixtures.js'
 
 // specs/038-close-validation-gaps: field errors for the account description and registration, with
 // the API mocked.
@@ -66,7 +67,7 @@ async function expectAccessibleInBothThemes(page: Page) {
 
 test('account description and currency errors show on their fields', async ({ page }) => {
   const api = await mockApi(page, true)
-  await page.goto('/')
+  await gotoAccounts(page)
   const description = page.getByLabel('Account Description')
   const currencyField = page.getByLabel('Currency')
   const add = page.getByRole('button', { name: 'Add Account' })

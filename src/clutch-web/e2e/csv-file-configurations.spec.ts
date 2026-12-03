@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import type { Browser, Page } from '@playwright/test'
-import { test, expect, enterSignedConfiguration, saveAndReviewButton } from './fixtures.js'
+import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts } from './fixtures.js'
 
 const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const mismatch = 'This configuration does not match this file or account currency. Change its values or select another configuration.'
@@ -504,7 +504,7 @@ async function ownerPage(browser: Browser, baseURL: string, viewport = { width: 
 
   const context = await browser.newContext({ baseURL, storageState, viewport })
   const page = await context.newPage()
-  await page.goto('/')
+  await gotoAccounts(page)
   return { context, page }
 }
 
@@ -521,7 +521,7 @@ async function csrfHeaders(page: Page) {
 
 /** Creates the account, opens it and returns its ID. */
 async function createAccount(page: Page, description: string) {
-  await page.goto('/')
+  await gotoAccounts(page)
   await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
   await page.getByLabel('Account Description').fill(description)
   await page.getByLabel('Currency').selectOption('AUD')
@@ -534,7 +534,7 @@ async function createAccount(page: Page, description: string) {
 }
 
 async function openAccount(page: Page, description: string) {
-  await page.goto('/')
+  await gotoAccounts(page)
   await page.getByRole('button', { name: new RegExp(description) }).click()
   await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
 }

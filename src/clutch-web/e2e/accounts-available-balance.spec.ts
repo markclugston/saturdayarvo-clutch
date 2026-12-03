@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { test, expect } from './fixtures.js'
+import { test, expect, gotoAccounts } from './fixtures.js'
 
 // 033: record, list, reload and delete an available balance against the real API.
 
@@ -50,7 +50,7 @@ async function expectNoAxeViolations(page: Page) {
 
 test('records, lists, reloads and deletes an available balance', async ({ page }) => {
   const description = `Available balance journey ${Date.now()}`
-  await page.goto('/')
+  await gotoAccounts(page)
   await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
   const opened = Date.now()
   await createAccount(page, description)
@@ -111,7 +111,7 @@ test('records, lists, reloads and deletes an available balance', async ({ page }
 })
 
 test('shows progress within 500 ms while a save and a delete are pending', async ({ page }) => {
-  await page.goto('/')
+  await gotoAccounts(page)
   await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
   await createAccount(page, `Available balance progress ${Date.now()}`)
   await page.route('**/api/accounts/*/available-balances**', async (route) => {
