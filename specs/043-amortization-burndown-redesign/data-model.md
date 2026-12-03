@@ -16,4 +16,13 @@ Nothing is stored. One derived value, calculated in the browser by `payoffSummar
 | `interestSavedCents` | `number \| null` | Bank Schedule total interest minus estimated Actual + Forecast interest up to `forecastPayoffDate`; null when not calculable or behind. |
 | `status` | `'ahead' \| 'behind' \| 'unavailable'` | `unavailable`: no account, balances not ready, or no Actual Balances; `behind`: `forecastPayoffDate` null or after the last schedule month; otherwise `ahead` (same month counts as ahead with 0 saved). |
 
+## Forecast Terms
+
+`forecastTerms` (`forecastBalances.ts`), shown in the Forecast Assumptions box. Null without a forecast.
+
+| Field | Type | Constraint |
+|-------|------|------------|
+| `payment` | `string` (decimal) | The median recent payment total the forecast subtracts. |
+| `annualRatePercent` | `number` | Rate at the start of the first forecast period. |
+
 **Display rule**: any field that is null shows a dash (-) in boxes, annotation and timeline text (FR-010, FR-011). Dates show whenever not null, regardless of `status`.

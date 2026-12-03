@@ -1903,7 +1903,8 @@ for (const theme of ['Light', 'Dark'] as const) {
   // 043 SC-003: behind schedule, every savings figure is a dash while dates, balances and the rate still show.
   test(`mortgages burndown behind schedule dashes [${theme}]`, async ({ page }) => {
     await reachState(page, stateNamed('mortgages-burndown-behind'), theme)
-    await expect(payoffBoxValues(page)).toHaveText(['-', '-', '-', 'vs. Bank Schedule', '-', '-'])
+    await expect(payoffBoxValues(page)).toHaveText(
+      ['-', '-', '-', 'vs. Bank Schedule', '6.00% p.a.', '$2,500.00 Repayment'])
     const chart = timelineGroup(page).getByRole('img', { name: /Actual Balance/ })
     await expect(chart.locator('[data-part="interest-saved"] text').first()).toHaveText('-')
     await expect(chart.locator('[data-part="callout"][data-series="today"]')).toContainText('(6.00% p.a.)')

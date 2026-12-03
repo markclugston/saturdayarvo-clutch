@@ -7,7 +7,7 @@ Behaviour is in [spec.md](spec.md); values in [data-model.md](data-model.md). Th
 | Component | Props | Notes |
 |-----------|-------|-------|
 | `LoanPayoffTimeline` | existing + `currentRate?: string` | Rate string from `currentInterestRate` (`loanDraft.ts`); calls `useActualBalances` once and passes the result down. |
-| `PayoffBoxes` | `summary: PayoffSummary \| null` | null → every value a dash. |
+| `PayoffBoxes` | `summary: PayoffSummary \| null`, `terms: ForecastTerms \| null`, `currencyCode?: string` | `terms` (`forecastBalances.ts`) is the forecast's first-period rate and its repayment; the card passes null when paid off. A value without its input is a dash. |
 | `BurnDownChart` | existing + `summary`, `currentRate`, `balances: ActualBalances` | Replaces its own balances query. |
 | `PayoffTimeline` | `summary: PayoffSummary \| null`, `disbursalDate?: string` | One time scale from the Disbursal Date to the later of the two payoff dates. |
 
@@ -19,7 +19,7 @@ section  aria-labelledby → h2 "Amortization Schedule"
   dl     (one per box)  dt label / dd value + secondary line
          "Forecast Payoff"            "Aug 2032"   "N years earlier" | "-"
          "Estimated Interest Saved"   "$123,456"   "vs. Bank Schedule"   | "-"
-         "Years Saved"                "21 years"   "N months"            | "-"
+         "Forecast Assumptions"       "6.10% p.a." "$2,500.00 Repayment" | "-" for each
          each dd value and secondary line left aligned, tabular-nums (displayed values, WEB-001)
   group  "Burndown Values" > svg role=img (text alternative adds payoff dates and savings, FR-013)
   figure aria-label "Payoff Timeline"

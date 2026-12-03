@@ -265,7 +265,7 @@ describe('LoanPayoffTimeline Burndown layout', () => {
       screen.getByText('Your Mortgage Balance Over Time'),
       screen.getByText('Forecast Payoff'),
       screen.getByText('Estimated Interest Saved'),
-      screen.getByText('Years Saved'),
+      screen.getByText('Forecast Assumptions'),
       screen.getByRole('img', { name: /balance over time/i }),
       timeline(),
     ]
@@ -313,11 +313,11 @@ describe('LoanPayoffTimeline Burndown layout', () => {
     const server = renderWithBalances(['500000.00', '480000.00'], ['0.00', '20000.00'])
 
     await waitFor(() => expect(values()[0]).toMatch(/^[A-Z][a-z]{2} 20\d\d$/))
-    const [payoff, earlier, interest, , years, months] = values()
+    const [payoff, earlier, interest, , rate, payment] = values()
     expect(earlier).toMatch(/^2\d years earlier$/)
     expect(interest).toMatch(/^\$[\d,]+$/)
-    expect(earlier).toBe(`${years} earlier`)
-    expect(months).toMatch(/^\d+ months$/)
+    expect(rate).toBe('6.00% p.a.')
+    expect(payment).toMatch(/20,000\.00 Repayment$/)
     expect(timeline()).toHaveTextContent(payoff ?? '')
     expect(timeline()).toHaveTextContent(earlier ?? '')
     const chart = screen.getByRole('img', { name: /balance over time/i })
@@ -325,6 +325,14 @@ describe('LoanPayoffTimeline Burndown layout', () => {
     expect(chart.querySelector('[data-part="callout"][data-series="today"]')).toHaveTextContent('(6.00% p.a.)')
     expect(chart.querySelector('[data-part="interest-saved"]')).toHaveTextContent(interest ?? '')
     expect(server.balanceRequests).toHaveLength(1)
+  })
+
+  // A later positive balance would give a forecast rate and payment, which a paid off mortgage must not show.
+  it('shows dashes for the forecast assumptions of a paid off mortgage (043 FR-002, FR-015)', async () => {
+    renderWithBalances(['10000.00', '0.00', '5000.00'], ['0.00', '10000.00', '1000.00'])
+
+    await waitFor(() => expect(values()[0]).toBe('Jan 2024'))
+    expect(values().slice(4)).toEqual(['-', '-'])
   })
 
   it('shows the savings as dashes when behind, keeping dates and balances (043 SC-003)', async () => {

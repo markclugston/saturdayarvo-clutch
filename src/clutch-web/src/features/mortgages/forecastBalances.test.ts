@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { balancePoints } from './actualBalances'
-import { forecastBalances } from './forecastBalances'
+import { forecastBalances, forecastTerms } from './forecastBalances'
 import type { PaymentFrequency } from './repaymentDates'
 import { calculateSchedule, type RateChange } from './scheduleCalculation'
 
@@ -386,5 +386,24 @@ describe('forecastBalances against the Bank Schedule', () => {
     )
 
     expect(Math.abs(result.indexOf('0.00') - (duration - 1))).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('forecastTerms', () => {
+  const rates = [
+    { annualRatePercent: 6, effectiveDate: '2024-01-15' },
+    { annualRatePercent: 7, effectiveDate: '2025-04-01' },
+  ]
+
+  it('gives the median recent payment and the rate at the first forecast row', () => {
+    const terms = forecastTerms(
+      ['100000', '99000', '98000'], ['0', '1000.00', '1200.00'], 'Monthly', 360, '2024-01-15', rates,
+    )
+
+    expect(terms).toEqual({ payment: '1100.00', annualRatePercent: 6 })
+  })
+
+  it('is null without a forecast', () => {
+    expect(forecastTerms(['100000'], ['0'], 'Monthly', 360, '2024-01-15', rates)).toBeNull()
   })
 })

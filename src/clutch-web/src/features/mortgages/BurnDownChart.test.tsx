@@ -100,6 +100,34 @@ const seriesPath = (root: Element, series: string, part: string) =>
   root.querySelector(`path[data-series="${series}"][data-part="${part}"]`)
 const seriesLines = (root: Element) => root.querySelectorAll('path[data-part="line"]')
 
+/** The interest saved sits inside the plot, under the named lines and clear of every callout. */
+function expectSavedUnderLines(svg: Element, series: string[]) {
+  const number = (element: Element, name: string) => Number(element.getAttribute(name))
+  // As the chart sizes it: the caption's 14 characters at 12.5 units, padded, 32 units tall around the amount.
+  const amount = svg.querySelector('[data-part="interest-saved"] text') as Element
+  const width = 'Interest Saved'.length * 12.5 * 0.6 + 16
+  const saved = { left: number(amount, 'x') - width / 2, top: number(amount, 'y') + 1 - 16, width, height: 32 }
+
+  // Inside the plot, so clear of the balance labels and axis title left of it and the years below it.
+  expect(saved.left).toBeGreaterThanOrEqual(70)
+  expect(saved.left + saved.width).toBeLessThanOrEqual(540)
+  expect(saved.top).toBeGreaterThanOrEqual(52)
+  expect(saved.top + saved.height).toBeLessThanOrEqual(260)
+  for (const rect of Array.from(svg.querySelectorAll('[data-part="callout"] rect'))) {
+    const callout = {
+      left: number(rect, 'x'), top: number(rect, 'y'), width: number(rect, 'width'), height: number(rect, 'height'),
+    }
+    expect(overlaps(saved, callout)).toBe(false)
+  }
+  for (const name of series) {
+    const beside = lineVertices(seriesPath(svg, name, 'line')?.getAttribute('d'))
+      .filter(([x]) => x >= saved.left && x <= saved.left + saved.width)
+    for (const [, y] of beside) {
+      expect(y).toBeLessThanOrEqual(saved.top)
+    }
+  }
+}
+
 /** Replaces generated ids so two renders compare equal. */
 const withoutIds = (html: string | undefined) => (html ?? '').replace(/_r_[0-9a-z]+_|:r[0-9a-z]+:|«r[0-9a-z]+»/g, 'ID')
 
@@ -606,6 +634,23 @@ describe('BurnDownChart with an Actual Balance', () => {
     await waitFor(() => expect(svg().querySelector('[data-part="callout"][data-series="today"]')).not.toBeNull())
     expect(svg().querySelectorAll('[data-part="callout"][data-series="today"] tspan')).toHaveLength(2)
   })
+
+  // Without a forecast these lines are too short, then too close together, to hold the interest saved between them
+  // (043 FR-007, Edge Cases).
+  it.each([1, 12, 36, 100, 120, 150, 200])(
+    'keeps the interest saved under the lines when the Actual Balances end at row %i',
+    async (count) => {
+      const balances = Array.from({ length: count }, (_, index) => `${500000 - 200 * (index + 1)}.00`)
+      // No payments, so nothing is forecast.
+      server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: balances.map(() => '0.00') }
+      renderChart()
+      await waitFor(() => expect(svg().querySelector('[data-part="interest-saved"]')).not.toBeNull())
+      expect(seriesPath(svg(), 'forecast', 'line')).toBeNull()
+
+      expect(svg().querySelector('[data-part="interest-saved"] text')).toHaveTextContent(/^-$/)
+      expectSavedUnderLines(svg(), ['schedule', 'actual'])
+    },
+  )
 
   it('does not name the Actual Balance line or dot inside the plot; the legend names it', async () => {
     setBalances(['480000.00', '470000.00', '460000.00'])
@@ -1339,6 +1384,22 @@ describe('BurnDownChart with a Forecast Balance', () => {
     expect(svg().getAttribute('aria-label')).toContain(
       ` Bank Payoff: Dec 2053. Forecast Payoff: ${lines[1]}. Estimated interest saved: ${amount}. Time saved: `,
     )
+  })
+
+  it('keeps the interest saved under the lines when a forecast only just ahead hugs the Bank Schedule', async () => {
+    // $500.00 below the Bank Schedule for ten years, still paying its repayment.
+    const rows = schedule.slice(0, 120)
+    server.balances = {
+      currencyCode: 'AUD',
+      periodCount: 360,
+      balances: rows.map((row) => ((row.closingCents - 50000) / 100).toFixed(2)),
+      payments: rows.map((row) => (row.repaymentCents / 100).toFixed(2)),
+    }
+    renderChart({ rateChanges: inputs.rateChanges })
+    await drawn()
+
+    expect(svg().querySelector('[data-part="interest-saved"] text')).toHaveTextContent(/^\$[\d,]+$/)
+    expectSavedUnderLines(svg(), ['schedule', 'actual', 'forecast'])
   })
 
   it('writes a dash for the interest saved, with no Forecast Payoff, when behind (043 FR-010)', async () => {

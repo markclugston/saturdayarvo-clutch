@@ -296,20 +296,25 @@ export function yAt(points: readonly ChartPoint[], x: number): number | null {
   return to.x === from.x ? from.y : from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x)
 }
 
+/** A label's centre, and whether it fits there: wholly within its area and clear of the obstacles. */
+export type Placement = ChartPoint & { fits: boolean }
+
+/** The y of the top and bottom edges of an area at `x`. */
+type Edges = (x: number) => readonly [number, number]
+
 /**
- * The centre for a label of `size` in the area between two lines: where the gap across its whole width is largest
- * and clear of the obstacles, `share` of the way down that gap. Where nowhere is clear, the largest gap wins.
- * Null when the lines share no x range.
+ * The centre for a label of `size` in the area between two edges from `from` to `to`: where the room across its whole
+ * width is largest and clear of the obstacles, `share` of the way down that room. Where nowhere is clear, the largest
+ * room wins. Null for an empty range.
  */
-export function placeBetween(
-  a: readonly ChartPoint[],
-  b: readonly ChartPoint[],
+function placeWithin(
+  from: number,
+  to: number,
+  edges: Edges,
   size: Size,
-  obstacles: readonly ChartBox[] = [],
-  share = 0.5,
-): ChartPoint | null {
-  const from = Math.max(a[0]?.x ?? Number.NaN, b[0]?.x ?? Number.NaN)
-  const to = Math.min(a[a.length - 1]?.x ?? Number.NaN, b[b.length - 1]?.x ?? Number.NaN)
+  obstacles: readonly ChartBox[],
+  share: number,
+): Placement | null {
   if (!(from <= to)) {
     return null
   }
@@ -318,14 +323,9 @@ export function placeBetween(
   let bestRoom = Number.NEGATIVE_INFINITY
   let bestClear = false
   for (let x = from + half; x <= to - half + 1e-6; x += SEARCH_STEP) {
-    const samples = [-1, -0.5, 0, 0.5, 1].map((step) => {
-      const at = clamp(x + step * half, from, to)
-      return [yAt(a, at) ?? 0, yAt(b, at) ?? 0] as const
-    })
-    const upper = samples.map(([first, second]) => Math.min(first, second))
-    const lower = samples.map(([first, second]) => Math.max(first, second))
-    const top = Math.max(...upper)
-    const bottom = Math.min(...lower)
+    const samples = [-1, -0.5, 0, 0.5, 1].map((step) => edges(clamp(x + step * half, from, to)))
+    const top = Math.max(...samples.map(([upper]) => upper))
+    const bottom = Math.min(...samples.map(([, lower]) => lower))
     const room = bottom - top
     const y = room >= size.height
       ? clamp(top + room * share, top + size.height / 2, bottom - size.height / 2)
@@ -338,7 +338,37 @@ export function placeBetween(
       bestClear = clear
     }
   }
-  return best
+  return best && { ...best, fits: bestClear && bestRoom >= size.height && to - from >= size.width }
+}
+
+/** A label's place in the area between two lines, over the x range they share; null when they share none. */
+export function placeBetween(
+  a: readonly ChartPoint[],
+  b: readonly ChartPoint[],
+  size: Size,
+  obstacles: readonly ChartBox[] = [],
+  share = 0.5,
+): Placement | null {
+  const from = Math.max(a[0]?.x ?? Number.NaN, b[0]?.x ?? Number.NaN)
+  const to = Math.min(a[a.length - 1]?.x ?? Number.NaN, b[b.length - 1]?.x ?? Number.NaN)
+  const edges: Edges = (x) => {
+    const first = yAt(a, x) ?? 0
+    const second = yAt(b, x) ?? 0
+    return [Math.min(first, second), Math.max(first, second)]
+  }
+  return placeWithin(from, to, edges, size, obstacles, share)
+}
+
+/** A label's place under every line, down to the level floor and within its x range. A line counts where it runs. */
+export function placeBelow(
+  lines: readonly (readonly ChartPoint[])[],
+  floor: { from: number, to: number, y: number },
+  size: Size,
+  obstacles: readonly ChartBox[] = [],
+  share = 0.5,
+): Placement | null {
+  const edges: Edges = (x) => [Math.max(...lines.map((line) => yAt(line, x) ?? 0)), floor.y]
+  return placeWithin(floor.from, floor.to, edges, size, obstacles, share)
 }
 
 /** Gap between the hovered date (or its rings) and the label, in pixels. */

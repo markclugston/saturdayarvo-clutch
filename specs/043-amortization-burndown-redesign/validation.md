@@ -138,3 +138,101 @@ reference image changes are styling, axis and layout code only, with no change t
 | Visible focus ring | Pass | Style-guide focus sweep and values group test |
 | Status not by colour alone | Pass | Differences carry words; the forecast line and legend sample are dashed |
 | Lists: structure, scrolling, actions and states, deviations | N/A | No list added or changed |
+
+## Convergence: interest saved beside short lines (T027)
+
+With few Actual Balances and no forecast, the interest saved was drawn left of the plot, over the
+balance axis. Where the lines are shorter than the label, it now sits under the Bank Schedule beside
+them. `chartGeometry.ts` needed no change, so it has no new test. The style guide's annotation rule
+says the same (synced to `.github`).
+
+The three new `BurnDownChart.test.tsx` cases (balances ending at rows 1, 12 and 36) failed before the
+change and pass after it. Rows 1 and 24 were also screenshotted in the browser (Light, 1440 px) with a
+temporary test, since removed: the label is inside the plot, under the Bank Schedule and clear of the
+callouts.
+
+| Gate | Result |
+|---|---|
+| `npm run lint`, `npm run build` (includes the type check) | Pass; chunk-size warning |
+| `npm run test` | Pass, 2064 of 2064 in 83 files |
+| `npm audit --omit=dev` | Pass, 0 vulnerabilities |
+| Style guide `-g "mortgage\|Mortgage\|Amortization"` with `STYLE_SCREENSHOTS=1` | Pass, 204 of 204; no baseline changed |
+| Real API browser: `mortgages.spec.ts` | Pass, 7 of 7; the cancelled-request server errors noted above recurred |
+
+**Security review** (separate pass over this diff by the implementing agent): chart label geometry,
+its tests and guidance only. No endpoint, request, input, validation, secret, dependency, logging or
+third-party code changed. No findings.
+
+**UI compliance checklist**: the items recorded above are unaffected, except that tokens (lint), both
+themes, WCAG 2.2 AA and contrast (style-guide run) were checked again and pass. No colour, text,
+control or list changed.
+
+## Convergence: interest saved between close lines (T028)
+
+Found while checking T027: where the lines were longer than the label but too close together, the
+label crossed them. In a component-test probe (30-year monthly schedule, balances falling $200 a
+month, no forecast, narrowest drawing) it crossed both lines with the balances ending at rows 100,
+120, 150 and 200, and covered the Today callout at row 150. The same happened before T027.
+
+`placeBetween` now says whether the label fits (wide enough, tall enough, clear of callouts), and the
+new `placeBelow` finds a spot under every line. The chart uses the first where it fits, otherwise the
+second. This replaces T027's special case for short lines, which is now one instance of the same rule.
+The style guide's annotation rule says the same (synced to `.github`).
+
+The new tests failed before the change: balances ending at rows 100, 120, 150 and 200, a forecast
+$500 below the Bank Schedule, and the `placeBetween` and `placeBelow` cases. Row 150 was also
+screenshotted in the browser (Light, 1440 px) with a temporary test, since removed: the label is
+under both lines and clear of the callouts.
+
+| Gate | Result |
+|---|---|
+| `npm run lint`, `npm run build` (includes the type check) | Pass; chunk-size warning |
+| `npm run test` | 2071 of 2072 in 83 files; "shows the forecast for 1,560 periods within 500 ms" (024, schedule table) missed its timing once under load, then passed with its file, 26 of 26 |
+| Style guide `-g "mortgage\|Mortgage\|Amortization"` with `STYLE_SCREENSHOTS=1` | 202 of 204; `mortgages-failed` (both themes, one width each, a list-load error state with no chart) failed once under load, then passed 4 of 4 alone. No baseline changed |
+| Real API browser: `mortgages.spec.ts` | Pass, 7 of 7; the cancelled-request server errors noted above recurred |
+| `npm audit --omit=dev` | Not rerun: no dependency changed since the clean run above |
+
+**Security review** (separate pass over this diff by the implementing agent): chart geometry, its
+tests and guidance only. No endpoint, request, input, validation, secret, dependency, logging or
+third-party code changed. No findings.
+
+**UI compliance checklist**: unchanged from T027: no colour, text, control or list changed; tokens
+(lint), both themes, WCAG 2.2 AA and contrast were checked again by the style-guide run.
+
+## Convergence: Forecast Assumptions (T029-T032)
+
+The third box, "Years Saved", was replaced by "Forecast Assumptions" (spec FR-002, US1/AC3): the forecast's rate and
+repayment at one size, from the new `forecastTerms` (`forecastBalances.ts`). The style guide's stat card rule, the UI
+contract, data model and quickstart now say so (guide synced to `.github`). `plan.md` is unchanged. The chart's text
+alternative still states the time saved (FR-013).
+
+The new card test for a paid off mortgage (T030) was checked by removing the suppression: it failed, then passed with
+it restored.
+
+| Gate | Result |
+|---|---|
+| `npm run lint`, `npm run build` (includes the type check) | Pass; chunk-size warning |
+| `npm run test` | Pass, 2076 of 2076 in 83 files |
+| `npm audit --omit=dev` | Pass, 0 vulnerabilities |
+| Real API browser: `mortgages.spec.ts` | Pass, 7 of 7, on spare ports (7190, 5190) because a dev session held 7180 and 5173 |
+| Style guide `-g "mortgage\|Mortgage\|Amortization"` with `STYLE_SCREENSHOTS=1` | Pass, 204 of 204 |
+
+The mocked error and navigation journeys were not rerun.
+
+**Security review** (separate pass over this change by the implementing agent; no second reviewer): the rate and
+repayment are derived in the browser from the balances response already loaded and rendered as React text on the
+signed-in user's page. No endpoint, request, input, validation, secret, dependency, logging or third-party code
+changed (icon from the existing `lucide-react`). No findings.
+
+**UI compliance checklist**
+
+| Item | Result | Evidence |
+|---|---|---|
+| Tokens only; no layout borders; transitions and motion | Pass | Lint; none added; style-guide run |
+| Surface hierarchy; existing primitives | Pass | Style-guide run; the box follows the stat card rule |
+| Floating labels; shared formatted field; navigation | N/A | No field or navigation changed; display uses `formatPercent` and `formatCurrencyAmount` |
+| Title Case and sentence case | Pass | "Forecast Assumptions"; "p.a." and "Repayment" belong to values worded by the spec |
+| Right alignment (1.12.0) | Pass | Displayed values, left aligned; no entry control, list or table |
+| Dark theme; both themes; WCAG 2.2 AA and contrast; focus | Pass | Style-guide run; Light desktop and Dark 320 px baselines viewed |
+| Status not by colour alone | Pass | Values carry words |
+| Lists (four items) | N/A | No list changed |

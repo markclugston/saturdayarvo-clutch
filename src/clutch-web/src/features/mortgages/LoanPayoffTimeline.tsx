@@ -159,7 +159,12 @@ function Burndown({ balances, calculation, currentRate, saved, schedule }: Burnd
   }
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-      <PayoffBoxes summary={summary} />
+      <PayoffBoxes
+        currencyCode={balances.currencyCode}
+        summary={summary}
+        // A paid off mortgage has no forecast (043 FR-015).
+        terms={summary?.paidOff ? null : balances.terms ?? null}
+      />
       {chart}
       <PayoffTimeline disbursalDate={calculation?.disbursalDate} summary={summary} />
     </div>

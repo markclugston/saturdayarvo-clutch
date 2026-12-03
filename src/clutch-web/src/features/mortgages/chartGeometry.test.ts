@@ -8,6 +8,7 @@ import {
   monotonePath,
   nearestIndex,
   overlaps,
+  placeBelow,
   placeBetween,
   placeCallouts,
   yAt,
@@ -137,7 +138,16 @@ describe('placeBetween (043 FR-007)', () => {
     const moved = placeBetween(upper, lower, size, [taken]) as ChartPoint
 
     expect(overlaps({ left: moved.x - 40, top: moved.y - 15, ...size }, taken)).toBe(false)
-    expect(placeBetween(upper, lower, size, [{ left: -10, top: -10, width: 500, height: 300 }])).toEqual(open)
+    expect(placeBetween(upper, lower, size, [{ left: -10, top: -10, width: 500, height: 300 }]))
+      .toEqual({ ...open, fits: false })
+  })
+
+  it('says whether the label fits: wide enough, tall enough and clear', () => {
+    expect(placeBetween(upper, lower, size)?.fits).toBe(true)
+    // Shared by too little width.
+    expect(placeBetween(upper, [{ x: 0, y: 0 }, { x: 40, y: 200 }], size)?.fits).toBe(false)
+    // Too close together all along.
+    expect(placeBetween(upper, [{ x: 0, y: 10 }, { x: 400, y: 210 }], size)?.fits).toBe(false)
   })
 
   it('works whichever line is above', () => {
@@ -149,6 +159,39 @@ describe('placeBetween (043 FR-007)', () => {
     expect(spot.x).toBeGreaterThanOrEqual(0)
     expect(spot.x).toBeLessThanOrEqual(40)
     expect(placeBetween(upper, [], size)).toBeNull()
+  })
+})
+
+describe('placeBelow (043 FR-007)', () => {
+  const size = { width: 80, height: 30 }
+  const floor = { from: 0, to: 400, y: 200 }
+  const falling: ChartPoint[] = [{ x: 0, y: 0 }, { x: 400, y: 200 }]
+  // Ends half way, below the falling line.
+  const short: ChartPoint[] = [{ x: 0, y: 0 }, { x: 200, y: 150 }]
+
+  it('centres the label under every line, inside the range and above the floor', () => {
+    const spot = placeBelow([falling, short], floor, size)
+
+    expect(spot?.fits).toBe(true)
+    const { x, y } = spot as ChartPoint
+    expect(x - 40).toBeGreaterThanOrEqual(0)
+    expect(x + 40).toBeLessThanOrEqual(400)
+    expect(y + 15).toBeLessThanOrEqual(200)
+    for (const at of [x - 40, x, x + 40]) {
+      for (const line of [falling, short]) {
+        expect(y - 15).toBeGreaterThanOrEqual(yAt(line, at) ?? 0)
+      }
+    }
+  })
+
+  it('moves clear of the obstacles, and says when nowhere holds the label', () => {
+    const open = placeBelow([falling], floor, size) as ChartPoint
+    const taken: ChartBox = { left: open.x - 5, top: open.y - 5, width: 10, height: 10 }
+    const moved = placeBelow([falling], floor, size, [taken])
+
+    expect(moved?.fits).toBe(true)
+    expect(overlaps({ left: (moved?.x ?? 0) - 40, top: (moved?.y ?? 0) - 15, ...size }, taken)).toBe(false)
+    expect(placeBelow([falling], { ...floor, y: 20 }, size)?.fits).toBe(false)
   })
 })
 

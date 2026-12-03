@@ -94,3 +94,24 @@ Paths below are under `src/clutch-web/` unless they start with `specs/` or `.cla
 ## Implementation Strategy
 
 MVP = Foundational + User Story 1 (boxes on the existing chart). Then US2 restyles the chart and US3 adds the timeline; each must pass its own tests before the next starts.
+
+---
+
+## Phase 6: Convergence
+
+- [X] T027 Keep the interest-saved annotation inside the plot, clear of the axis labels, axis title and callouts, when the Bank Schedule and the Actual and Forecast lines share an x range narrower than the label (one or a few Actual Balances with no forecast), with failing tests first, in `src/features/mortgages/chartGeometry.ts`, `chartGeometry.test.ts`, `BurnDownChart.tsx` and `BurnDownChart.test.tsx` per FR-007 and Edge Case "One Actual Balance only" (partial)
+
+---
+
+## Phase 7: Convergence
+
+- [X] T028 Keep the interest-saved annotation clear of every line and callout when the lines are long enough to hold it but too close together, placing it under them, with failing tests first, in `src/features/mortgages/chartGeometry.ts`, `chartGeometry.test.ts`, `BurnDownChart.tsx` and `BurnDownChart.test.tsx` per FR-007 (partial)
+
+---
+
+## Phase 8: Convergence
+
+- [X] T029 CRITICAL Describe the Forecast Assumptions box (rate and repayment at one smaller size, stays beside its icon in columns) in the stat card rule of `.claude/skills/clutch-ui-style/references/forms-components.md`, which still requires a large `text-2xl` number over a smaller line, and sync to `.github` per Constitution WEB-001 and Governance, FR-002 (contradicts)
+- [X] T030 Add a card-level test that a paid off mortgage (an Actual Balance at or below $0) shows a dash for both Forecast Assumptions values, in `src/clutch-web/src/features/mortgages/LoanPayoffTimeline.test.tsx` per FR-002, FR-015 and Constitution ENG-001 (partial)
+- [X] T031 Replace "Years Saved" and the old `PayoffBoxes` props with Forecast Assumptions (`summary`, `terms`, `currencyCode`) in `specs/043-amortization-burndown-redesign/contracts/burndown-ui.md`, add the forecast terms to `data-model.md` and correct the same-month row of `quickstart.md` per FR-002, US1/AC3 (partial)
+- [X] T032 Run the quickstart gates, the independent security review and the UI compliance checklist for the Forecast Assumptions change and record the results in `specs/043-amortization-burndown-redesign/validation.md`, which has no record of it, per Constitution ENG-001, SEC-003, WEB-001 (missing)

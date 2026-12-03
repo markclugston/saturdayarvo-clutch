@@ -22,5 +22,5 @@ The journey tests need Docker and the .NET SDK (a real API and database).
 | Forecast never reaches $0 | Forecast Payoff is a dash; no forecast dot or callout; Your Forecast row shows a dash. |
 | Already paid off | Forecast Payoff is the first Actual Balance ≤ $0; no Forecast Balance line or legend entry. |
 | No account / loading / failed | Dashes in every box; Bank Schedule only with start and Bank Payoff callouts. |
-| Same-month payoff | "0 years", "0 months", "0 years earlier". |
+| Same-month payoff | "0 years earlier"; Estimated Interest Saved still shows an amount. |
 | Both themes | Style-guide axe checks pass with no violations (SC-005). |

@@ -22,6 +22,11 @@ const behind: PayoffSummary = {
   interestSavedCents: null,
 }
 
+const withForecast = {
+  terms: { payment: '2500.00', annualRatePercent: 6.1 },
+  currencyCode: 'AUD',
+}
+
 /** Each box as [label, value, secondary line]. */
 function boxes(container: HTMLElement) {
   return Array.from(container.querySelectorAll('dl')).map((list) => [
@@ -31,62 +36,62 @@ function boxes(container: HTMLElement) {
 }
 
 describe('PayoffBoxes', () => {
-  it('shows the payoff month, the interest saved and the time saved when ahead (FR-002)', () => {
-    const { container } = render(<PayoffBoxes summary={ahead} />)
+  it('shows the payoff month, the interest saved and the forecast terms when ahead (FR-002)', () => {
+    const { container } = render(<PayoffBoxes {...withForecast} summary={ahead} />)
 
     expect(boxes(container)).toEqual([
       ['Forecast Payoff', 'Aug 2032', '21 years earlier'],
       ['Estimated Interest Saved', '$312,346', 'vs. Bank Schedule'],
-      ['Years Saved', '21 years', '256 months'],
+      ['Forecast Assumptions', '6.10% p.a.', '$2,500.00 Repayment'],
     ])
   })
 
   it('shows zero savings for a payoff in the Bank Payoff month', () => {
     const summary = { ...ahead, forecastPayoffDate: '2053-12-01', monthsSaved: 0, yearsSaved: 0, interestSavedCents: 0 }
-    const { container } = render(<PayoffBoxes summary={summary} />)
+    const { container } = render(<PayoffBoxes {...withForecast} summary={summary} />)
 
     expect(boxes(container)).toEqual([
       ['Forecast Payoff', 'Dec 2053', '0 years earlier'],
       ['Estimated Interest Saved', '$0', 'vs. Bank Schedule'],
-      ['Years Saved', '0 years', '0 months'],
+      ['Forecast Assumptions', '6.10% p.a.', '$2,500.00 Repayment'],
     ])
   })
 
   it('shows a dash for every savings figure when behind (FR-010)', () => {
-    const { container } = render(<PayoffBoxes summary={behind} />)
+    const { container } = render(<PayoffBoxes summary={behind} terms={null} />)
 
     expect(boxes(container)).toEqual([
       ['Forecast Payoff', '-', '-'],
       ['Estimated Interest Saved', '-', 'vs. Bank Schedule'],
-      ['Years Saved', '-', '-'],
+      ['Forecast Assumptions', '-', '-'],
     ])
   })
 
   it('still shows a payoff date that is known when savings are not (FR-010)', () => {
-    const { container } = render(<PayoffBoxes summary={{ ...behind, forecastPayoffDate: '2060-01-04' }} />)
+    const { container } = render(<PayoffBoxes {...withForecast} summary={{ ...behind, forecastPayoffDate: '2060-01-04' }} />)
 
     expect(boxes(container)[0]).toEqual(['Forecast Payoff', 'Jan 2060', '-'])
   })
 
   it('shows the date of a paid off mortgage', () => {
-    const { container } = render(<PayoffBoxes summary={{ ...ahead, paidOff: true, forecastPayoffDate: '2026-03-02' }} />)
+    const { container } = render(<PayoffBoxes {...withForecast} summary={{ ...ahead, paidOff: true, forecastPayoffDate: '2026-03-02' }} />)
 
     expect(boxes(container)[0]).toEqual(['Forecast Payoff', 'Mar 2026', '21 years earlier'])
   })
 
   it('shows dashes without a summary (FR-011)', () => {
-    const { container } = render(<PayoffBoxes summary={null} />)
+    const { container } = render(<PayoffBoxes summary={null} terms={null} />)
 
     expect(boxes(container)).toEqual([
       ['Forecast Payoff', '-', '-'],
       ['Estimated Interest Saved', '-', 'vs. Bank Schedule'],
-      ['Years Saved', '-', '-'],
+      ['Forecast Assumptions', '-', '-'],
     ])
   })
 
   // Left aligned as in the 043 reference image; displayed values may be (WEB-001).
   it('left aligns each value and secondary line with tabular figures, as the reference image', () => {
-    const { container } = render(<PayoffBoxes summary={ahead} />)
+    const { container } = render(<PayoffBoxes {...withForecast} summary={ahead} />)
 
     const cells = Array.from(container.querySelectorAll('dd'))
     expect(cells).toHaveLength(6)
@@ -97,7 +102,7 @@ describe('PayoffBoxes', () => {
   })
 
   it('hides the icon badges from assistive technology and tints each in its figure colour (FR-002, FR-013)', () => {
-    const { container } = render(<PayoffBoxes summary={ahead} />)
+    const { container } = render(<PayoffBoxes {...withForecast} summary={ahead} />)
 
     const badges = Array.from(container.querySelectorAll('[data-slot="payoff-badge"]'))
     expect(badges).toHaveLength(3)
@@ -110,11 +115,19 @@ describe('PayoffBoxes', () => {
     expect(badges[2]).toHaveClass('bg-chart-forecast-tint', 'text-chart-forecast')
   })
 
+  it('shows the forecast rate and payment at one size', () => {
+    const { container } = render(<PayoffBoxes {...withForecast} summary={ahead} />)
+
+    const cells = Array.from(container.querySelectorAll('dd'))
+    expect(cells[4]).toHaveClass('text-lg', 'font-semibold')
+    expect(cells[5]).toHaveClass('text-lg', 'font-semibold')
+  })
+
   it('colours the "earlier" line green and stacks on narrow screens (FR-002, FR-014)', () => {
-    const { container } = render(<PayoffBoxes summary={ahead} />)
+    const { container } = render(<PayoffBoxes {...withForecast} summary={ahead} />)
 
     expect(container.querySelectorAll('dd')[1]).toHaveClass('text-chart-actual-text')
-    expect(container.firstElementChild).toHaveClass('grid', 'md:grid-cols-[repeat(3,minmax(0,16rem))]', 'md:justify-between')
+    expect(container.firstElementChild).toHaveClass('grid', 'md:grid-cols-[minmax(0,16rem)_minmax(0,16rem)_auto]', 'md:justify-between')
     for (const list of Array.from(container.querySelectorAll('dl'))) {
       expect(list.closest('[data-slot="payoff-box"]')).toHaveClass('rounded-card', 'bg-chart-panel')
     }

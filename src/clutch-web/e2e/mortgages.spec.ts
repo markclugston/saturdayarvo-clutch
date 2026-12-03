@@ -481,7 +481,8 @@ test('burndown boxes, chart callouts and payoff timeline, ahead of and behind sc
 
     await expect(timeline(page).getByText('Your Mortgage Balance Over Time')).toBeVisible()
     const boxes = timeline(page).locator('[data-slot="payoff-box"] dd')
-    await expect(boxes).toHaveText(['Jan 2001', '1 year earlier', '$25,589', 'vs. Bank Schedule', '1 year', '12 months'])
+    await expect(boxes).toHaveText(
+      ['Jan 2001', '1 year earlier', '$25,589', 'vs. Bank Schedule', '5.25% p.a.', '$100.00 Repayment'])
     const chart = timeline(page).getByRole('img', { name: /balance over time/i })
     const callout = (series: string) => chart.locator(`[data-part="callout"][data-series="${series}"] tspan`)
     await expect(callout('start')).toHaveText(['1 Jan 2000', '$500,000'])
@@ -495,7 +496,8 @@ test('burndown boxes, chart callouts and payoff timeline, ahead of and behind sc
 
     // Six months cannot pay it off: behind schedule, without saving the edit.
     await page.getByLabel('Duration').fill('6')
-    await expect(boxes).toHaveText(['-', '-', '-', 'vs. Bank Schedule', '-', '-'])
+    await expect(boxes).toHaveText(
+      ['-', '-', '-', 'vs. Bank Schedule', '5.25% p.a.', '$100.00 Repayment'])
     await expect(callout('today')).toHaveText(['Today', '$900', '(5.25% p.a.)'])
     await expect(callout('bank-payoff')).toHaveText(['Bank Payoff', 'Jul 2000'])
     await expect(callout('forecast-payoff')).toHaveCount(0)

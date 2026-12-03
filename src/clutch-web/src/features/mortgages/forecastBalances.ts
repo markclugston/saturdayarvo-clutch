@@ -4,6 +4,53 @@ import { periodRates, roundHalfAwayFromZero, type RateChange } from './scheduleC
 /** The payment totals in 12 months of each Payment Frequency. */
 const WINDOW: Record<PaymentFrequency, number> = { Monthly: 12, Fortnightly: 26, Weekly: 52 }
 
+/** What the first forecast row is calculated with. */
+export type ForecastTerms = {
+  /** The median recent payment total, a decimal string. */
+  payment: string
+  annualRatePercent: number
+}
+
+/** The terms of the forecast `forecastBalances` returns for the same arguments; null without one. */
+export function forecastTerms(...args: Parameters<typeof forecastBalances>): ForecastTerms | null {
+  const [balances, payments, frequency, , disbursalDate, rateChanges] = args
+  const first = forecastBalances(...args).findIndex((balance) => balance !== null)
+  if (first < 0) {
+    return null
+  }
+  const start = repaymentDate(disbursalDate, first, frequency)
+  const end = repaymentDate(disbursalDate, first + 1, frequency)
+  const rate = start === null || end === null ? null : periodRates(rateChanges, frequency)(start, end)
+  const recent = recentPayment(balances, payments, frequency, first - 1)
+  return rate && recent
+    ? { payment: toAmount(recent.payment, recent.scale), annualRatePercent: rate.startRate.annualRatePercent }
+    : null
+}
+
+/**
+ * The median payment total of the newest rows up to `last` that, like the row before them, have a balance, in minor
+ * units of `scale` digits. `last` has a balance. Null without such a row.
+ */
+function recentPayment(
+  balances: readonly (string | null | undefined)[],
+  payments: readonly string[],
+  frequency: PaymentFrequency,
+  last: number,
+): { payment: bigint, scale: number } | null {
+  const totals: string[] = []
+  for (let index = last; index > 0 && totals.length < WINDOW[frequency]; index -= 1) {
+    const total = payments[index]
+    if (total !== undefined && typeof balances[index] === 'string' && typeof balances[index - 1] === 'string') {
+      totals.push(total)
+    }
+  }
+  if (totals.length === 0) {
+    return null
+  }
+  const scale = Math.max(...[balances[last] as string, ...totals].map(fractionDigits))
+  return { payment: median(totals.map((total) => toUnits(total, scale))), scale }
+}
+
 /**
  * Projects the last Actual Balance forward: each row adds interest on the previous balance, by the Bank
  * Schedule's rate method, and subtracts the median recent payment total.
@@ -29,23 +76,11 @@ export function forecastBalances(
     return []
   }
 
-  // The payment totals of the newest rows that, like the row before them, have a balance.
-  const totals: string[] = []
-  for (let index = last; index > 0 && totals.length < WINDOW[frequency]; index -= 1) {
-    const total = payments[index]
-    if (total !== undefined && typeof balances[index] === 'string' && typeof balances[index - 1] === 'string') {
-      totals.push(total)
-    }
-  }
-  if (totals.length === 0) {
+  const recent = recentPayment(balances, payments, frequency, last)
+  if (!recent || recent.payment <= 0n) {
     return []
   }
-
-  const scale = Math.max(...[lastBalance, ...totals].map(fractionDigits))
-  const payment = median(totals.map((total) => toUnits(total, scale)))
-  if (payment <= 0n) {
-    return []
-  }
+  const { payment, scale } = recent
 
   const rateFor = periodRates(rateChanges, frequency)
   const forecast: (string | null)[] = new Array<null>(last + 1).fill(null)

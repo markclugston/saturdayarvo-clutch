@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { getAccounts } from '@/features/accounts/api'
 import { usePeriodBalances, type PeriodBalanceRequest } from './api'
-import { forecastBalances } from './forecastBalances'
+import { forecastBalances, forecastTerms, type ForecastTerms } from './forecastBalances'
 import type { PaymentFrequency } from './repaymentDates'
 import type { ScheduleInputs, ScheduledPeriod } from './scheduleCalculation'
 
@@ -39,6 +39,8 @@ export type ActualBalances = {
   balances: (string | null)[]
   /** Forecast Balance cells, indexed like `balances`. Empty unless ready with complete Details and rate changes. */
   forecast: (string | null)[]
+  /** The rate and payment the forecast starts with; absent or null without a forecast. */
+  terms?: ForecastTerms | null
   currencyCode?: string
   /** Monthly fallback row count (the table only). */
   periodCount?: number
@@ -74,11 +76,14 @@ export function useActualBalances(accountId: string | undefined, params: Schedul
   const values = balances.data?.balances
   const payments = balances.data?.payments
   // Both views read this one calculation, so they cannot disagree.
-  const forecast = useMemo(
+  const { forecast, terms } = useMemo(
     () => values === undefined || payments === undefined || duration === undefined || disbursalDate === undefined
       || paymentFrequency === undefined || rateChanges === undefined
-      ? []
-      : forecastBalances(values, payments, paymentFrequency, duration, disbursalDate, rateChanges),
+      ? { forecast: [], terms: null }
+      : {
+          forecast: forecastBalances(values, payments, paymentFrequency, duration, disbursalDate, rateChanges),
+          terms: forecastTerms(values, payments, paymentFrequency, duration, disbursalDate, rateChanges),
+        },
     [values, payments, duration, disbursalDate, paymentFrequency, rateChanges],
   )
 
@@ -98,6 +103,7 @@ export function useActualBalances(accountId: string | undefined, params: Schedul
     status: 'ready',
     balances: balances.data.balances,
     forecast,
+    terms,
     currencyCode: balances.data.currencyCode,
     periodCount: balances.data.periodCount,
   }

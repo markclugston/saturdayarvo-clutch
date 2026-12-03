@@ -11,6 +11,7 @@ import {
   leaderEnd,
   monotonePath,
   nearestIndex,
+  placeBelow,
   placeBetween,
   placeCallouts,
   yAt,
@@ -630,7 +631,7 @@ type AnnotationInputs = {
  * The interest saved, where the Bank Schedule and the other lines are furthest apart and clear of the callouts and
  * dots; none without those lines.
  */
-function savedAnnotation({ plot, summary }: AnnotationInputs, taken: ChartBox[]): Saved | null {
+function savedAnnotation({ plot, layout, summary }: AnnotationInputs, taken: ChartBox[]): Saved | null {
   const end = plot.bank[plot.bank.length - 1]
   const last = plot.other[plot.other.length - 1]
   if (!end || !last) {
@@ -644,7 +645,10 @@ function savedAnnotation({ plot, summary }: AnnotationInputs, taken: ChartBox[])
   const lower = summary?.forecastPayoffDate && last.x < end.x
     ? [...plot.other, { x: end.x, y: plot.zeroY }]
     : plot.other
-  const spot = placeBetween(plot.bank, lower, size, taken, SAVED_SHARE)
+  const between = placeBetween(plot.bank, lower, size, taken, SAVED_SHARE)
+  // Where the lines are too short or too close together to hold it between them, it goes under them.
+  const floor = { from: PLOT_LEFT, to: layout.plotRight, y: plot.zeroY }
+  const spot = between?.fits ? between : placeBelow([plot.bank, plot.other], floor, size, taken, SAVED_SHARE)
   if (!spot) {
     return null
   }
