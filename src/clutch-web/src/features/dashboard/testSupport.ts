@@ -1,4 +1,28 @@
-import type { CashDeltaChart } from '@/lib/api/schemas'
+import type { CashDeltaChart, NetPosition } from '@/lib/api/schemas'
+
+type Totals = NetPosition['latest']
+
+const totals = (month: string, totalAssets: string, totalLiabilities: string, netPosition: string): Totals =>
+  ({ month, totalAssets, totalLiabilities, netPosition })
+
+const NOV = totals('2026-11', '842317.56', '613102.18', '229215.38')
+const OCT = totals('2026-10', '794096.17', '600663.41', '193432.76')
+
+const position = (latest: Totals, prior: Totals | null, currencyCode = 'AUD'): NetPosition =>
+  ({ currencyCode, latest, prior })
+
+/** Net Position cards for each badge state (049). */
+export const netPositions = {
+  rise: position(NOV, OCT),
+  fall: position({ ...OCT, month: '2026-11' }, { ...NOV, month: '2026-10' }),
+  flat: position(NOV, { ...NOV, month: '2026-10' }),
+  noPrior: position(NOV, null),
+  zeroPrior: position(NOV, totals('2026-10', '0.00', '0.00', '0.00')),
+  negativePrior: position(
+    totals('2026-11', '100.00', '150.00', '-50.00'),
+    totals('2026-10', '100.00', '300.00', '-200.00'),
+  ),
+}
 
 /** A chart of consecutive months from Jan 2024, one per delta. */
 export function chartOf(deltas: string[], currencyCode = 'AUD'): CashDeltaChart {

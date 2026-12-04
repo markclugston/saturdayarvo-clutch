@@ -39,8 +39,8 @@ public static class CashAtBankDelta
             {
                 var series = group
                     .Select(account => (
-                        Balances: new Series(balancesByAccount[account.Id].ToList()),
-                        Available: new Series(availableByAccount[account.Id].ToList())))
+                        Balances: new MonthEndSeries(balancesByAccount[account.Id].ToList()),
+                        Available: new MonthEndSeries(availableByAccount[account.Id].ToList())))
                     .ToList();
                 return new CashDeltaChart(group.Key, Months(series, asOf));
             })
@@ -49,7 +49,7 @@ public static class CashAtBankDelta
 
     // From the month after the first month with data through the month before asOf's, none skipped.
     private static List<CashDeltaMonth> Months(
-        IReadOnlyList<(Series Balances, Series Available)> accounts,
+        IReadOnlyList<(MonthEndSeries Balances, MonthEndSeries Available)> accounts,
         DateOnly asOf)
     {
         var months = new List<CashDeltaMonth>();
@@ -85,22 +85,4 @@ public static class CashAtBankDelta
     // A negative balance with no available amount is a loan: only its redraw, the available amount, is cash.
     private static decimal Counted(decimal? available, decimal? balance) =>
         available ?? Math.Max(balance ?? 0m, 0m);
-
-    // Date-ordered points read forwards: each call must ask for a later date than the last.
-    private sealed class Series(IReadOnlyList<(DateOnly Date, decimal Value)> points)
-    {
-        private int _next;
-
-        public DateOnly? First => points.Count == 0 ? null : points[0].Date;
-
-        public decimal? ValueAt(DateOnly end)
-        {
-            while (_next < points.Count && points[_next].Date <= end)
-            {
-                _next++;
-            }
-
-            return _next == 0 ? null : points[_next - 1].Value;
-        }
-    }
 }

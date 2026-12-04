@@ -414,11 +414,30 @@ describe('CashAtBankDeltaSchema', () => {
       currencyCode: 'AUD',
       months: [{ ...month, ...changes }],
     }],
+    netPositions: [],
   })
 
   it('accepts a response and one with no charts', () => {
     expect(CashAtBankDeltaSchema.parse(response({}))).toEqual(response({}))
-    expect(CashAtBankDeltaSchema.parse({ charts: [] }).charts).toEqual([])
+    expect(CashAtBankDeltaSchema.parse({ charts: [], netPositions: [] }).charts).toEqual([])
+  })
+
+  const totals = { month: '2026-11', totalAssets: '10.00', totalLiabilities: '20.00', netPosition: '-10.00' }
+
+  it('accepts a net position with or without a prior month', () => {
+    for (const prior of [totals, null]) {
+      const body = { charts: [], netPositions: [{ currencyCode: 'AUD', latest: totals, prior }] }
+      expect(CashAtBankDeltaSchema.parse(body)).toEqual(body)
+    }
+  })
+
+  it.each([
+    ['a net position month out of range', { month: '2026-13' }],
+    ['a numeric net total', { totalAssets: 10 }],
+    ['a missing net position', { netPosition: undefined }],
+  ])('rejects %s', (_, changes) => {
+    const body = { charts: [], netPositions: [{ currencyCode: 'AUD', latest: { ...totals, ...changes }, prior: null }] }
+    expect(CashAtBankDeltaSchema.safeParse(body).success).toBe(false)
   })
 
   it.each([

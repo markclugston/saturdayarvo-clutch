@@ -8,7 +8,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Clutch.API.Application.Dashboard;
 
-public sealed record CashDeltaResponse(IReadOnlyList<CashDeltaChartItem> Charts);
+public sealed record CashDeltaResponse(
+    IReadOnlyList<CashDeltaChartItem> Charts,
+    IReadOnlyList<NetPositionItem> NetPositions);
+
+public sealed record NetPositionItem(string CurrencyCode, NetPositionMonthItem Latest, NetPositionMonthItem? Prior);
+
+public sealed record NetPositionMonthItem(
+    string Month,
+    string TotalAssets,
+    string TotalLiabilities,
+    string NetPosition);
 
 public sealed record CashDeltaChartItem(string CurrencyCode, IReadOnlyList<CashDeltaMonthItem> Months);
 
@@ -77,12 +87,34 @@ public sealed class CashAtBankDeltaService(
                 .Select(balance => new CashAvailable(balance.AccountId, balance.BalanceDate, balance.Amount))
                 .ToListAsync(cancellationToken);
 
+            var ownedAssets = dbContext.Assets
+                .AsNoTracking()
+                .Where(asset => asset.OwnerUserId == ownerUserId);
+            var assets = await ownedAssets
+                .Select(asset => new NetPositionAsset(asset.Id, asset.CurrencyCode))
+                .ToListAsync(cancellationToken);
+            var valuations = await dbContext.AssetValuations
+                .AsNoTracking()
+                .Where(valuation => valuation.ValuationDate <= date
+                    && ownedAssets.Any(asset => asset.Id == valuation.AssetId))
+                .Select(valuation => new NetPositionValuation(
+                    valuation.AssetId,
+                    valuation.ValuationDate,
+                    valuation.Value))
+                .ToListAsync(cancellationToken);
+
             var charts = CashAtBankDelta.Calculate(accounts, balances, available, date)
                 .Select(ToItem)
                 .ToList();
+            var netPositions = NetPosition.Calculate(accounts, balances, available, assets, valuations, date)
+                .Select(ToItem)
+                .ToList();
             outcome = "success";
-            logger.LogInformation("Cash at bank deltas were read with {ChartCount} charts.", charts.Count);
-            return new CashDeltaResponse(charts);
+            logger.LogInformation(
+                "Cash at bank deltas were read with {ChartCount} charts and {NetPositionCount} net positions.",
+                charts.Count,
+                netPositions.Count);
+            return new CashDeltaResponse(charts, netPositions);
         }
         catch (ApiProblemException exception)
         {
@@ -100,16 +132,38 @@ public sealed class CashAtBankDeltaService(
 
     private static CashDeltaChartItem ToItem(CashDeltaChart chart)
     {
-        var minorUnits = Currency.TryGet(chart.CurrencyCode, out var currency) ? currency!.MinorUnits : 2;
-        var format = "F" + minorUnits.ToString(CultureInfo.InvariantCulture);
-        string Amount(decimal value) => value.ToString(format, CultureInfo.InvariantCulture);
+        var amount = AmountFormatter(chart.CurrencyCode);
         return new CashDeltaChartItem(
             chart.CurrencyCode,
             chart.Months
                 .Select(month => new CashDeltaMonthItem(
-                    month.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-                    Amount(month.Total),
-                    Amount(month.Delta)))
+                    MonthText(month.Month),
+                    amount(month.Total),
+                    amount(month.Delta)))
                 .ToList());
+    }
+
+    private static NetPositionItem ToItem(NetPositionCard card)
+    {
+        var amount = AmountFormatter(card.CurrencyCode);
+        NetPositionMonthItem Month(MonthEndNetPosition position) => new(
+            MonthText(position.Month),
+            amount(position.TotalAssets),
+            amount(position.TotalLiabilities),
+            amount(position.Net));
+        return new NetPositionItem(
+            card.CurrencyCode,
+            Month(card.Latest),
+            card.Prior is null ? null : Month(card.Prior));
+    }
+
+    private static string MonthText(DateOnly month) => month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+    // Amounts are written to the currency's minor units.
+    private static Func<decimal, string> AmountFormatter(string currencyCode)
+    {
+        var minorUnits = Currency.TryGet(currencyCode, out var currency) ? currency!.MinorUnits : 2;
+        var format = "F" + minorUnits.ToString(CultureInfo.InvariantCulture);
+        return value => value.ToString(format, CultureInfo.InvariantCulture);
     }
 }

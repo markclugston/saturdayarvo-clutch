@@ -5,15 +5,15 @@ import { apiRequest } from '@/lib/api/client'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
 import { signedAmount } from './chartAxis'
 import { DashboardPage } from './DashboardPage'
-import { chartOf } from './testSupport'
+import { chartOf, netPositions } from './testSupport'
 
 vi.mock('@/lib/api/client', async (importActual) => ({
   ...await importActual<typeof import('@/lib/api/client')>(),
   apiRequest: vi.fn(),
 }))
 
-function respond(charts: unknown[]) {
-  vi.mocked(apiRequest).mockResolvedValue({ charts } as never)
+function respond(charts: unknown[], positions: unknown[] = []) {
+  vi.mocked(apiRequest).mockResolvedValue({ charts, netPositions: positions } as never)
 }
 
 const card = (title: string) => within(screen.getByRole('heading', { level: 2, name: title }).closest('section')!)
@@ -43,7 +43,7 @@ describe('DashboardPage', () => {
 
   it('shows an error with Retry, which loads again', async () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValue({ charts: [chartOf(['50.00'])] } as never)
+      .mockResolvedValue({ charts: [chartOf(['50.00'])], netPositions: [] } as never)
     renderWithQueryClient(<DashboardPage />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the dashboard.')
@@ -103,7 +103,7 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     expect(await screen.findAllByText('There are no accounts to chart yet.')).toHaveLength(2)
-    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
   it('says there are not yet two month ends of data', async () => {
@@ -112,7 +112,7 @@ describe('DashboardPage', () => {
 
     expect(await screen.findAllByText('The chart appears once there are two month ends of data.'))
       .toHaveLength(2)
-    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
   it('titles a single chart without a currency code', async () => {
@@ -120,7 +120,7 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
   it('puts the line card, with the totals boxes, above the delta card', async () => {
@@ -132,7 +132,7 @@ describe('DashboardPage', () => {
     expect(line.getByRole('img', { name: 'Jan 2024: $150.00' })).toBeInTheDocument()
     expect(line.getByTestId('last-month-total')).toBeInTheDocument()
     expect(card('Cash at Bank Delta (End of Month)').queryByTestId('last-month-total')).not.toBeInTheDocument()
-    expect(cardTitles()).toEqual(['Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
   })
 
   it('gives each currency its own delta and line cards named by code', async () => {
@@ -141,12 +141,48 @@ describe('DashboardPage', () => {
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
     expect(cardTitles()).toEqual([
-      'Cash at Bank (End of Month) (AUD)', 'Cash at Bank Delta (End of Month) (AUD)',
-      'Cash at Bank (End of Month) (JPY)', 'Cash at Bank Delta (End of Month) (JPY)',
+      'Net Position (AUD)', 'Cash at Bank (End of Month) (AUD)', 'Cash at Bank Delta (End of Month) (AUD)',
+      'Net Position (JPY)', 'Cash at Bank (End of Month) (JPY)', 'Cash at Bank Delta (End of Month) (JPY)',
     ])
     expect(card('Cash at Bank (End of Month) (AUD)').getByRole('img', { name: 'Jan 2024: $150.00' }))
       .toBeInTheDocument()
     expect(card('Cash at Bank (End of Month) (JPY)')
       .getByText('The chart appears once there are two month ends of data.')).toBeInTheDocument()
+  })
+
+  it('puts the Net Position card first, with its totals', async () => {
+    respond([chartOf(['50.00'])], [netPositions.rise])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(card('Net Position').getAllByText('Nov 2026')).toHaveLength(3)
+    expect(card('Net Position').getByTestId('net-total-assets')).toHaveTextContent('$842,317.56')
+  })
+
+  it('gives a currency with assets only a Net Position card, in currency order', async () => {
+    respond([chartOf(['50.00'], 'USD')], [netPositions.rise, { ...netPositions.noPrior, currencyCode: 'USD' }])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: /Jan 2024: \+/ })
+    expect(cardTitles()).toEqual([
+      'Net Position (AUD)',
+      'Net Position (USD)', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)',
+    ])
+  })
+
+  it('shows only the Net Position card when there are assets and no accounts', async () => {
+    respond([], [netPositions.rise])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByTestId('net-total-assets')
+    expect(cardTitles()).toEqual(['Net Position'])
+  })
+
+  it('says there is no month-end data in the Net Position card', async () => {
+    respond([])
+    renderWithQueryClient(<DashboardPage />)
+
+    expect(await screen.findByText('There is no month-end data yet.')).toBeInTheDocument()
   })
 })

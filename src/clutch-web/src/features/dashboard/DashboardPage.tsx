@@ -3,15 +3,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
-import type { CashDeltaChart } from '@/lib/api/schemas'
+import type { CashDeltaChart, NetPosition } from '@/lib/api/schemas'
 import { useCashAtBankDelta } from './api'
 import { CashAtBankBalanceChart } from './CashAtBankBalanceChart'
 import { CashAtBankDeltaChart } from './CashAtBankDeltaChart'
 import { MonthTotals } from './MonthTotals'
+import { NetPositionCard } from './NetPositionCard'
 import { usePlotHeight } from './usePlotHeight'
 
 const DELTA_TITLE = 'Cash at Bank Delta (End of Month)'
 const BALANCE_TITLE = 'Cash at Bank (End of Month)'
+const NET_TITLE = 'Net Position'
 
 export function DashboardPage() {
   const query = useCashAtBankDelta()
@@ -29,7 +31,7 @@ export function DashboardPage() {
           <Button onClick={() => void query.refetch()} type="button" variant="secondary">Retry</Button>
         </div>
       ) : query.data ? (
-        <Charts charts={query.data.charts} plotHeight={plotHeight} />
+        <Cards charts={query.data.charts} netPositions={query.data.netPositions} plotHeight={plotHeight} />
       ) : (
         <p className="text-fg-secondary" role="status">Loading dashboard…</p>
       )}
@@ -37,31 +39,54 @@ export function DashboardPage() {
   )
 }
 
-function Charts({ charts, plotHeight }: { charts: CashDeltaChart[], plotHeight: number }) {
-  if (charts.length === 0) {
-    return [BALANCE_TITLE, DELTA_TITLE].map((title) => (
-      <ChartCard key={title} title={title}>
-        <p className="text-fg-secondary">There are no accounts to chart yet.</p>
-      </ChartCard>
-    ))
+/** Each currency's Net Position card, then its Cash at Bank cards if it has accounts. */
+function Cards({ charts, netPositions, plotHeight }: {
+  charts: CashDeltaChart[]
+  netPositions: NetPosition[]
+  plotHeight: number
+}) {
+  const codes = [...new Set([...charts, ...netPositions].map((item) => item.currencyCode))].sort()
+  if (codes.length === 0) {
+    return (
+      <>
+        <NetPositionCard position={undefined} title={NET_TITLE} />
+        {[BALANCE_TITLE, DELTA_TITLE].map((title) => (
+          <ChartCard key={title} title={title}>
+            <p className="text-fg-secondary">There are no accounts to chart yet.</p>
+          </ChartCard>
+        ))}
+      </>
+    )
   }
 
-  return charts.map((chart) => {
-    const code = charts.length > 1 ? ` (${chart.currencyCode})` : ''
-    const tooFew = chart.months.length === 0
-      && <p className="text-fg-secondary">The chart appears once there are two month ends of data.</p>
+  return codes.map((currencyCode) => {
+    const chart = charts.find((each) => each.currencyCode === currencyCode)
     return (
-      <Fragment key={chart.currencyCode}>
-        <ChartCard title={`${BALANCE_TITLE}${code}`}>
-          <MonthTotals chart={chart} />
-          {tooFew || <CashAtBankBalanceChart chart={chart} plotHeight={plotHeight} />}
-        </ChartCard>
-        <ChartCard title={`${DELTA_TITLE}${code}`}>
-          {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
-        </ChartCard>
+      <Fragment key={currencyCode}>
+        <NetPositionCard
+          position={netPositions.find((each) => each.currencyCode === currencyCode)}
+          title={codes.length > 1 ? `${NET_TITLE} (${currencyCode})` : NET_TITLE}
+        />
+        {chart && <CashCards chart={chart} code={charts.length > 1 ? ` (${currencyCode})` : ''} plotHeight={plotHeight} />}
       </Fragment>
     )
   })
+}
+
+function CashCards({ chart, code, plotHeight }: { chart: CashDeltaChart, code: string, plotHeight: number }) {
+  const tooFew = chart.months.length === 0
+    && <p className="text-fg-secondary">The chart appears once there are two month ends of data.</p>
+  return (
+    <>
+      <ChartCard title={`${BALANCE_TITLE}${code}`}>
+        <MonthTotals chart={chart} />
+        {tooFew || <CashAtBankBalanceChart chart={chart} plotHeight={plotHeight} />}
+      </ChartCard>
+      <ChartCard title={`${DELTA_TITLE}${code}`}>
+        {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
+      </ChartCard>
+    </>
+  )
 }
 
 function ChartCard({ title, children }: { title: string, children: ReactNode }) {

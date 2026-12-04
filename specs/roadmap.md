@@ -24,3 +24,13 @@
 [] implement bread crumbs rather than standard buttons
 [] create the ability to delete an account.
 [] investigate why mortgage forecast apperas to flattern out in graph in the middle
+[] make it manditory that a mortgate has an acocunt.  this is so that there is no confusion in liability calculations.
+[] add a system asset called "Cash at Bank" that sums all the account's positive cash balances including negative balance + positive available balance that takes it over zero. this line item can not be deleted. this can not be negative.
+[] fix up the open api specification at /openapi/v1.json so that it is complete and correct.  it must be professional, covers scenarios and provides examples.
+- Response bodies: there are no response schemas.
+- Errors: the 400, 401, 403, 404, 429 and other error responses and their ProblemDetails shape aren't described.
+- Authentication: nothing registers a security scheme, so it doesn't say - which endpoints need a signed-in user or the administrator role.
+- Anti-forgery header: every POST, PUT, PATCH and DELETE under /api requires - X-CSRF-TOKEN, which is checked in custom middleware the generator can't see.
+- File upload: POST /api/accounts/{accountId}/import-reviews reads the form by hand and has no Accepts, so its request body won't appear.
+- Health checks: /health/live and /health/ready aren't normally included.
+[] on the accounts screen show the cash at bank value for each account.  that is balance + available balance.

@@ -1,8 +1,7 @@
-import { ArrowDown, ArrowUp, Minus, Wallet } from 'lucide-react'
-import { StatusChip } from '@/components/ui/status-chip'
+import { Wallet } from 'lucide-react'
 import type { CashDeltaChart } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
-import { signedAmount } from './chartAxis'
+import { ChangeBadge } from './ChangeBadge'
 import { monthText } from './monthText'
 
 /** `2024-01` -> `2023-12`. */
@@ -54,29 +53,12 @@ function Total({ amount, change, currencyCode, label, month, testId }: {
           <div>
             <dt className="sr-only">Change</dt>
             <dd className="flex flex-col items-start gap-1" data-testid="month-change">
-              <ChangeBadge change={change} currencyCode={currencyCode} />
+              <ChangeBadge change={change} currencyCode={currencyCode} goodWhen="up" />
               <span className="text-xs text-fg-secondary">vs {monthText(monthBefore(month))}</span>
             </dd>
           </div>
         )}
       </dl>
     </div>
-  )
-}
-
-/** The direction is carried by the icon, the sign and the screen-reader word, not the colour alone. */
-function ChangeBadge({ change, currencyCode }: { change: string, currencyCode: string }) {
-  const value = Number(change)
-  const { status, Icon, direction } = value > 0
-    ? { status: 'success', Icon: ArrowUp, direction: 'Increase' } as const
-    : value < 0
-      ? { status: 'danger', Icon: ArrowDown, direction: 'Decrease' } as const
-      : { status: 'warning', Icon: Minus, direction: 'No change' } as const
-
-  return (
-    <StatusChip className="whitespace-nowrap tabular-nums" icon={<Icon className="size-3.5" />} status={status}>
-      <span className="sr-only">{direction} </span>
-      {signedAmount(change, currencyCode)}
-    </StatusChip>
   )
 }

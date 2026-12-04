@@ -60,7 +60,7 @@ async function mockApi(page: Page, options: MockOptions = {}) {
     } else if (path === `/api/accounts/${accountId}/csv-file-configurations`) {
       await route.fulfill({ json: { rememberedConfigurationId: null, configurations: [] } })
     } else if (path === '/api/dashboard/cash-at-bank-delta') {
-      await route.fulfill({ json: { charts: [] } })
+      await route.fulfill({ json: { charts: [], netPositions: [] } })
     } else if (path === '/api/category-nodes') {
       await route.fulfill({ json: [
         { id: 'group-1', parentId: null, name: 'Food', depth: 0 },

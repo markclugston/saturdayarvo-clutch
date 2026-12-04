@@ -37,6 +37,16 @@ test('shows seeded balances and available amounts as bars and a line, with line 
     return (await response.json() as { id: string }).id
   }
   await createAccount('Everyday')
+  // 049: an asset valued at the two latest month ends.
+  const asset = await api.post('/api/assets', {
+    headers: await csrfHeaders(api),
+    data: {
+      name: 'House',
+      currencyCode: 'AUD',
+      valuations: [{ value: 1000, valuationDate: monthStart(2) }, { value: 1200, valuationDate: monthStart(1) }],
+    },
+  })
+  expect(asset.status()).toBe(201)
   const loan = await createAccount('Home Loan')
   // The loan: 29 months back at $1,000, then $1,500 from last month. 29 ended months give 28 bars.
   for (const [back, amount] of [[29, 1000], [1, 1500]] as const) {
@@ -72,6 +82,15 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   await page.mouse.move(600, 40)
   const card = (name: string) =>
     page.locator('section section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  // 049: the Net Position card leads. Last month end: the asset's $1,200 and $150 in the bank.
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Net Position')
+  const net = card('Net Position')
+  await expect(net.getByTestId('net-total-assets')).toContainText(/\$1,350\.00[A-Z][a-z]{2} \d{4}/)
+  await expect(net.getByTestId('net-total-assets')).toContainText('$1,350.00')
+  await expect(net.getByTestId('net-total-assets').getByTestId('month-change')).toContainText('+$250.00+22.7% vs ')
+  await expect(net.getByTestId('net-total-liabilities')).toContainText('$0.00')
+  await expect(net.getByTestId('net-position')).toContainText('$1,350.00')
+  await expect(net.getByTestId('net-position').getByTestId('month-change')).toContainText('+$250.00+22.7%')
   const delta = card('Cash at Bank Delta (End of Month)')
   const line = card('Cash at Bank (End of Month)')
   await expect(delta).toBeVisible()
