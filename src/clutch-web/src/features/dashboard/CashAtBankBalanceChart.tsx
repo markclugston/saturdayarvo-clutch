@@ -43,7 +43,7 @@ export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { ch
     return () => document.removeEventListener('keydown', dismiss)
   }, [open])
 
-  // Beside the point, on whichever side has room, and never outside the chart.
+  // Centred over the point, moved inward only as far as keeps it inside the chart.
   useLayoutEffect(() => {
     const element = panel.current
     const box = frame.current
@@ -51,8 +51,7 @@ export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { ch
       return
     }
     const column = scroller.current?.querySelectorAll<HTMLElement>('[data-part="month"]')[shown.index]
-    const right = shown.left + (column?.offsetWidth ?? 0)
-    const left = right + element.offsetWidth <= box.clientWidth ? right : shown.left - element.offsetWidth
+    const left = shown.left + (column?.offsetWidth ?? 0) / 2 - element.offsetWidth / 2
     element.style.left = `${Math.max(0, Math.min(left, box.clientWidth - element.offsetWidth))}px`
     const top = activeY - element.offsetHeight / 2
     element.style.top = `${Math.max(0, Math.min(top, box.clientHeight - element.offsetHeight))}px`

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { randomUUID } from 'node:crypto'
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Locator } from '@playwright/test'
 import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts } from './fixtures.js'
 import { testPassword } from './integration-auth.js'
 
@@ -121,7 +121,45 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
 
+  // 048: the panel covers its month's point and stays inside the chart.
+  async function expectPanelOverPoint(month: Locator) {
+    const label = (await month.getAttribute('aria-label'))!
+    await expect(panel).toContainText(label.slice(0, label.indexOf(':')))
+    const point = (await month.locator('[data-part="point"]').boundingBox())!
+    const box = (await panel.boundingBox())!
+    const frame = (await panel.locator('..').boundingBox())!
+    // Half a pixel of slack for sub-pixel layout.
+    const expectInside = (inner: typeof box, outer: typeof box) => {
+      expect(inner.x, label).toBeGreaterThanOrEqual(outer.x - 0.5)
+      expect(inner.y, label).toBeGreaterThanOrEqual(outer.y - 0.5)
+      expect(inner.x + inner.width, label).toBeLessThanOrEqual(outer.x + outer.width + 0.5)
+      expect(inner.y + inner.height, label).toBeLessThanOrEqual(outer.y + outer.height + 0.5)
+    }
+    expectInside(point, box)
+    expectInside(box, frame)
+  }
+
+  // Leaving the chart first, so the last panel is not in the way of the next month.
+  async function hoverEach(indexes: number[]) {
+    for (const index of indexes) {
+      await page.mouse.move(0, 0)
+      await expect(panel).toHaveCount(0)
+      await points.nth(index).hover()
+      await expectPanelOverPoint(points.nth(index))
+    }
+  }
+  const visible = Array.from({ length: 12 }, (_, index) => index)
+  await hoverEach(visible)
+
+  await page.mouse.move(0, 0)
+  for (const index of visible) {
+    await points.nth(index).focus()
+    await expectPanelOverPoint(points.nth(index))
+  }
+  await points.nth(11).blur()
+
   const lineScroller = line.locator('[data-part="scroller"]')
   await lineScroller.evaluate((element) => { element.scrollLeft = element.scrollWidth })
   await expect(points.nth(27)).toBeInViewport()
+  await hoverEach([27, 20])
 })

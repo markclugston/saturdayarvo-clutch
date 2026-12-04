@@ -124,6 +124,34 @@ describe('CashAtBankBalanceChart hover panel', () => {
     expect(panel()).toHaveTextContent('Feb 2024')
   })
 
+  it('holds under the pointer and switches on a neighbour outside it', () => {
+    render(<CashAtBankBalanceChart chart={totalsOf(['100.00', '150.00'])} />)
+    const [newest, older] = months() as [HTMLElement, HTMLElement]
+    // `relatedTarget` says where the pointer went, which user-event leaves out: without it, React sees it leave the chart.
+    const move = (from: Element, to: Element) => {
+      fireEvent.pointerOut(from, { relatedTarget: to })
+      fireEvent.pointerOver(to, { relatedTarget: from })
+    }
+
+    fireEvent.pointerOver(newest)
+    move(newest, panel()!)
+    expect(panel()).toHaveTextContent('Feb 2024$150.00')
+
+    move(panel()!, older)
+    expect(panel()).toHaveTextContent('Jan 2024$100.00')
+  })
+
+  it('shows each of 12 months as the pointer crosses them in turn', async () => {
+    const user = userEvent.setup()
+    render(<CashAtBankBalanceChart chart={totalsOf(Array.from({ length: 12 }, () => '1.00'))} />)
+
+    for (const month of months()) {
+      await user.hover(month)
+      expect(screen.getAllByRole('tooltip')).toHaveLength(1)
+      expect(month).toHaveAccessibleDescription(`${month.getAttribute('aria-label')!.split(':')[0]} $1.00`)
+    }
+  })
+
   it('closes when the plot scrolls under a hovered month', async () => {
     render(<CashAtBankBalanceChart chart={totalsOf(['100.00'])} />)
 
