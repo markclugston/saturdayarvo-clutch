@@ -12,3 +12,11 @@ hooks:
     prompt: Execute speckit.clutch.seed-check?
     description: Check the seed script after a database schema change
     condition: null
+  - extension: clutch
+    command: speckit.clutch.roadmap-check
+    enabled: true
+    optional: false
+    priority: 20
+    prompt: Execute speckit.clutch.roadmap-check?
+    description: Mark roadmap items completed by this feature
+    condition: null

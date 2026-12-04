@@ -17,9 +17,17 @@ provides:
     - name: speckit.clutch.seed-check
       file: commands/speckit.clutch.seed-check.md
       description: "Check the seed script after a database schema change"
+    - name: speckit.clutch.roadmap-check
+      file: commands/speckit.clutch.roadmap-check.md
+      description: "Mark roadmap items completed by this feature"
 
 hooks:
   after_implement:
-    command: speckit.clutch.seed-check
-    optional: false
-    description: "Check the seed script after a database schema change"
+    - command: speckit.clutch.seed-check
+      optional: false
+      priority: 10
+      description: "Check the seed script after a database schema change"
+    - command: speckit.clutch.roadmap-check
+      optional: false
+      priority: 20
+      description: "Mark roadmap items completed by this feature"
