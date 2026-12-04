@@ -19,7 +19,18 @@ internal static class AssetTestSupport
 {
     public sealed record ValuationDto(Guid Id, decimal Value, string ValuationDate);
 
-    public sealed record LatestDto(decimal Value, string ValuationDate);
+    public sealed record LatestDto(decimal Value, string? ValuationDate);
+
+    // A list row as sent: Savings rows (050) have no id.
+    public sealed record RowDto(
+        Guid? Id,
+        bool IsSystem,
+        string Name,
+        string? Description,
+        string CurrencyCode,
+        LatestDto LatestValuation);
+
+    public sealed record FullListDto(List<RowDto> Assets, List<TotalDto> Totals);
 
     public sealed record ListItemDto(
         Guid Id,
@@ -116,11 +127,24 @@ internal static class AssetTestSupport
         return (await response.Content.ReadFromJsonAsync<DetailDto>())!;
     }
 
+    // The stored assets only; Savings rows are left out. Totals are as sent.
     public static async Task<ListDto> ListAsync(HttpClient client)
+    {
+        var list = await FullListAsync(client);
+        return new ListDto(
+            list.Assets
+                .Where(row => !row.IsSystem)
+                .Select(row => new ListItemDto(
+                    row.Id!.Value, row.Name, row.Description, row.CurrencyCode, row.LatestValuation))
+                .ToList(),
+            list.Totals);
+    }
+
+    public static async Task<FullListDto> FullListAsync(HttpClient client)
     {
         using var response = await client.GetAsync("/api/assets");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<ListDto>())!;
+        return (await response.Content.ReadFromJsonAsync<FullListDto>())!;
     }
 
     public static Task<HttpResponseMessage> AcquireAsync(HttpClient client, Guid assetId) =>

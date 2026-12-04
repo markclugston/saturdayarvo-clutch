@@ -16,6 +16,7 @@ namespace Clutch.API.Tests.Integration.Persistence;
 public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
 {
     private const string PrecedingMigration = "20261130091233_CategoryNameKey";
+    private const string NameKeysMigration = "20261130095746_NameKeys";
 
     private static readonly string[] ExistingNames = ["Home", "Café", "Cafe", "ı", "i", "ſ", "Food 🍕x"];
 
@@ -159,6 +160,9 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
         await WithDatabaseAsync(async dbContext =>
         {
             await dbContext.Database.MigrateAsync();
+            // Later migrations roll back on their own, so start from the migration under test.
+            await dbContext.Database.MigrateAsync(NameKeysMigration);
+            var pending = await dbContext.Database.GetPendingMigrationsAsync();
             var owner = await AddOwnerAsync(dbContext);
             if (mortgage)
             {
@@ -178,7 +182,7 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
             Assert.Equal(
                 ["IX_CsvFileConfigurations_OwnerUserId_NameKey", "IX_Mortgages_OwnerUserId_NameKey"],
                 await NameIndexesAsync(dbContext));
-            Assert.Empty(await dbContext.Database.GetPendingMigrationsAsync());
+            Assert.Equal(pending, await dbContext.Database.GetPendingMigrationsAsync());
         });
     }
 

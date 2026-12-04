@@ -1,0 +1,17 @@
+[
+  { "name": "Savings", "others": [], "error": "This name is reserved for the system Savings asset" },
+  { "name": "savings", "others": [], "error": "This name is reserved for the system Savings asset" },
+  { "name": "  SAVINGS  ", "others": [], "error": "This name is reserved for the system Savings asset" },
+  { "name": "Savings", "others": ["Savings"], "error": "This name is reserved for the system Savings asset" },
+  { "name": "House", "others": ["House"], "error": "An asset with this name already exists" },
+  { "name": "house", "others": ["House"], "error": "An asset with this name already exists" },
+  { "name": "  HOUSE ", "others": ["Car", "House"], "error": "An asset with this name already exists" },
+  { "name": "House", "others": ["  house  "], "error": "An asset with this name already exists" },
+  { "name": "Café", "others": ["CAFÉ"], "error": "An asset with this name already exists" },
+  { "name": "House", "others": ["Car"], "error": null },
+  { "name": "House", "others": [], "error": null },
+  { "name": "Savings account", "others": [], "error": null },
+  { "name": "My Savings", "others": ["Savings account"], "error": null },
+  { "name": "ſavings", "others": [], "error": null },
+  { "name": "Straße", "others": ["Strasse"], "error": null }
+]

@@ -48,11 +48,17 @@ function listOf(assets: Asset[]) {
     // Whole cents, so the mock never adds fractions.
     sums.set(item.currencyCode, (sums.get(item.currencyCode) ?? 0) + Math.round(latest.value * 100))
   }
+  // 050: the server leads with the Savings row; these journeys have no accounts.
+  sums.set('AUD', sums.get('AUD') ?? 0)
+  const savings = {
+    id: null, isSystem: true, name: 'Savings', description: null, currencyCode: 'AUD',
+    latestValuation: { value: 0, valuationDate: null },
+  }
   return {
-    assets: assets.map(({ valuations, ...item }) => {
+    assets: [savings, ...assets.map(({ valuations, ...item }) => {
       const { value, valuationDate } = newestFirst(valuations)[0]!
-      return { ...item, latestValuation: { value, valuationDate } }
-    }),
+      return { ...item, isSystem: false, latestValuation: { value, valuationDate } }
+    })],
     totals: [...sums].sort(([left], [right]) => left.localeCompare(right)).map(([currencyCode, cents]) => ({
       currencyCode,
       totalValue: (cents / 100).toFixed(currencyCode === 'JPY' ? 0 : 2),
@@ -131,7 +137,9 @@ async function mockApi(page: Page, assets: Asset[] = []) {
 }
 
 const navigation = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
-const dataRows = (page: Page) => page.locator('tbody tr')
+const savingsRow = (page: Page) => page.locator('tbody tr').filter({ hasText: 'Calculated from your accounts' })
+/** The rows of stored assets, or of valuations: every row but Savings. */
+const dataRows = (page: Page) => page.locator('tbody tr').filter({ hasNotText: 'Calculated from your accounts' })
 const row = (page: Page, name: string) =>
   dataRows(page).filter({ has: page.getByRole('button', { name: `Edit ${name}`, exact: true }) })
 const total = (page: Page, code: string) => page.getByRole('row', { name: new RegExp(`^Total ${code} `) })
@@ -155,7 +163,7 @@ async function enterValuation(page: Page, value: string, date: string) {
   await dialog.getByRole('button', { name: 'OK' }).click()
 }
 
-test('Assets sits directly below Accounts and an empty register has no total', async ({ page }) => {
+test('Assets sits directly below Accounts and an empty register shows only Savings', async ({ page }) => {
   await mockApi(page)
   await openAssets(page)
 
@@ -163,9 +171,25 @@ test('Assets sits directly below Accounts and an empty register has no total', a
   const labels = names.map((name) => name.trim()).filter(Boolean)
   expect(labels.indexOf('Assets')).toBe(labels.indexOf('Accounts') + 1)
   await expect(page).toHaveURL(/\/assets$/)
-  await expect(page.getByText('No assets yet.')).toBeVisible()
-  await expect(page.getByText(/^Total /)).toHaveCount(0)
+  await expect(savingsRow(page)).toContainText('Savings')
+  await expect(savingsRow(page)).toContainText('System asset calculated from your accounts')
+  await expect(savingsRow(page)).toContainText('$0.00')
+  await expect(savingsRow(page).getByRole('button')).toHaveCount(0)
+  await expect(dataRows(page)).toHaveCount(0)
+  await expect(total(page, 'AUD')).toContainText('$0.00')
   await expect(page.getByRole('button', { name: 'Add Asset' })).toBeEnabled()
+})
+
+test('refuses the reserved name on the Name field', async ({ page }) => {
+  const register = await mockApi(page)
+  await openAssets(page)
+  await page.getByRole('button', { name: 'Add Asset' }).click()
+  await field(page, 'Name').fill(' savings ')
+
+  await page.getByRole('button', { name: 'Save' }).click()
+
+  await expect(field(page, 'Name')).toHaveAccessibleDescription('This name is reserved for the system Savings asset')
+  expect(register.writes).toEqual([])
 })
 
 test('a list of 100 assets renders within 2 s of selecting Assets (SC-002)', async ({ page }) => {
@@ -198,7 +222,7 @@ test('adds an asset, storing nothing until Save, and it appears last', async ({ 
   await expect(page.getByText('No valuations yet.')).toBeVisible()
 
   await enterValuation(page, '3500', '2026-02-01')
-  await expect(page.locator('tbody tr')).toContainText(['$3,500.00'])
+  await expect(dataRows(page)).toContainText(['$3,500.00'])
   expect(register.writes).toEqual([])
 
   await page.getByRole('button', { name: 'Save' }).click()
@@ -220,7 +244,8 @@ test('cancelling a new asset stores nothing', async ({ page }) => {
   await discardDialog(page).getByRole('button', { name: 'Discard Changes' }).click()
 
   await expect(page).toHaveURL(/\/assets$/)
-  await expect(page.getByText('No assets yet.')).toBeVisible()
+  await expect(savingsRow(page)).toBeVisible()
+  await expect(dataRows(page)).toHaveCount(0)
   expect(register.writes).toEqual([])
 })
 

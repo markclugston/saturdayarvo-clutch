@@ -36,24 +36,35 @@ const usd = { ...currency, code: 'USD', name: 'US Dollar' }
 const assetId = '550e8400-e29b-41d4-a716-446655440301'
 const assetEditId = '550e8400-e29b-41d4-a716-446655440302'
 const longAssetName = 'Family home on the corner block with the granny flat and the workshop'
+// 050: the calculated Savings row leads the list.
+const savingsRow = {
+  id: null, isSystem: true, name: 'Savings', description: null, currencyCode: 'AUD',
+  latestValuation: { value: 3500, valuationDate: '2026-04-01' },
+}
+// With no accounts and no assets, the list is the one empty Savings row.
+const savingsOnlyList = {
+  assets: [{ ...savingsRow, latestValuation: { value: 0, valuationDate: null } }],
+  totals: [{ currencyCode: 'AUD', totalValue: '0.00' }],
+}
 const assetList = {
   assets: [
+    savingsRow,
     {
-      id: assetId, name: longAssetName, currencyCode: 'AUD',
+      id: assetId, isSystem: false, name: longAssetName, currencyCode: 'AUD',
       description: 'Valued by a local agent after the renovation of the kitchen, bathroom and rear deck',
       latestValuation: { value: 999999999999.99, valuationDate: '2026-01-01' },
     },
     {
-      id: '550e8400-e29b-41d4-a716-446655440303', name: 'Car', description: null, currencyCode: 'AUD',
+      id: '550e8400-e29b-41d4-a716-446655440303', isSystem: false, name: 'Car', description: null, currencyCode: 'AUD',
       latestValuation: { value: 18500, valuationDate: '2025-06-30' },
     },
     {
-      id: '550e8400-e29b-41d4-a716-446655440304', name: 'Shares', description: 'Brokerage account', currencyCode: 'USD',
+      id: '550e8400-e29b-41d4-a716-446655440304', isSystem: false, name: 'Shares', description: 'Brokerage account', currencyCode: 'USD',
       latestValuation: { value: 2000, valuationDate: '2026-03-01' },
     },
   ],
   totals: [
-    { currencyCode: 'AUD', totalValue: '1000000018499.99' },
+    { currencyCode: 'AUD', totalValue: '1000000021999.99' },
     { currencyCode: 'USD', totalValue: '2000.00' },
   ],
 }
@@ -99,7 +110,7 @@ const longAssetList = {
     ...assetList.assets,
     ...Array.from({ length: 40 }, (_, index) => ({
       id: `550e8400-e29b-41d4-a716-4466554405${String(index).padStart(2, '0')}`,
-      name: `Holding ${index + 1}`, description: 'Brokerage account', currencyCode: 'AUD',
+      isSystem: false, name: `Holding ${index + 1}`, description: 'Brokerage account', currencyCode: 'AUD',
       latestValuation: { value: 1000 + index, valuationDate: '2026-02-01' },
     })),
   ],
@@ -283,6 +294,8 @@ type Mock = {
   asset: 'open' | 'blocked' | 'ended' | 'expiring'
   /** Answer with transactions and assets lists that scroll (030). */
   longLists: boolean
+  /** Answer the assets list with only an empty Savings row (050). */
+  savingsOnly: boolean
   /** With `longLists`, offer a second page of transactions behind Load More (030). */
   morePages: boolean
   /** What reading an account's available balances finds (033). */
@@ -308,6 +321,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     behind: false,
     asset: 'open',
     longLists: false,
+    savingsOnly: false,
     morePages: false,
     availableBalances: 'ok',
     maxFileSizeBytes: 1000000,
@@ -327,6 +341,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     }
     if (path === '/api/security/csrf-token') return route.fulfill({ json: { requestToken: 'test-token' } })
     if (path === '/api/assets' && method === 'GET') {
+      if (mock.savingsOnly) return route.fulfill({ json: savingsOnlyList })
       return route.fulfill({ json: mock.longLists ? longAssetList : assetList })
     }
     if (path === `/api/assets/${assetId}/edits` && method === 'POST') {
@@ -1432,6 +1447,14 @@ const states: StateDef[] = [
   {
     name: 'assets', mock: signedIn,
     reach: async (page) => { await openAssets(page) },
+  },
+  {
+    name: 'assets-savings-only', mock: { ...signedIn, savingsOnly: true },
+    reach: async (page) => {
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Assets' }).click()
+      await page.mouse.move(600, 400)
+      await expect(page.getByRole('row', { name: /^Total AUD/ })).toBeVisible()
+    },
   },
   ...pinnedLists.map((list): StateDef => ({
     name: `${list.name}-list-pinned`, mock: { ...signedIn, longLists: true },

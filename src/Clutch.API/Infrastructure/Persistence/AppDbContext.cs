@@ -70,6 +70,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(asset => asset.Name)
                 .HasMaxLength(Asset.MaximumNameLength)
                 .IsRequired();
+            entity.Property(asset => asset.NameKey)
+                .HasMaxLength(Asset.MaximumNameLength)
+                .UseCollation("Latin1_General_100_BIN2")
+                .IsRequired();
             entity.Property(asset => asset.Description)
                 .HasMaxLength(Asset.MaximumDescriptionLength);
             entity.Property(asset => asset.CurrencyCode)
@@ -85,6 +89,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(asset => new { asset.OwnerUserId, asset.CreatedAtUtc, asset.Id })
                 .HasDatabaseName("IX_Assets_OwnerUserId_CreatedAtUtc");
+            entity.HasIndex(asset => new { asset.OwnerUserId, asset.NameKey })
+                .IsUnique();
             entity.HasMany(asset => asset.Valuations)
                 .WithOne()
                 .HasForeignKey(valuation => valuation.AssetId)

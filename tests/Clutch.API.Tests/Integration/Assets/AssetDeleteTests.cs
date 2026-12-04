@@ -89,6 +89,34 @@ public sealed class AssetDeleteTests(SqlServerFixture fixture)
         Assert.Empty(await EditsAsync(fixture, asset.Id));
     }
 
+    // Savings has no stored id, so no id a caller can make up reaches it (050 FR-006).
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task An_id_that_is_not_a_stored_asset_cannot_be_deleted_leased_or_watched()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        await CreateAsync(client, Body());
+        var before = await FullListAsync(client);
+        var id = Guid.Empty;
+
+        foreach (var target in new[] { id, Guid.NewGuid() })
+        {
+            using var delete = await DeleteAsync(client, target);
+            using var acquire = await AcquireAsync(client, target);
+            using var status = await client.GetAsync($"/api/assets/{target}/edit-status");
+            using var end = await EndAsync(client, target, Guid.NewGuid());
+
+            foreach (var response in new[] { delete, acquire, status, end })
+            {
+                await AssertCodeAsync(response, HttpStatusCode.NotFound, "AssetNotFound");
+            }
+        }
+
+        var after = await FullListAsync(client);
+        Assert.Equal(before.Assets, after.Assets);
+        Assert.Equal(before.Totals, after.Totals);
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task Another_users_or_unknown_asset_is_not_found()

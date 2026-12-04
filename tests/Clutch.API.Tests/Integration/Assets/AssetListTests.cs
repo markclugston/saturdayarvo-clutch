@@ -39,14 +39,100 @@ public sealed class AssetListTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task An_empty_register_has_no_assets_and_no_totals()
+    public async Task With_no_accounts_or_assets_the_list_is_one_empty_aud_savings_row()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
 
-        var list = await ListAsync(client);
+        var list = await FullListAsync(client);
 
-        Assert.Empty(list.Assets);
-        Assert.Empty(list.Totals);
+        Assert.Equal(
+            [new RowDto(null, true, "Savings", null, "AUD", new LatestDto(0m, null))],
+            list.Assets);
+        Assert.Equal([new TotalDto("AUD", "0.00")], list.Totals);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Savings_sums_account_values_above_zero_and_joins_the_total_once()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        using var other = await SignedInClientAsync(fixture.Factory);
+        await AccountAsync(client, balance: 3_000m);
+        await AccountAsync(client, balance: -1_000m, available: 1_500m);
+        await AccountAsync(client, balance: -200m);
+        await AccountAsync(client, balance: -500_000m, available: 40_000m);
+        await AccountAsync(other, balance: 999m);
+        await CreateAsync(client, Body("House", valuations: [Valuation(10_000m)]));
+
+        var list = await FullListAsync(client);
+
+        Assert.Equal(["Savings", "House"], list.Assets.Select(row => row.Name));
+        Assert.Equal(new LatestDto(3_500m, "2026-01-03"), list.Assets[0].LatestValuation);
+        Assert.Equal([new TotalDto("AUD", "13500.00")], list.Totals);
+        Assert.Equal([new TotalDto("AUD", "999.00")], (await FullListAsync(other)).Totals);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Each_account_currency_has_its_own_savings_row_and_total()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        await AccountAsync(client, balance: 5m, currencyCode: "USD");
+        await AccountAsync(client, balance: 7m);
+
+        var list = await FullListAsync(client);
+
+        Assert.Equal(["AUD", "USD"], list.Assets.Select(row => row.CurrencyCode));
+        Assert.All(list.Assets, row => Assert.True(row.IsSystem));
+        Assert.Equal([new TotalDto("AUD", "7.00"), new TotalDto("USD", "5.00")], list.Totals);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Savings_uses_the_latest_data_and_follows_changes_to_the_accounts()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var accountId = await AccountAsync(client, balance: 100m);
+        // Later on the same day wins; a row without a balance is passed over.
+        await Mortgages.MortgageTestSupport.SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 1, 3), -50m);
+        await Mortgages.MortgageTestSupport.SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 1, 4), null);
+
+        Assert.Equal(new LatestDto(0m, null), (await FullListAsync(client)).Assets[0].LatestValuation);
+
+        await AddAvailableAsync(client, accountId, "2026-01-05", 80m);
+
+        Assert.Equal(new LatestDto(30m, "2026-01-05"), (await FullListAsync(client)).Assets[0].LatestValuation);
+
+        using var deleted = await SendAsync(client, HttpMethod.Delete, $"/api/accounts/{accountId}", null);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(new LatestDto(0m, null), (await FullListAsync(client)).Assets[0].LatestValuation);
+    }
+
+    // An account with a balance on 3 January 2026 and, optionally, an available amount a day earlier.
+    private async Task<Guid> AccountAsync(
+        HttpClient client,
+        decimal balance,
+        decimal? available = null,
+        string currencyCode = "AUD")
+    {
+        var accountId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client, "Seeded", currencyCode);
+        await Mortgages.MortgageTestSupport.SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 1, 3), balance);
+        if (available is { } amount)
+        {
+            await AddAvailableAsync(client, accountId, "2026-01-02", amount);
+        }
+
+        return accountId;
+    }
+
+    private static async Task AddAvailableAsync(HttpClient client, Guid accountId, string date, decimal amount)
+    {
+        using var response = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/accounts/{accountId}/available-balances",
+            new { balanceDate = date, amount });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]

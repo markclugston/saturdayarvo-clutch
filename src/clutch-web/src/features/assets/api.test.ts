@@ -64,6 +64,27 @@ describe('asset clients', () => {
     expect(sent(fetchMock).path).toBe('/api/assets')
   })
 
+  const savings = {
+    id: null, isSystem: true, name: 'Savings', description: null, currencyCode: 'AUD',
+    latestValuation: { value: 5_000_000_000_000, valuationDate: null },
+  }
+
+  it('accepts a Savings row with no id or date, above the entry cap', async () => {
+    const list = { assets: [savings], totals: [] }
+    stubFetch(() => Response.json(list))
+
+    await expect(listAssets()).resolves.toEqual(list)
+  })
+
+  it.each([
+    ['a negative Savings', { ...savings, latestValuation: { value: -1, valuationDate: null } }],
+    ['a stored asset without an id', { ...savings, isSystem: false, name: 'House' }],
+  ])('rejects %s', async (_label, row) => {
+    stubFetch(() => Response.json({ assets: [row], totals: [] }))
+
+    await expect(listAssets()).rejects.toThrow()
+  })
+
   it('creates an asset with the antiforgery token', async () => {
     const fetchMock = stubFetch(() => Response.json(detail, { status: 201 }))
 

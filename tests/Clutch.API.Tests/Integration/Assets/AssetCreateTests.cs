@@ -75,6 +75,44 @@ public sealed class AssetCreateTests(SqlServerFixture fixture)
         Assert.Empty((await ListAsync(client)).Assets);
     }
 
+    [Theory]
+    [InlineData("savings", "This name is reserved for the system Savings asset")]
+    [InlineData(" SAVINGS ", "This name is reserved for the system Savings asset")]
+    [InlineData("house", "An asset with this name already exists")]
+    [Trait("Category", "SqlServer")]
+    public async Task A_reserved_or_used_name_is_refused_on_name(string name, string message)
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        using var other = await SignedInClientAsync(fixture.Factory);
+        await CreateAsync(client, Body("House"));
+        await CreateAsync(other, Body("House"));
+
+        using var response = await SendAsync(client, HttpMethod.Post, "/api/assets", Body(name));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal([message], (await ProblemAsync(response)).Errors!["name"]);
+        Assert.Single((await ListAsync(client)).Assets);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Concurrent_creates_of_one_name_store_it_once()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+
+        var responses = await Task.WhenAll(
+            SendAsync(client, HttpMethod.Post, "/api/assets", Body("Shed")),
+            SendAsync(client, HttpMethod.Post, "/api/assets", Body("shed")));
+
+        Assert.Equal(
+            [HttpStatusCode.Created, HttpStatusCode.BadRequest],
+            responses.Select(response => response.StatusCode).Order());
+        var refused = responses.Single(response => response.StatusCode == HttpStatusCode.BadRequest);
+        Assert.Equal(["An asset with this name already exists"], (await ProblemAsync(refused)).Errors!["name"]);
+        Assert.Single((await ListAsync(client)).Assets);
+        Array.ForEach(responses, response => response.Dispose());
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task A_body_over_64_kb_is_rejected_and_stores_nothing()

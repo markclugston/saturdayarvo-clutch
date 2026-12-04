@@ -37,23 +37,29 @@ export const detail: AssetDetail = {
   ],
 }
 
+export const savingsRow: AssetList['assets'][number] = {
+  id: null, isSystem: true, name: 'Savings', description: null, currencyCode: 'AUD',
+  latestValuation: { value: 3500, valuationDate: '2026-04-01' },
+}
+
 export const assetList: AssetList = {
   assets: [
+    savingsRow,
     {
-      id: assetId, name: 'House', description: 'Family home', currencyCode: 'AUD',
+      id: assetId, isSystem: false, name: 'House', description: 'Family home', currencyCode: 'AUD',
       latestValuation: { value: 12000, valuationDate: '2026-01-01' },
     },
     {
-      id: '550e8400-e29b-41d4-a716-446655440020', name: 'Bond', description: null, currencyCode: 'JPY',
-      latestValuation: { value: 5000, valuationDate: '2026-02-01' },
+      id: '550e8400-e29b-41d4-a716-446655440020', isSystem: false, name: 'Bond', description: null,
+      currencyCode: 'JPY', latestValuation: { value: 5000, valuationDate: '2026-02-01' },
     },
     {
-      id: '550e8400-e29b-41d4-a716-446655440021', name: 'Shares', description: 'x'.repeat(300), currencyCode: 'USD',
-      latestValuation: { value: 2000, valuationDate: '2026-03-01' },
+      id: '550e8400-e29b-41d4-a716-446655440021', isSystem: false, name: 'Shares', description: 'x'.repeat(300),
+      currencyCode: 'USD', latestValuation: { value: 2000, valuationDate: '2026-03-01' },
     },
   ],
   totals: [
-    { currencyCode: 'AUD', totalValue: '12000.00' },
+    { currencyCode: 'AUD', totalValue: '15500.00' },
     { currencyCode: 'JPY', totalValue: '5000' },
     { currencyCode: 'USD', totalValue: '2000.00' },
   ],

@@ -53,6 +53,55 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
         Assert.DoesNotContain("200.00", audit.Description, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task An_id_that_is_not_a_stored_asset_cannot_be_saved()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+
+        using var response = await SaveAsync(client, Guid.NewGuid(), Body("Anything", editId: Guid.NewGuid()));
+
+        await AssertCodeAsync(response, HttpStatusCode.NotFound, "AssetNotFound");
+        var list = await FullListAsync(client);
+        Assert.True(Assert.Single(list.Assets).IsSystem);
+    }
+
+    [Theory]
+    [InlineData("Savings", "This name is reserved for the system Savings asset")]
+    [InlineData(" house ", "An asset with this name already exists")]
+    [Trait("Category", "SqlServer")]
+    public async Task A_save_with_a_reserved_or_used_name_is_refused_on_name(string name, string message)
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        await CreateAsync(client, Body("House"));
+        var other = await CreateAsync(client, Body("Boat"));
+        var lease = await LeaseAsync(client, other.Id);
+
+        using var response = await SaveAsync(client, other.Id, Body(
+            name, valuations: [Valuation(other.Valuations[0])], editId: lease.EditId));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal([message], (await ProblemAsync(response)).Errors!["name"]);
+        Assert.Equal(["House", "Boat"], (await ListAsync(client)).Assets.Select(asset => asset.Name));
+        Assert.Equal(AssetEditState.Active, (await EditAsync(fixture, lease.EditId)).State);
+    }
+
+    [Theory]
+    [InlineData("Boat")]
+    [InlineData("BOAT")]
+    [Trait("Category", "SqlServer")]
+    public async Task A_save_with_the_assets_own_name_is_accepted(string name)
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var created = await CreateAsync(client, Body("Boat"));
+        var lease = await LeaseAsync(client, created.Id);
+
+        using var response = await SaveAsync(client, created.Id, Body(
+            name, valuations: [Valuation(created.Valuations[0])], editId: lease.EditId));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Theory]
     [InlineData("USD")]
     [InlineData("JPY")]

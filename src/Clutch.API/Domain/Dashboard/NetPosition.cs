@@ -1,3 +1,5 @@
+using Clutch.API.Domain.Assets;
+
 namespace Clutch.API.Domain.Dashboard;
 
 public sealed record NetPositionAsset(Guid Id, string CurrencyCode);
@@ -73,12 +75,12 @@ public static class NetPosition
             {
                 var end = EndOf(month);
                 var accountValues = held
-                    .Select(account => AccountValue(account.Balances.ValueAt(end), account.Available.ValueAt(end)))
+                    .Select(account => AccountValue.Of(account.Balances.ValueAt(end), account.Available.ValueAt(end)))
                     .ToList();
+                // Accounts reach Total Assets only through Savings (050 FR-009).
                 return new MonthEndNetPosition(
                     month,
-                    owned.Sum(series => series.ValueAt(end) ?? 0m)
-                        + accountValues.Where(value => value > 0m).Sum(),
+                    owned.Sum(series => series.ValueAt(end) ?? 0m) + Savings.Total(accountValues),
                     -accountValues.Where(value => value < 0m).Sum());
             }
 
@@ -91,11 +93,4 @@ public static class NetPosition
     }
 
     private static DateOnly EndOf(DateOnly month) => month.AddMonths(1).AddDays(-1);
-
-    // The available amount is added only to a negative balance.
-    private static decimal AccountValue(decimal? balance, decimal? available)
-    {
-        var value = balance ?? 0m;
-        return value < 0m ? value + (available ?? 0m) : value;
-    }
 }

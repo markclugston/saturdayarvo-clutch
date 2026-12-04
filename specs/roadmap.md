@@ -25,7 +25,7 @@
 [] create the ability to delete an account.
 [] investigate why mortgage forecast apperas to flattern out in graph in the middle
 [] make it manditory that a mortgate has an acocunt.  this is so that there is no confusion in liability calculations.
-[] add a system asset called "Cash at Bank" that sums all the account's positive cash balances including negative balance + positive available balance that takes it over zero. this line item can not be deleted. this can not be negative.
+[x] add a system asset called "Cash at Bank" that sums all the account's positive cash balances including negative balance + positive available balance that takes it over zero. this line item can not be deleted. this can not be negative.
 [] fix up the open api specification at /openapi/v1.json so that it is complete and correct.  it must be professional, covers scenarios and provides examples.
 - Response bodies: there are no response schemas.
 - Errors: the 400, 401, 403, 404, 429 and other error responses and their ProblemDetails shape aren't described.

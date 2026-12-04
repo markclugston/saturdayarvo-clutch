@@ -91,6 +91,13 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   await expect(net.getByTestId('net-total-liabilities')).toContainText('$0.00')
   await expect(net.getByTestId('net-position')).toContainText('$1,350.00')
   await expect(net.getByTestId('net-position').getByTestId('month-change')).toContainText('+$250.00+22.7%')
+  // 050: Assets counts the accounts once, in Savings: the everyday account's latest $120.
+  const list = await (await api.get('/api/assets')).json() as {
+    assets: Array<{ name: string; latestValuation: { value: number } }>
+    totals: Array<{ currencyCode: string; totalValue: string }>
+  }
+  expect(list.assets.map((item) => [item.name, item.latestValuation.value])).toEqual([['Savings', 120], ['House', 1200]])
+  expect(list.totals).toEqual([{ currencyCode: 'AUD', totalValue: '1320.00' }])
   const delta = card('Cash at Bank Delta (End of Month)')
   const line = card('Cash at Bank (End of Month)')
   await expect(delta).toBeVisible()

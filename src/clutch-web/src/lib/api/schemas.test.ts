@@ -304,7 +304,8 @@ describe('asset schemas', () => {
 
   it('needs an asset currency on list items and inputs', () => {
     const item = {
-      id, name: 'House', description: null, latestValuation: { value: 1, valuationDate: '2026-01-01' },
+      id, isSystem: false, name: 'House', description: null,
+      latestValuation: { value: 1, valuationDate: '2026-01-01' },
     }
 
     expect(AssetListSchema.safeParse({ assets: [item], totals: [] }).success).toBe(false)

@@ -32,6 +32,8 @@ type AssetFormProps = {
   saving: boolean
   /** Editing is paused until the edit is checked again; leaving stays possible. */
   disabled?: boolean
+  /** Saving waits, with the fields still open, until the name can be checked (050). */
+  saveDisabled?: boolean
   onChange: (draft: AssetDraft) => void
   onSave: () => void
   onCancel: () => void
@@ -44,6 +46,7 @@ export function AssetForm({
   currencyFixed = false,
   saving,
   disabled = false,
+  saveDisabled = false,
   onChange,
   onSave,
   onCancel,
@@ -58,7 +61,7 @@ export function AssetForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!locked) {
+    if (!locked && !saveDisabled) {
       onSave()
     }
   }
@@ -183,7 +186,7 @@ export function AssetForm({
       </ListCard>
 
       <div className="flex flex-wrap gap-3">
-        <Button disabled={locked} type="submit">{saving ? 'Saving…' : 'Save'}</Button>
+        <Button disabled={locked || saveDisabled} type="submit">{saving ? 'Saving…' : 'Save'}</Button>
         <Button disabled={saving} onClick={onCancel} type="button" variant="secondary">Cancel</Button>
       </div>
 

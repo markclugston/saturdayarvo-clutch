@@ -7,10 +7,13 @@ namespace Clutch.API.Application.Assets;
 // Response shapes of specs/029-asset-register/contracts/assets-api.md.
 public sealed record ValuationResponse(Guid Id, decimal Value, string ValuationDate);
 
-public sealed record LatestValuationResponse(decimal Value, string ValuationDate);
+// The date is null only on a Savings row that counts no account.
+public sealed record LatestValuationResponse(decimal Value, string? ValuationDate);
 
+// A Savings row (050) is calculated, not stored, so it has no id.
 public sealed record AssetListItemResponse(
-    Guid Id,
+    Guid? Id,
+    bool IsSystem,
     string Name,
     string? Description,
     string CurrencyCode,

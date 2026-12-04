@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.AspNetCore.Hosting;
@@ -10,6 +12,46 @@ namespace Clutch.API.Tests.Integration.Assets;
 [Collection(SqlServerCollection.Name)]
 public sealed class AssetLoggingTests(SqlServerFixture fixture)
 {
+    // 050: the list reads account money, and a refused name is an "invalid" save.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Listing_savings_and_refusing_names_log_no_amounts_or_names()
+    {
+        var provider = new CapturingLoggerProvider();
+        using var factory = fixture.Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(provider)));
+        using var client = await SignedInClientAsync(factory);
+        var accountId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client);
+        await Mortgages.MortgageTestSupport.SeedTransactionAsync(
+            fixture, accountId, new DateOnly(2026, 1, 3), 7654321.09m);
+        await CreateAsync(client, Body("Quokka Manor"));
+        var outcomes = new ConcurrentQueue<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Name == "clutch.asset.save.outcomes")
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+            outcomes.Enqueue((string)tags.ToArray().Single(tag => tag.Key == "outcome").Value!));
+        listener.Start();
+
+        await FullListAsync(client);
+        using var duplicate = await SendAsync(client, HttpMethod.Post, "/api/assets", Body("QUOKKA manor"));
+        using var reserved = await SendAsync(client, HttpMethod.Post, "/api/assets", Body("Savings"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, reserved.StatusCode);
+        Assert.Equal(["invalid", "invalid"], outcomes);
+        Assert.All(provider.Entries, entry =>
+        {
+            Assert.DoesNotContain("Quokka", entry.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("7654321", entry.Text);
+        });
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task Logs_carry_asset_ids_and_never_names_descriptions_or_values()

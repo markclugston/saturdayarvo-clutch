@@ -120,12 +120,21 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("OwnerUserId")
                         .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "NameKey")
+                        .IsUnique();
 
                     b.HasIndex("OwnerUserId", "CreatedAtUtc", "Id")
                         .HasDatabaseName("IX_Assets_OwnerUserId_CreatedAtUtc");

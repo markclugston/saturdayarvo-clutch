@@ -28,6 +28,10 @@ public static class AssetValidator
 {
     public const decimal MaximumValue = 999_999_999_999.99m;
     public const string UnknownValuationMessage = "This valuation is no longer part of the asset";
+    public const string ReservedNameMessage = "This name is reserved for the system Savings asset";
+
+    // Checked by AssetService, which can see the owner's other assets.
+    public const string DuplicateNameMessage = "An asset with this name already exists";
     private const string DateFormat = "yyyy-MM-dd";
 
     // The most decimal places any value may have; the column is decimal(18,2).
@@ -62,6 +66,12 @@ public static class AssetValidator
         if (trimmed.Length > Asset.MaximumNameLength)
         {
             errors["name"] = "Enter a name of up to 100 characters";
+            return null;
+        }
+
+        if (NameKey.For(trimmed) == NameKey.For(Savings.Name))
+        {
+            errors["name"] = ReservedNameMessage;
             return null;
         }
 

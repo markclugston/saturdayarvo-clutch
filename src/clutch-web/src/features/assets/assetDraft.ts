@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { parseDate } from '@/features/mortgages/repaymentDates'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
+import { nameKey } from '@/lib/nameKey'
+import { trimLikeServer } from '@/lib/serverText'
 import { AssetValueSchema, type AssetDetail, type AssetInput, type Currency } from '@/lib/api/schemas'
 
 const MAX_NAME = 100
@@ -78,9 +80,21 @@ export function draftsEqual(left: AssetDraft, right: AssetDraft): boolean {
 
 // The rules of FR-007/008/009, with the same messages as the server (SEC-004).
 const NameSchema = z.string()
-  .trim()
+  .overwrite(trimLikeServer)
   .min(1, 'Enter a name')
   .max(MAX_NAME, 'Enter a name of up to 100 characters')
+
+export const RESERVED_NAME_MESSAGE = 'This name is reserved for the system Savings asset'
+export const DUPLICATE_NAME_MESSAGE = 'An asset with this name already exists'
+
+/** The reserved and duplicate rules of 050 FR-007, applied once the name is otherwise valid. */
+function nameClash(name: string, otherNames: readonly string[]): string | undefined {
+  const key = nameKey(trimLikeServer(name))
+  if (key === nameKey('Savings')) {
+    return RESERVED_NAME_MESSAGE
+  }
+  return otherNames.some((other) => nameKey(trimLikeServer(other)) === key) ? DUPLICATE_NAME_MESSAGE : undefined
+}
 
 const DescriptionSchema = z.string()
   .trim()
@@ -121,6 +135,8 @@ export function validateAssetDraft(
   draft: AssetDraft,
   currencies: readonly CurrencyPrecision[],
   today: string,
+  /** The names of the user's other assets. */
+  otherNames: readonly string[] = [],
 ): AssetDraftErrors {
   const errors: AssetDraftErrors = {}
   const add = (key: string, message: string | undefined) => {
@@ -129,7 +145,7 @@ export function validateAssetDraft(
     }
   }
 
-  add('name', firstError(NameSchema, draft.name))
+  add('name', firstError(NameSchema, draft.name) ?? nameClash(draft.name, otherNames))
   add('description', firstError(DescriptionSchema, draft.description))
   const currency = currencies.find((candidate) => candidate.code === draft.currencyCode)
   if (!currency) {
@@ -183,7 +199,7 @@ export function draftToInput(draft: AssetDraft): { input: AssetInput; rowKeys: s
   const description = draft.description.trim()
   return {
     input: {
-      name: draft.name.trim(),
+      name: trimLikeServer(draft.name),
       description: description === '' ? null : description,
       currencyCode: draft.currencyCode,
       valuations: draft.valuations.map((row) => ({

@@ -18,6 +18,9 @@ public sealed class Asset
 
     public string Name { get; private set; } = string.Empty;
 
+    /// <summary>What no two of an owner's assets may share: see <see cref="Shared.NameKey"/>.</summary>
+    public string NameKey { get; private set; } = string.Empty;
+
     public string? Description { get; private set; }
 
     public string CurrencyCode { get; private set; } = string.Empty;
@@ -52,6 +55,7 @@ public sealed class Asset
     public void Update(ValidAsset values)
     {
         Name = values.Name;
+        NameKey = Shared.NameKey.For(values.Name);
         Description = values.Description;
     }
 

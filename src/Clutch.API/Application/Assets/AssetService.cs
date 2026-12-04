@@ -5,6 +5,7 @@ using Clutch.API.Domain.Assets;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Shared;
 using Clutch.API.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Clutch.API.Application.Assets;
@@ -15,6 +16,8 @@ public sealed class AssetService(
     TimeProvider timeProvider,
     ILogger<AssetService> logger)
 {
+    private const string NameIndexName = "IX_Assets_OwnerUserId_NameKey";
+
     public async Task<AssetListResponse> ListAsync(
         string ownerUserId,
         CancellationToken cancellationToken)
@@ -42,23 +45,78 @@ public sealed class AssetService(
             })
             .ToListAsync(cancellationToken);
 
-        var totals = rows
-            .GroupBy(row => row.CurrencyCode, StringComparer.Ordinal)
+        // Savings rows come first and are the only way account money reaches a total (050 FR-004).
+        var savings = Savings.Calculate(await SavingsAccountsAsync(ownerUserId, cancellationToken));
+        var items = savings
+            .Select(line => new AssetListItemResponse(
+                null,
+                true,
+                Savings.Name,
+                null,
+                line.CurrencyCode,
+                new LatestValuationResponse(
+                    line.Amount,
+                    line.AsOf is { } asOf ? AssetDates.Format(asOf) : null)))
+            .Concat(rows.Select(row => new AssetListItemResponse(
+                row.Id,
+                false,
+                row.Name,
+                row.Description,
+                row.CurrencyCode,
+                new LatestValuationResponse(row.Value, AssetDates.Format(row.ValuationDate)))))
+            .ToList();
+
+        var totals = items
+            .GroupBy(item => item.CurrencyCode, StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => new CurrencyTotalResponse(
                 group.Key,
-                FormatTotal(group.Sum(row => row.Value), group.Key)))
+                FormatTotal(group.Sum(item => item.LatestValuation.Value), group.Key)))
             .ToList();
 
-        return new AssetListResponse(
-            rows.Select(row => new AssetListItemResponse(
-                    row.Id,
-                    row.Name,
-                    row.Description,
-                    row.CurrencyCode,
-                    new LatestValuationResponse(row.Value, AssetDates.Format(row.ValuationDate))))
-                .ToList(),
-            totals);
+        return new AssetListResponse(items, totals);
+    }
+
+    // One query: each account's latest balance and latest available amount, whatever its history.
+    private async Task<List<SavingsAccount>> SavingsAccountsAsync(
+        string ownerUserId,
+        CancellationToken cancellationToken)
+    {
+        // The latest date anywhere in the world (UTC+14), as AssetValidator allows (050 research R1).
+        var latest = DateOnly.FromDateTime(timeProvider.GetUtcNow().AddHours(14).UtcDateTime);
+        // Single values, so each is a correlated TOP(1) seek by account. Selecting a row instead
+        // makes EF rank every account's history, other owners' included, before joining.
+        return await dbContext.Accounts
+            .AsNoTracking()
+            .Where(account => account.OwnerUserId == ownerUserId)
+            .Select(account => new SavingsAccount(
+                account.CurrencyCode,
+                dbContext.Transactions
+                    .Where(transaction => transaction.AccountId == account.Id
+                        && transaction.Balance != null
+                        && transaction.TransactionDate <= latest)
+                    .OrderByDescending(transaction => transaction.TransactionDate)
+                    .ThenByDescending(transaction => transaction.Sequence)
+                    .Select(transaction => transaction.Balance)
+                    .FirstOrDefault(),
+                dbContext.Transactions
+                    .Where(transaction => transaction.AccountId == account.Id
+                        && transaction.Balance != null
+                        && transaction.TransactionDate <= latest)
+                    .OrderByDescending(transaction => transaction.TransactionDate)
+                    .Select(transaction => (DateOnly?)transaction.TransactionDate)
+                    .FirstOrDefault(),
+                dbContext.AccountAvailableBalances
+                    .Where(balance => balance.AccountId == account.Id && balance.BalanceDate <= latest)
+                    .OrderByDescending(balance => balance.BalanceDate)
+                    .Select(balance => (decimal?)balance.Amount)
+                    .FirstOrDefault(),
+                dbContext.AccountAvailableBalances
+                    .Where(balance => balance.AccountId == account.Id && balance.BalanceDate <= latest)
+                    .OrderByDescending(balance => balance.BalanceDate)
+                    .Select(balance => (DateOnly?)balance.BalanceDate)
+                    .FirstOrDefault()))
+            .ToListAsync(cancellationToken);
     }
 
     // The detail an edit lease returns; there is no endpoint that reads an asset by id.
@@ -86,10 +144,12 @@ public sealed class AssetService(
         try
         {
             var result = AssetValidator.Validate(candidate, timeProvider);
-            if (result.Value is not { } valid)
+            var errors = new Dictionary<string, string>(result.Errors);
+            await CheckNameAsync(ownerUserId, candidate.Name, null, errors, cancellationToken);
+            if (result.Value is not { } valid || errors.Count > 0)
             {
                 outcome = "invalid";
-                throw AssetProblems.Invalid(result.Errors);
+                throw AssetProblems.Invalid(errors);
             }
 
             // A new asset has no stored valuations, so any supplied id is unknown.
@@ -113,7 +173,17 @@ public sealed class AssetService(
                     "AssetCreate",
                     AssetAuditText.Created(asset.Id, DetailsOf(asset), AuditValuations(asset.Valuations))));
                 // One SaveChanges is one transaction: asset, valuations and audit row together.
-                await dbContext.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException exception) when (IsNameViolation(exception))
+                {
+                    // Another save took the name after the check.
+                    outcome = "invalid";
+                    throw DuplicateName();
+                }
+
                 return asset;
             });
 
@@ -143,7 +213,7 @@ public sealed class AssetService(
         var outcome = "failure";
         try
         {
-            // Validate before any database work, so a rejected Save leaves the edit untouched.
+            // Validate before any write, so a rejected Save leaves the edit untouched.
             var result = AssetValidator.Validate(candidate, timeProvider);
             var errors = new Dictionary<string, string>(result.Errors);
             if (editId is null || editId == Guid.Empty)
@@ -154,6 +224,8 @@ public sealed class AssetService(
             if (result.Value is not { } valid || errors.Count > 0)
             {
                 outcome = "invalid";
+                // A rejected Save names every failing field, a used name among them.
+                await CheckNameAsync(ownerUserId, candidate.Name, assetId, errors, cancellationToken);
                 throw AssetProblems.Invalid(errors);
             }
 
@@ -193,6 +265,7 @@ public sealed class AssetService(
                     rejected["currencyCode"] = Asset.CurrencyFixedMessage;
                 }
 
+                await CheckNameAsync(ownerUserId, valid.Name, assetId, rejected, cancellationToken);
                 if (rejected.Count > 0)
                 {
                     outcome = "invalid";
@@ -216,7 +289,16 @@ public sealed class AssetService(
                     now,
                     "AssetUpdate",
                     AssetAuditText.Updated(asset.Id, before, DetailsOf(asset), AuditValuations(added), removed)));
-                await dbContext.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException exception) when (IsNameViolation(exception))
+                {
+                    outcome = "invalid";
+                    throw DuplicateName();
+                }
+
                 await transaction.CommitAsync(cancellationToken);
                 return asset;
             });
@@ -307,6 +389,37 @@ public sealed class AssetService(
             AssetMetrics.RecordDelete(outcome, started);
         }
     }
+
+    // Adds the duplicate-name error unless the name already has one. A missing name has one.
+    private async Task CheckNameAsync(
+        string ownerUserId,
+        string? name,
+        Guid? excludingId,
+        Dictionary<string, string> errors,
+        CancellationToken cancellationToken)
+    {
+        if (errors.ContainsKey("name") || string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        var key = NameKey.For(name.Trim());
+        if (await dbContext.Assets.AnyAsync(
+                asset => asset.OwnerUserId == ownerUserId
+                    && asset.NameKey == key
+                    && (excludingId == null || asset.Id != excludingId),
+                cancellationToken))
+        {
+            errors["name"] = AssetValidator.DuplicateNameMessage;
+        }
+    }
+
+    private static bool IsNameViolation(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 } sql
+        && sql.Message.Contains(NameIndexName, StringComparison.Ordinal);
+
+    private static ApiProblemException DuplicateName() =>
+        AssetProblems.Invalid(new Dictionary<string, string> { ["name"] = AssetValidator.DuplicateNameMessage });
 
     // Active -> Saved, releasing the lease. Writes nothing unless it returns "success".
     private async Task<string> ClaimEditAsync(

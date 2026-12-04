@@ -108,6 +108,56 @@ public sealed class AssetsMigrationTests(SqlServerFixture fixture)
         }
     }
 
+    // specs/050-savings-asset/data-model.md "Migration AssetNameKeys".
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Asset_name_keys_are_backfilled_uniquely_indexed_and_can_be_rolled_back()
+    {
+        var databaseName = $"AssetNameKeys_{Guid.NewGuid():N}";
+        var admin = new SqlConnectionStringBuilder(fixture.ConnectionString) { InitialCatalog = "master" };
+        var target = new SqlConnectionStringBuilder(fixture.ConnectionString) { InitialCatalog = databaseName };
+        const string preceding = "20261130095746_NameKeys";
+
+        await Execute(admin.ConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            await using var dbContext = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlServer(target.ConnectionString)
+                .Options);
+            await dbContext.Database.MigrateAsync(preceding);
+            var owner = Guid.NewGuid().ToString("N");
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO AspNetUsers (Id, EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount) VALUES ({owner}, 0, 0, 0, 0, 0)");
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO Assets (Id, OwnerUserId, Name, CurrencyCode, CreatedAtUtc) VALUES ({Guid.NewGuid()}, {owner}, {"Beach House"}, {"AUD"}, {DateTimeOffset.UtcNow})");
+
+            await dbContext.Database.MigrateAsync();
+
+            Assert.Equal("BEACH HOUSE", await ScalarAsync<string>(dbContext, $"SELECT NameKey AS [Value] FROM Assets"));
+            Assert.Equal(1, await NameKeyIndexCountAsync(dbContext));
+
+            await dbContext.Database.MigrateAsync(preceding);
+
+            Assert.Equal(0, await NameKeyIndexCountAsync(dbContext));
+            Assert.Equal("Beach House", await ScalarAsync<string>(dbContext, $"SELECT Name AS [Value] FROM Assets"));
+
+            await dbContext.Database.MigrateAsync();
+
+            Assert.Equal(1, await NameKeyIndexCountAsync(dbContext));
+        }
+        finally
+        {
+            await Execute(
+                admin.ConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    private static Task<int> NameKeyIndexCountAsync(AppDbContext dbContext) =>
+        ScalarAsync<int>(
+            dbContext,
+            $"SELECT COUNT(*) AS [Value] FROM sys.indexes WHERE [name] = 'IX_Assets_OwnerUserId_NameKey' AND is_unique = 1");
+
     private static Task<int> TableCountAsync(AppDbContext dbContext) =>
         ScalarAsync<int>(
             dbContext,
@@ -125,7 +175,7 @@ public sealed class AssetsMigrationTests(SqlServerFixture fixture)
 
     private static Task<int> InsertAssetAsync(AppDbContext dbContext, string ownerUserId, string currencyCode) =>
         dbContext.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO Assets (Id, OwnerUserId, Name, CurrencyCode, CreatedAtUtc) VALUES ({Guid.NewGuid()}, {ownerUserId}, {"Asset"}, {currencyCode}, {DateTimeOffset.UtcNow})");
+            $"INSERT INTO Assets (Id, OwnerUserId, Name, NameKey, CurrencyCode, CreatedAtUtc) VALUES ({Guid.NewGuid()}, {ownerUserId}, {currencyCode}, {currencyCode}, {currencyCode}, {DateTimeOffset.UtcNow})");
 
     private static async Task Execute(string connectionString, string commandText)
     {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import nameSamples from '@/test/assetNameSamples.json'
 import {
   addValuation,
   assetToDraft,
@@ -77,6 +78,18 @@ describe('asset draft', () => {
   })
 
   it('accepts a complete draft', () => expect(errorsOf(draft())).toEqual({}))
+
+  it('trims a name as the server does', () => {
+    expect(errorsOf(draft({ name: '\u0085' })).name).toBe('Enter a name')
+    expect(validateAssetDraft(draft({ name: '\u0085Savings\u0085' }), currencies, today).name)
+      .toBe('This name is reserved for the system Savings asset')
+    expect(draftToInput(draft({ name: '\u0085House ' })).input.name).toBe('House')
+  })
+
+  // The server runs the same samples (050 SC-004).
+  it.each(nameSamples)('judges the name $name beside $others', ({ name, others, error }) => {
+    expect(validateAssetDraft(draft({ name }), currencies, today, others).name).toBe(error ?? undefined)
+  })
 
   it.each(['', '   '])('requires a name (%j)', (name) => {
     expect(errorsOf(draft({ name })).name).toBe('Enter a name')

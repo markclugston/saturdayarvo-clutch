@@ -251,13 +251,26 @@ export const ValuationSchema = z.object({
   valuationDate: z.iso.date(),
 })
 
-export const AssetListItemSchema = z.object({
-  id: z.uuid(),
-  name: z.string().min(1).max(100),
-  description: z.string().max(500).nullable(),
-  currencyCode: CurrencyCodeSchema,
-  latestValuation: z.object({ value: AssetValueSchema, valuationDate: z.iso.date() }),
-})
+/** A stored asset, or a calculated Savings row (050), which has no id. */
+export const AssetListItemSchema = z.discriminatedUnion('isSystem', [
+  z.object({
+    id: z.uuid(),
+    isSystem: z.literal(false),
+    name: z.string().min(1).max(100),
+    description: z.string().max(500).nullable(),
+    currencyCode: CurrencyCodeSchema,
+    latestValuation: z.object({ value: AssetValueSchema, valuationDate: z.iso.date() }),
+  }),
+  z.object({
+    id: z.null(),
+    isSystem: z.literal(true),
+    name: z.literal('Savings'),
+    description: z.null(),
+    currencyCode: CurrencyCodeSchema,
+    // A sum of accounts, so the cap on an entered value does not apply.
+    latestValuation: z.object({ value: z.number().min(0), valuationDate: z.iso.date().nullable() }),
+  }),
+])
 
 /** A decimal string, never a number: a sum can exceed what a number holds exactly. */
 export const CurrencyTotalSchema = z.object({

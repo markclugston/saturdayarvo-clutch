@@ -5,13 +5,14 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
 import { getCurrencies } from '@/features/accounts/api'
-import { acquireEdit, createAsset, endOtherEdit, getEditStatus, releaseEdit, saveAsset } from './api'
+import { acquireEdit, createAsset, endOtherEdit, getEditStatus, listAssets, releaseEdit, saveAsset } from './api'
+import { DUPLICATE_NAME_MESSAGE, RESERVED_NAME_MESSAGE } from './assetDraft'
 import {
-  AssetPage, BLOCKED_MESSAGE, CHECK_FAILED_MESSAGE, END_FAILED_MESSAGE, GONE_MESSAGE,
+  AssetPage, BLOCKED_MESSAGE, CHECK_FAILED_MESSAGE, END_FAILED_MESSAGE, GONE_MESSAGE, NAMES_FAILED_MESSAGE,
   OPEN_FAILED_MESSAGE, SAVE_FAILED_MESSAGE,
 } from './AssetPage'
 import {
-  assetId, blockedBy, currencies, detail, editId, free, holding, lease, money, otherEditId,
+  assetId, assetList, blockedBy, currencies, detail, editId, free, holding, lease, money, otherEditId,
   refusal, renderAssets, watching,
 } from './testSupport'
 
@@ -22,6 +23,7 @@ vi.mock('./api', async (importActual) => ({
   createAsset: vi.fn(),
   endOtherEdit: vi.fn(),
   getEditStatus: vi.fn(),
+  listAssets: vi.fn(),
   releaseEdit: vi.fn(),
   saveAsset: vi.fn(),
 }))
@@ -60,6 +62,62 @@ beforeEach(() => {
   vi.mocked(getCurrencies).mockResolvedValue(currencies)
   vi.mocked(releaseEdit).mockResolvedValue(undefined)
   vi.mocked(getEditStatus).mockImplementation(async (_id, watched) => (watched ? holding : blockedBy(otherEditId)))
+  vi.mocked(listAssets).mockResolvedValue({ assets: [], totals: [] })
+})
+
+describe('asset names', () => {
+  // Opened directly, with nothing cached: the page fetches the list itself (050 FR-008).
+  it.each([
+    ['house', DUPLICATE_NAME_MESSAGE],
+    ['Savings', RESERVED_NAME_MESSAGE],
+  ])('refuses the new name %s on the Name field', async (name, message) => {
+    vi.mocked(listAssets).mockResolvedValue(assetList)
+    const user = setup()
+    renderAssets(<Host />)
+    await screen.findByLabelText('Name')
+    await waitFor(() => expect(save()).toBeEnabled())
+
+    await user.type(field('Name'), name)
+    await user.click(save())
+
+    expect(field('Name')).toHaveAccessibleDescription(message)
+    expect(createAsset).not.toHaveBeenCalled()
+  })
+
+  it('keeps Save disabled until the names have loaded', async () => {
+    vi.mocked(listAssets).mockReturnValue(new Promise(() => {}))
+
+    renderAssets(<Host />)
+    await screen.findByLabelText('Name')
+
+    expect(save()).toBeDisabled()
+    expect(field('Name')).toBeEnabled()
+  })
+
+  it('offers a retry when the names cannot be loaded', async () => {
+    vi.mocked(listAssets).mockRejectedValueOnce(new TypeError('offline'))
+    const user = setup()
+    renderAssets(<Host />)
+
+    expect(await screen.findByText(NAMES_FAILED_MESSAGE)).toBeInTheDocument()
+    await user.click(button('Retry'))
+
+    await waitFor(() => expect(save()).toBeEnabled())
+  })
+
+  it('accepts an existing asset keeping its own name', async () => {
+    vi.mocked(listAssets).mockResolvedValue(assetList)
+    vi.mocked(acquireEdit).mockResolvedValue(lease())
+    vi.mocked(saveAsset).mockResolvedValue(detail)
+    const user = setup()
+    renderAssets(<Host id={assetId} />)
+    await screen.findByLabelText('Name')
+    await waitFor(() => expect(save()).toBeEnabled())
+
+    await user.click(save())
+
+    expect(await onList()).toBeInTheDocument()
+  })
 })
 
 afterEach(() => {
@@ -71,6 +129,7 @@ describe('adding an asset', () => {
   async function render() {
     const view = renderAssets(<Host />)
     await screen.findByLabelText('Name')
+    await waitFor(() => expect(save()).toBeEnabled())
     return view
   }
 

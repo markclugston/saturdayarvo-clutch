@@ -110,6 +110,29 @@ public sealed class NetPositionTests
         Assert.Equal(900m, card.Prior!.TotalLiabilities);
     }
 
+    // 050 User Story 4: accounts reach Total Assets once, through Savings.
+    [Fact]
+    public void Total_assets_is_the_other_assets_plus_savings_at_the_month_end()
+    {
+        var third = Guid.NewGuid();
+        var fourth = Guid.NewGuid();
+
+        var card = Assert.Single(Calculate(
+            [Account(First), Account(Second), Account(third), Account(fourth)],
+            [
+                Balance(First, 4, 1, 3_000m),
+                Balance(Second, 4, 1, -1_000m),
+                Balance(third, 4, 1, -200m),
+                Balance(fourth, 4, 1, -500_000m),
+            ],
+            [Available(Second, 4, 1, 1_500m), Available(fourth, 4, 1, 40_000m)],
+            [Asset(House)],
+            [Valuation(House, 4, 1, 10_000m)]));
+
+        Assert.Equal(13_500m, card.Latest.TotalAssets);
+        Assert.Equal(460_200m, card.Latest.TotalLiabilities);
+    }
+
     [Fact]
     public void There_is_no_prior_month_without_data_by_its_end()
     {

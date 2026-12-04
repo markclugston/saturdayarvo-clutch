@@ -1,4 +1,5 @@
 using Clutch.API.Domain.Assets;
+using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Tests.Unit.Assets;
 
@@ -162,6 +163,31 @@ public sealed class AssetValidatorTests
         Assert.Equal(
             ["currencyCode", "description", "name", "valuations[0].valuationDate", "valuations[0].value"],
             result.Errors.Keys.Order(StringComparer.Ordinal));
+    }
+
+    public sealed record NameSample(string Name, string[] Others, string? Error);
+
+    // The samples the browser rule also runs (050 SC-004). The duplicate check itself is the
+    // service's query, which compares the same keys.
+    [Fact]
+    public void The_shared_name_samples_hold()
+    {
+        foreach (var sample in ParitySamples.Read<NameSample[]>("assetNameSamples.json"))
+        {
+            var result = Validate(Candidate(name: sample.Name));
+
+            if (sample.Error == AssetValidator.ReservedNameMessage)
+            {
+                AssertError(Candidate(name: sample.Name), "name", sample.Error);
+                continue;
+            }
+
+            Assert.Empty(result.Errors);
+            var key = NameKey.For(result.Value!.Name);
+            Assert.Equal(
+                sample.Error is not null,
+                sample.Others.Any(other => NameKey.For(other.Trim()) == key));
+        }
     }
 
     private static AssetCandidate Candidate(

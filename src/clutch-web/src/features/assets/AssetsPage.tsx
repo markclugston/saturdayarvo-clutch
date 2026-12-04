@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Chip } from '@/components/ui/chip'
 import { ErrorMessage } from '@/components/ui/error-message'
 import {
-  DeleteButton, EditButton, ListActionsCell, ListActionsHeader, ListBody, ListCard, ListCell, ListEmpty, ListHead,
+  DeleteButton, EditButton, ListActionsCell, ListActionsHeader, ListBody, ListCard, ListCell, ListHead,
   ListHeaderCell, ListLoadError, ListLoading, ListRow, ListTable,
 } from '@/components/ui/list'
 import { PageHeading } from '@/components/ui/page-heading'
@@ -17,7 +18,8 @@ import { DeleteAssetDialog } from './DeleteAssetDialog'
 
 export const LOAD_FAILED_MESSAGE = 'We couldn’t load your assets. Please try again.'
 export const UNSUPPORTED_CURRENCY_MESSAGE = 'An asset has a currency that is not supported.'
-export const EMPTY_MESSAGE = 'No assets yet. Add an asset to start tracking its value.'
+export const SAVINGS_DESCRIPTION = 'Calculated from your accounts'
+export const SYSTEM_ASSET_LABEL = 'System asset calculated from your accounts'
 
 type AssetsPageProps = {
   onAdd: () => void
@@ -42,8 +44,6 @@ export function AssetsPage({ onAdd, onOpen }: AssetsPageProps) {
         {LOAD_FAILED_MESSAGE}
       </ListLoadError>
     )
-  } else if (assets.data.assets.length === 0) {
-    content = <ListEmpty>{EMPTY_MESSAGE}</ListEmpty>
   } else {
     content = <AssetTable currencies={currencies.data} list={assets.data} onOpen={onOpen} />
   }
@@ -92,40 +92,58 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
             </tr>
           </ListHead>
           <ListBody>
-            {list.assets.map((asset) => (
-              <ListRow key={asset.id}>
-                <ListCell>
-                  <span className="block max-w-56 truncate font-medium" title={asset.name}>
-                    {asset.name}
-                  </span>
-                </ListCell>
-                <ListCell>
-                  {asset.description && (
-                    <span className="block max-w-72 truncate text-fg-secondary" title={asset.description}>
-                      {asset.description}
+            {list.assets.map((asset) => {
+              const description = asset.isSystem ? SAVINGS_DESCRIPTION : asset.description
+              return (
+                <ListRow key={asset.isSystem ? `savings-${asset.currencyCode}` : asset.id}>
+                  <ListCell>
+                    <span className="flex items-center gap-2">
+                      <span className="block max-w-56 truncate font-medium" title={asset.name}>
+                        {asset.name}
+                      </span>
+                      {asset.isSystem && (
+                        <>
+                          <Chip aria-hidden="true">System</Chip>
+                          <span className="sr-only">{SYSTEM_ASSET_LABEL}</span>
+                        </>
+                      )}
                     </span>
-                  )}
-                </ListCell>
-                <ListCell numeric>
-                  <span className="block">
-                    {formatCurrencyAmount(
-                      asset.latestValuation.value.toFixed(minorUnits.get(asset.currencyCode)),
-                      asset.currencyCode,
+                  </ListCell>
+                  <ListCell>
+                    {description && (
+                      <span className="block max-w-72 truncate text-fg-secondary" title={description}>
+                        {description}
+                      </span>
                     )}
-                  </span>
-                  <span className="block text-xs text-fg-secondary">
-                    {formatDisplayDate(asset.latestValuation.valuationDate)}
-                  </span>
-                </ListCell>
-                <ListActionsCell>
-                  <EditButton label={`Edit ${asset.name}`} onClick={() => onOpen(asset.id)} />
-                  <DeleteButton
-                    label={`Delete ${asset.name}`}
-                    onClick={() => setPendingDelete({ id: asset.id, name: asset.name })}
-                  />
-                </ListActionsCell>
-              </ListRow>
-            ))}
+                  </ListCell>
+                  <ListCell numeric>
+                    <span className="block">
+                      {formatCurrencyAmount(
+                        asset.latestValuation.value.toFixed(minorUnits.get(asset.currencyCode)),
+                        asset.currencyCode,
+                      )}
+                    </span>
+                    {asset.latestValuation.valuationDate && (
+                      <span className="block text-xs text-fg-secondary">
+                        {formatDisplayDate(asset.latestValuation.valuationDate)}
+                      </span>
+                    )}
+                  </ListCell>
+                  {/* Savings is calculated from the accounts, so it offers no Edit or Delete (050 FR-006). */}
+                  <ListActionsCell>
+                    {!asset.isSystem && (
+                      <>
+                        <EditButton label={`Edit ${asset.name}`} onClick={() => onOpen(asset.id)} />
+                        <DeleteButton
+                          label={`Delete ${asset.name}`}
+                          onClick={() => setPendingDelete({ id: asset.id, name: asset.name })}
+                        />
+                      </>
+                    )}
+                  </ListActionsCell>
+                </ListRow>
+              )
+            })}
           </ListBody>
           <tfoot>
             {list.totals.map((total) => (

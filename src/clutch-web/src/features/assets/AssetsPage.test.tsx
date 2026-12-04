@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getCurrencies } from '@/features/accounts/api'
 import { ApiError } from '@/lib/api/client'
 import { deleteAsset, listAssets } from './api'
-import { AssetsPage, EMPTY_MESSAGE, LOAD_FAILED_MESSAGE } from './AssetsPage'
-import { assetId, assetList, currencies, money, renderAssets } from './testSupport'
+import { AssetsPage, LOAD_FAILED_MESSAGE, SAVINGS_DESCRIPTION, SYSTEM_ASSET_LABEL } from './AssetsPage'
+import { assetId, assetList, currencies, money, renderAssets, savingsRow } from './testSupport'
 
 vi.mock('@/features/accounts/api', () => ({ getCurrencies: vi.fn() }))
 vi.mock('./api', async (importActual) => ({
@@ -46,7 +46,7 @@ describe('AssetsPage', () => {
     await table()
 
     const rows = within(screen.getByRole('table')).getAllByRole('row')
-    expect(rows.slice(1, 4).map((row) => within(row).getAllByRole('cell')[0]!.textContent))
+    expect(rows.slice(2, 5).map((row) => within(row).getAllByRole('cell')[0]!.textContent))
       .toEqual(['House', 'Bond', 'Shares'])
     expect(rowOf('House')).toHaveTextContent(money(12000, 'AUD'))
     expect(rowOf('House')).toHaveTextContent('1 Jan 2026')
@@ -146,15 +146,34 @@ describe('AssetsPage', () => {
     expect(totals[1]).toHaveTextContent(money(5000, 'JPY'))
   })
 
-  it('shows an empty state with no total row', async () => {
-    vi.mocked(listAssets).mockResolvedValue({ assets: [], totals: [] })
+  it('lists Savings first, marked as a system asset, with no Edit or Delete', async () => {
+    render()
+    await table()
+
+    const row = rowOf('Savings')
+    expect(within(screen.getByRole('table')).getAllByRole('row')[1]).toBe(row)
+    expect(within(row).getByText('System')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(row).getByText(SYSTEM_ASSET_LABEL)).toHaveClass('sr-only')
+    expect(row).toHaveTextContent(SAVINGS_DESCRIPTION)
+    expect(row).toHaveTextContent(money(3500, 'AUD'))
+    expect(row).toHaveTextContent('1 Apr 2026')
+    expect(within(row).getAllByRole('cell')).toHaveLength(4)
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('shows a lone empty Savings row with no date, and its total', async () => {
+    vi.mocked(listAssets).mockResolvedValue({
+      assets: [{ ...savingsRow, isSystem: true, id: null, name: 'Savings', description: null,
+        latestValuation: { value: 0, valuationDate: null } }],
+      totals: [{ currencyCode: 'AUD', totalValue: '0.00' }],
+    })
 
     render()
+    await table()
 
-    expect(await screen.findByText(EMPTY_MESSAGE)).toBeInTheDocument()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    expect(screen.queryByText(/^Total /)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add Asset' })).toBeEnabled()
+    expect(within(rowOf('Savings')).getAllByRole('cell')[2]).toHaveTextContent(money(0, 'AUD'))
+    expect(within(rowOf('Savings')).getAllByRole('cell')[2]!.textContent).toBe(money(0, 'AUD'))
+    expect(screen.getByRole('row', { name: /Total AUD/ })).toHaveTextContent(money(0, 'AUD'))
   })
 
   it.each([
