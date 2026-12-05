@@ -161,7 +161,6 @@ describe('API schemas', () => {
       incomingSign: null,
       incomingDirectionValue: null,
       outgoingDirectionValue: null,
-      numberFormat: 'dot-decimal-comma-grouping',
       balanceColumn: 7,
     }
     const configuration = {

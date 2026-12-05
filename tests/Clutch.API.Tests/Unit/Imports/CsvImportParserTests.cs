@@ -1,6 +1,7 @@
 using System.Text;
 using Clutch.API.Application.Imports;
 using Clutch.API.Domain.Imports;
+using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Imports;
 
@@ -35,8 +36,7 @@ public sealed class CsvImportParserTests
             "yyyy-MM-dd",
             ImportAmountMode.SeparateIncomingOutgoing,
             IncomingAmountColumn: 2,
-            OutgoingAmountColumn: 3,
-            NumberFormat: "dot-decimal-comma-grouping");
+            OutgoingAmountColumn: 3);
 
         var result = await ParseAsync(csv, "AUD", mapping);
 
@@ -123,8 +123,7 @@ public sealed class CsvImportParserTests
             AmountColumn: 2,
             DirectionColumn: 3,
             IncomingDirectionValue: "CREDIT",
-            OutgoingDirectionValue: "DEBIT",
-            NumberFormat: "dot-decimal-comma-grouping");
+            OutgoingDirectionValue: "DEBIT");
 
         var result = await ParseAsync(csv, "AUD", mapping);
 
@@ -137,9 +136,7 @@ public sealed class CsvImportParserTests
     [Fact]
     public async Task UsesTheSelectedCurrencyRegistryConvention()
     {
-        var mapping = SignedAmountMapping(
-            "yyyy-MM-dd",
-            "comma-decimal-dot-grouping");
+        var mapping = SignedAmountMapping("yyyy-MM-dd");
         const string quotedCsv = "Date,Description,Amount\n2025-01-15,Market,\"1.234,56\"";
 
         var result = await ParseAsync(quotedCsv, "EUR", mapping);
@@ -149,18 +146,94 @@ public sealed class CsvImportParserTests
         Assert.False(string.IsNullOrWhiteSpace(result.CurrencyFormat.Version));
     }
 
-    [Fact]
-    public async Task RequiresFormatSelectionWhenCurrencyHasMultipleConventions()
+    [Theory]
+    [InlineData("14-Aug-26", "dd-MMM-yy")]
+    [InlineData("14-August-2026", "dd-MMMM-yyyy")]
+    public async Task ReadsMonthNameDates(string date, string format)
     {
-        const string csv = "Date,Description,Amount\n2025-01-15,Market,1.234,56";
-        var mapping = SignedAmountMapping("yyyy-MM-dd", numberFormat: null);
+        var result = await ParseAsync($"Date,Description,Amount\n{date},A,1.00", "AUD", SignedAmountMapping(format));
+
+        Assert.Equal(new DateOnly(2026, 8, 14), Assert.Single(result.Rows).TransactionDate);
+    }
+
+    [Theory]
+    [InlineData("14/08/2026", "dd-MMM-yy")]
+    [InlineData("14-Aug-26", "dd/MM/yyyy")]
+    public async Task RefusesADateThatDoesNotMatchTheStoredFormat(string date, string format)
+    {
+        var exception = await Assert.ThrowsAsync<ImportValidationException>(
+            () => ParseAsync($"Date,Description,Amount\n{date},A,1.00", "AUD", SignedAmountMapping(format)));
+
+        Assert.Equal("InvalidDate", exception.Code);
+        Assert.Equal(2, exception.RowNumber);
+    }
+
+    [Theory]
+    [InlineData("d/M/yyyy", "5/3/2024", 3, 5)]
+    [InlineData("M/d/yyyy", "5/3/2024", 5, 3)]
+    [InlineData("dd/MM/yyyy", "05/03/2024", 3, 5)]
+    public async Task SavedDateFormatsReadAsBefore(string format, string date, int month, int day)
+    {
+        var result = await ParseAsync($"Date,Description,Amount\n{date},A,1.00", "AUD", SignedAmountMapping(format));
+
+        Assert.Equal(new DateOnly(2024, month, day), Assert.Single(result.Rows).TransactionDate);
+    }
+
+    [Fact]
+    public void EveryCurrencyReadsASharedValueAlikeInEachOfItsFormats() =>
+        Assert.All(Currency.All, currency =>
+        {
+            // The one value both formats could read differently needs three decimal places.
+            Assert.True(currency.MinorUnits <= 2);
+            Assert.All(CurrencyAmountFormatRegistry.GetFormats(currency.Code), format =>
+                Assert.Equal(
+                    new[] { ",", "." },
+                    new[] { format.DecimalSeparator, format.GroupSeparator }.Order(StringComparer.Ordinal)));
+        });
+
+    [Theory]
+    [InlineData("\"1.234,56\"", "\"-12,00\"", 1234.56, 12.00)]
+    [InlineData("\"1,234.56\"", "-12.00", 1234.56, 12.00)]
+    [InlineData("150", "-42", 150, 42)]
+    [InlineData("\"1.234\"", "\"5,5\"", 1234, 5.5)]
+    public async Task WorksOutTheNumberFormatFromTheAmounts(
+        string first,
+        string second,
+        decimal expectedFirst,
+        decimal expectedSecond)
+    {
+        var csv = $"Date,Description,Amount\n2025-01-15,A,{first}\n2025-01-16,B,{second}";
+
+        var result = await ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd"));
+
+        Assert.Equal([expectedFirst, expectedSecond], result.Rows.Select(row => row.Amount));
+    }
+
+    [Fact]
+    public async Task TheBalanceColumnDecidesTheNumberFormatOfTheAmountsToo()
+    {
+        const string csv = "Date,Description,Amount,Balance\n2025-01-15,A,150,\"9,50\"";
+        var mapping = SignedAmountMapping("yyyy-MM-dd") with { BalanceColumn = 3 };
+
+        var result = await ParseAsync(csv, "AUD", mapping);
+
+        Assert.Equal(9.50m, Assert.Single(result.Rows).Balance);
+        Assert.Equal("comma-decimal-dot-grouping", result.CurrencyFormat.Id);
+    }
+
+    [Theory]
+    [InlineData("\"1,23,4\"", "1.00", 2)]
+    [InlineData("1.50", "\"1,50\"", 3)]
+    public async Task RefusesTheFirstRowThatNoNumberFormatFits(string first, string second, int row)
+    {
+        var csv = $"Date,Description,Amount\n2025-01-15,A,{first}\n2025-01-16,B,{second}";
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "EUR", mapping));
+            () => ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd")));
 
-        Assert.Equal("CurrencyFormatRequired", exception.Code);
-        Assert.Null(exception.RowNumber);
-        Assert.DoesNotContain("1.234", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("InvalidAmount", exception.Code);
+        Assert.Equal(row, exception.RowNumber);
+        Assert.Equal("Amount", exception.Field);
     }
 
     [Fact]
@@ -199,8 +272,7 @@ public sealed class CsvImportParserTests
         var mapping = new ImportMapping(
             0, 1, "yyyy-MM-dd", ImportAmountMode.AmountWithDirection,
             AmountColumn: 2, DirectionColumn: 3,
-            IncomingDirectionValue: "CREDIT", OutgoingDirectionValue: "DEBIT",
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingDirectionValue: "CREDIT", OutgoingDirectionValue: "DEBIT");
         var result = await ParseAsync(csv, "AUD", mapping);
         var row = Assert.Single(result.Rows);
         Assert.Equal(0m, row.Amount);
@@ -232,8 +304,7 @@ public sealed class CsvImportParserTests
             AmountColumn: 2,
             DirectionColumn: 3,
             IncomingDirectionValue: "CREDIT",
-            OutgoingDirectionValue: "DEBIT",
-            NumberFormat: "dot-decimal-comma-grouping");
+            OutgoingDirectionValue: "DEBIT");
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
             () => ParseAsync(csv, "AUD", mapping));
@@ -360,19 +431,18 @@ public sealed class CsvImportParserTests
             currencyCode,
             mapping,
             limits ?? new ImportLimits(1024 * 1024, 10_000, 5),
+            2026,
             CancellationToken.None);
 
     private static ImportMapping SignedAmountMapping(
-        string dateFormat = "dd/MM/yyyy",
-        string? numberFormat = "dot-decimal-comma-grouping") =>
+        string dateFormat = "dd/MM/yyyy") =>
         new(
             0,
             1,
             dateFormat,
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: numberFormat);
+            IncomingSign: IncomingSign.Positive);
 
     private static ImportMapping SeparateAmountMapping() =>
         new(
@@ -381,6 +451,5 @@ public sealed class CsvImportParserTests
             "yyyy-MM-dd",
             ImportAmountMode.SeparateIncomingOutgoing,
             IncomingAmountColumn: 2,
-            OutgoingAmountColumn: 3,
-            NumberFormat: "dot-decimal-comma-grouping");
+            OutgoingAmountColumn: 3);
 }

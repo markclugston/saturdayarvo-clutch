@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
@@ -7,7 +7,7 @@ import { PageHeading } from '@/components/ui/page-heading'
 import { getAccount, getCurrencies } from '@/features/accounts/api'
 import { periodBalancesQueryKey } from '@/features/mortgages/api'
 import { ApiError } from '@/lib/api/client'
-import type { CsvFileConfiguration, CurrencyAmountFormat, ImportReview } from '@/lib/api/schemas'
+import type { CsvFileConfiguration, ImportReview } from '@/lib/api/schemas'
 import { trimLikeServer } from '@/lib/serverText'
 import {
   cancelActiveImportReview,
@@ -34,9 +34,11 @@ import {
 } from './csvFileConfigurationValidation'
 import { DeleteCsvFileConfigurationDialog } from './DeleteCsvFileConfigurationDialog'
 import { checkImportFile, type ImportContentRules } from './importContentValidation'
+import { detectDateFormat, type DateDetection } from './importDateFormats'
+import { detectNumberFormat, type AmountColumnField, type AmountValue } from './importNumberFormat'
 import { csvFileConfigurationFieldIds, ImportMappingForm } from './ImportMappingForm'
 import { ImportReviewTable } from './ImportReviewTable'
-import { readCsvHeaders } from './readCsvHeaders'
+import { readCsvHeaders, readCsvRows } from './readCsvHeaders'
 import { useImportStatus } from './useImportStatus'
 import { ImportEndedDialog } from './ImportEndedDialog'
 
@@ -53,8 +55,11 @@ const configurationProblemCodes: Record<string, ConfigurationProblem> = {
 }
 const everyAccountsConfigurations = { queryKey: ['accountCsvFileConfigurations'] }
 
-/** Unsaved changes in the panel, and the version of the user configuration they started from. */
-type Draft = { fields: CsvFileConfigurationFields; version: number | null }
+/**
+ * Unsaved changes in the panel, the version of the user configuration they started from, and whether
+ * the date column has been changed, after which the file decides the date format.
+ */
+type Draft = { fields: CsvFileConfigurationFields; version: number | null; dateChanged: boolean }
 
 /**
  * A review request, with the panel's values as they were when it was sent and the rules the file
@@ -76,6 +81,8 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [headers, setHeaders] = useState<string[] | null>(null)
+  /** The chosen file's data rows, from which its formats are worked out. */
+  const [rows, setRows] = useState<string[][] | null>(null)
   const [readingHeaders, setReadingHeaders] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   /** The size of the file last chosen, known before its header row has been read. */
@@ -151,6 +158,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       setReview(createdReview)
       setFile(null)
       setHeaders(null)
+      setRows(null)
       setChosenSize(null)
       setConfirmDuplicates(false)
       if (fileInput.current) {
@@ -287,6 +295,52 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     },
   })
 
+  // Configurations that could not be retrieved are never offered or shown as selected.
+  const configurations = configurationsQuery.isError ? [] : listed?.configurations ?? []
+  const selected = configurations.find((configuration) => configuration.id === chosenId) ?? null
+  const savedFields = selected ? fieldsFromMapping(selected.mapping, selected.name) : null
+  const enteredFields = draft?.fields ?? savedFields ?? emptyCsvFileConfigurationFields
+
+  const currency = currenciesQuery.data?.find(
+    (supportedCurrency) => supportedCurrency.code === accountQuery.data?.currencyCode,
+  )
+  const maximumFileSize = uploadLimitsQuery.data?.maxFileSizeBytes
+  const sizeError = chosenSize !== null && maximumFileSize !== undefined && chosenSize > maximumFileSize
+    ? `Choose a file of up to ${formatFileSize(maximumFileSize)}`
+    : null
+  const usableRows = sizeError ? null : rows
+
+  // A saved date format is used as it is until the date column changes.
+  const dateIsSaved = savedFields !== null && draft?.dateChanged !== true
+  const detectedColumn = dateIsSaved ? '' : enteredFields.dateColumn
+  const dateDetection = useMemo(
+    () => detectDates(usableRows, detectedColumn),
+    [usableRows, detectedColumn],
+  )
+  const { amountMode, signedAmountColumn, incomingAmountColumn, outgoingAmountColumn,
+    amountColumn, balanceColumn } = enteredFields
+  const numberDetection = useMemo(() => {
+    const amounts: [AmountColumnField, string][] = amountMode === 'Signed'
+      ? [['signedAmountColumn', signedAmountColumn]]
+      : amountMode === 'SeparateIncomingOutgoing'
+        ? [['incomingAmountColumn', incomingAmountColumn],
+          ['outgoingAmountColumn', outgoingAmountColumn]]
+        : amountMode === 'AmountWithDirection' ? [['amountColumn', amountColumn]] : []
+    if (!usableRows || !currency || amounts.every(([, column]) => column === '')) {
+      return null
+    }
+
+    return detectNumberFormat(
+      amountValues(usableRows, [...amounts, ['balanceColumn', balanceColumn]]),
+      currency.amountFormats,
+      { currency, currencyCodes: currenciesQuery.data!.map(({ code }) => code) },
+    )
+  }, [usableRows, currency, currenciesQuery.data, amountMode, signedAmountColumn,
+    incomingAmountColumn, outgoingAmountColumn, amountColumn, balanceColumn])
+  const fields = dateIsSaved
+    ? enteredFields
+    : withDetectedDate(enteredFields, dateDetection)
+
   const watched = statusQuery.data?.watchedImport
   if (watched?.state === 'Ended') {
     return <ImportEndedDialog userName={watched.endedBy.userName}
@@ -326,42 +380,38 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   }
 
   const account = accountQuery.data
-  const currency = currenciesQuery.data.find(
-    (supportedCurrency) => supportedCurrency.code === account.currencyCode,
-  )
   if (!currency) {
     return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
   }
 
-  const maximumFileSize = uploadLimitsQuery.data?.maxFileSizeBytes
-  const sizeError = chosenSize !== null && maximumFileSize !== undefined && chosenSize > maximumFileSize
-    ? `Choose a file of up to ${formatFileSize(maximumFileSize)}`
-    : null
   // A rejection of the file's contents, by the browser or the server, belongs to the file.
   const fileRejected = isFileRejection(reviewError)
   const shownFileError = sizeError ?? fileError
     ?? (fileRejected ? getErrorMessage(reviewError!) : null)
   // The header row of a file too large to send is not used.
   const usableHeaders = sizeError ? null : headers
-  const numberFormats = currency.amountFormats.map((format) => format.id)
-  // Configurations that could not be retrieved are never offered or shown as selected.
-  const configurations = configurationsQuery.isError ? [] : listed?.configurations ?? []
-  const selected = configurations.find((configuration) => configuration.id === chosenId) ?? null
-  const savedFields = selected
-    ? fieldsFromMapping(selected.mapping, numberFormats, selected.name)
-    : null
-  const fields = draft?.fields ?? savedFields ?? emptyCsvFileConfigurationFields
   // With nothing selected there is nothing the panel could be equal to.
   const changed = savedFields === null
-    || (draft !== null && !isSameConfiguration(draft.fields, savedFields))
+    || (draft !== null && !isSameConfiguration(fields, savedFields))
   const fileReady = file !== null && usableHeaders !== null
   const inputsDisabled = !fileReady || busy
   const canSubmit = fileReady && isStepTwoComplete(fields) && canStart
 
+  // Shown as soon as a column is chosen, and holding the review back.
+  const unreadable: CsvFileConfigurationErrors = {}
+  if (dateDetection?.kind === 'unreadable') {
+    unreadable.dateColumn =
+      `The dates in this column could not be read. Row ${dateDetection.rowNumber} fits no date format.`
+  }
+
+  if (numberDetection?.kind === 'unreadable') {
+    unreadable[numberDetection.column] = 'The amounts in this column could not be read. '
+      + `Row ${numberDetection.rowNumber} fits no number format.`
+  }
+
   function validate(): CsvFileConfigurationErrors {
     const errors = validateCsvFileConfiguration(fields, {
       headerCount: usableHeaders?.length ?? null,
-      numberFormats,
       existingNames: otherConfigurationNames(configurations, selected?.id ?? null),
     })
     // An unchanged configuration is reviewed by its ID, so its own name is not judged again.
@@ -369,7 +419,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       delete errors.configurationName
     }
 
-    return errors
+    return { ...errors, ...unreadable }
   }
 
   const sent = createReviewMutation.variables
@@ -382,11 +432,11 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   })) as CsvFileConfigurationErrors
   const errors: CsvFileConfigurationErrors = attempted
     ? { ...outstandingErrors, ...validate() }
-    : {}
+    : unreadable
   const serverMismatch = !sentChanges && isFileMismatch(reviewError)
   // Said of the selected configuration only: changed values are judged on their own fields.
   const mismatch = !changed && (serverMismatch || (selected?.mapping != null && usableHeaders !== null
-    && !isMappingCompatible(selected.mapping, usableHeaders, currency.amountFormats)))
+    && !isMappingCompatible(selected.mapping, usableHeaders)))
   const reportedOnPicker = sent?.selection.configurationId !== undefined
     && configurationProblemCodes[errorCode(reviewError) ?? ''] !== undefined
   // Errors already shown on a control, or by the mismatch message, are not repeated.
@@ -407,7 +457,11 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     createReviewMutation.reset()
   }
 
-  function changeFields(next: CsvFileConfigurationFields) {
+  function changeFields(changedFields: CsvFileConfigurationFields) {
+    // A changed date column has its format worked out again, even when it is the saved one once more.
+    const columnChanged = changedFields.dateColumn !== fields.dateColumn
+    const dateChanged = columnChanged || draft?.dateChanged === true
+    const next = columnChanged ? { ...changedFields, dateFormat: '' } : changedFields
     setProblem(null)
     // The file was judged by the values as they were.
     if (fileRejected) {
@@ -419,7 +473,8 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       setChosenId('')
     }
 
-    if (savedFields && csvFileConfigurationFieldNames.every((name) => next[name] === savedFields[name])) {
+    if (savedFields && !dateChanged
+      && csvFileConfigurationFieldNames.every((name) => next[name] === savedFields[name])) {
       setDraft(null)
       return
     }
@@ -427,6 +482,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     setDraft((current) => ({
       fields: next,
       version: current ? current.version : selected?.version ?? null,
+      dateChanged,
     }))
   }
 
@@ -470,7 +526,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     return {
       mapping,
       currency: currency!,
-      amountFormat: currency!.amountFormats.find((format) => format.id === mapping.numberFormat)!,
+      amountFormats: currency!.amountFormats,
       currencyCodes: currenciesQuery.data!.map(({ code }) => code),
       maximumRows: uploadLimitsQuery.data?.maxRowsPerImport,
     }
@@ -487,17 +543,27 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     setFileError(null)
     setFile(null)
     setHeaders(null)
+    setRows(null)
     setReadingHeaders(false)
     setChosenSize(selectedFile?.size ?? null)
+    // An unsaved date format belongs to the file it came from, so the next one decides again.
+    setDraft((current) => current && (selected === null || current.dateChanged)
+      ? { ...current, fields: { ...current.fields, dateFormat: '' } }
+      : current)
     if (!selectedFile) {
       return
     }
 
     setReadingHeaders(true)
+    // A file over the size limit is refused, so its rows are never needed.
+    const tooLarge = maximumFileSize !== undefined && selectedFile.size > maximumFileSize
     void readCsvHeaders(selectedFile)
-      .then((parsedHeaders) => {
+      .then(async (parsedHeaders) => {
+        // A file that cannot be read in full is reported when it is checked before sending.
+        const parsedRows = tooLarge ? null : await readCsvRows(selectedFile).catch(() => null)
         setFile(selectedFile)
         setHeaders(parsedHeaders)
+        setRows(parsedRows)
         setReadingHeaders(false)
       })
       .catch((error: unknown) => {
@@ -705,7 +771,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
             </Button>
           )}
           <ImportMappingForm
-            amountFormats={currency.amountFormats}
+            dateDetection={dateDetection}
             disabled={inputsDisabled}
             errors={errors}
             fields={fields}
@@ -737,6 +803,44 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
       )}
     </section>
   )
+}
+
+function detectDates(rows: string[][] | null, column: string): DateDetection | null {
+  return rows === null || column === ''
+    ? null
+    : detectDateFormat(rows.map((row, index) =>
+      ({ value: row[Number(column)] ?? '', rowNumber: index + 2 })))
+}
+
+/** Each row's values in the chosen columns, in the order the server reads them. */
+function* amountValues(
+  rows: string[][],
+  columns: [AmountColumnField, string][],
+): Generator<AmountValue> {
+  const chosen = columns.filter(([, column]) => column !== '')
+  for (const [index, row] of rows.entries()) {
+    for (const [field, column] of chosen) {
+      yield { value: row[Number(column)] ?? '', rowNumber: index + 2, column: field }
+    }
+  }
+}
+
+/** The values with the date format the file decides; only an ambiguous one is the user's. */
+function withDetectedDate(
+  fields: CsvFileConfigurationFields,
+  detection: DateDetection | null,
+): CsvFileConfigurationFields {
+  if (detection === null) {
+    return fields
+  }
+
+  const dateFormat = detection.kind === 'determined'
+    ? detection.format
+    : detection.kind === 'ambiguous'
+      && detection.options.some((option) => option.format === fields.dateFormat)
+      ? fields.dateFormat
+      : ''
+  return dateFormat === fields.dateFormat ? fields : { ...fields, dateFormat }
 }
 
 function getErrorMessage(error: Error): string {
@@ -814,11 +918,7 @@ function isFileMismatch(error: Error | null): boolean {
     && (errorRow(error) !== undefined || serverFieldErrors(error) !== undefined)
 }
 
-function isMappingCompatible(
-  mapping: ImportMapping,
-  headers: string[],
-  amountFormats: CurrencyAmountFormat[],
-): boolean {
+function isMappingCompatible(mapping: ImportMapping, headers: string[]): boolean {
   const amountColumns = mapping.amountMode === 'Signed'
     ? [mapping.signedAmountColumn]
     : mapping.amountMode === 'SeparateIncomingOutgoing'
@@ -832,5 +932,4 @@ function isMappingCompatible(
   return columns.every((column) =>
     typeof column === 'number' && column >= 0 && column < headers.length)
     && new Set(columns).size === columns.length
-    && amountFormats.some((format) => format.id === mapping.numberFormat)
 }

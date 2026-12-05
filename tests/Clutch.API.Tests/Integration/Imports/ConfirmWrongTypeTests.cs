@@ -78,8 +78,7 @@ public sealed class ConfirmWrongTypeTests(SqlServerFixture fixture)
                 "yyyy-MM-dd",
                 ImportAmountMode.Signed,
                 SignedAmountColumn: 2,
-                IncomingSign: IncomingSign.Positive,
-                NumberFormat: "dot-decimal-comma-grouping"));
+                IncomingSign: IncomingSign.Positive));
         using var token = await client.GetAsync("/api/security/csrf-token");
         token.EnsureSuccessStatusCode();
         var csrf = await token.Content.ReadFromJsonAsync<Token>();

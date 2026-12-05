@@ -21,6 +21,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Error responses (ProblemDetails) | `src/Clutch.API/Api/ProblemDetails/` |
 | Request bodies and query values read one by one, so a wrong-typed one names its field | `src/Clutch.API/Api/Endpoints/JsonBody.cs`, `QueryValue.cs` |
 | Import file content rules, on the server and in the browser | `src/Clutch.API/Infrastructure/Imports/CsvImportParser.cs`; `src/clutch-web/src/features/imports/importContentValidation.ts`, `parseCsv.ts` |
+| Import date formats and how a value is read; date and number format detection | `src/Clutch.API/Application/Imports/ImportDateFormat.cs`; `src/clutch-web/src/features/imports/importDateFormats.ts`, `importNumberFormat.ts`; shared samples `src/clutch-web/src/test/importDateSamples.json` |
 | Samples that hold a browser validation rule to its server copy | `src/clutch-web/src/test/*Samples.json`, read by .NET tests through `tests/Clutch.API.Tests/ParitySamples.cs` |
 | Endpoint pattern | any file in `src/Clutch.API/Api/Endpoints/` |
 | Use cases, metrics per area | `src/Clutch.API/Application/<Area>/` (e.g. `Imports/ImportMetrics.cs`) |

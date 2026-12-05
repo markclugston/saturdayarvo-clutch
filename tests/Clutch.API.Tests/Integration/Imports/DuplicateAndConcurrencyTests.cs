@@ -407,8 +407,7 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
             "yyyy-MM-dd",
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingSign: IncomingSign.Positive);
 
     private sealed record CsrfTokenResponse(string RequestToken);
 

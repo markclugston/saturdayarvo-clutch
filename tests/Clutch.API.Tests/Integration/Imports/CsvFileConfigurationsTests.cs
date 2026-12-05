@@ -63,9 +63,20 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
                 ImportAmountMode.SeparateIncomingOutgoing,
                 IncomingAmountColumn: 6,
                 OutgoingAmountColumn: 5,
-                NumberFormat: "dot-decimal-comma-grouping",
                 BalanceColumn: 7),
             bankwest.Mapping);
+        var macquarie = Assert.Single(response.Configurations, configuration => configuration.Name == "Macquarie Bank");
+        Assert.True(macquarie.IsSystem);
+        Assert.Equal(
+            new ImportMapping(
+                0,
+                1,
+                "dd MMM yyyy",
+                ImportAmountMode.SeparateIncomingOutgoing,
+                IncomingAmountColumn: 8,
+                OutgoingAmountColumn: 7,
+                BalanceColumn: 9),
+            macquarie.Mapping);
     }
 
     [Fact]
@@ -84,11 +95,11 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
         var response = await GetConfigurationsAsync(owner, accountId);
 
         Assert.Equal(
-            ["Bankwest", "Alpha", "beta", "gamma"],
+            ["Bankwest", "Macquarie Bank", "Alpha", "beta", "gamma"],
             response.Configurations.Select(configuration => configuration.Name));
-        Assert.Equal([true, false, false, false], response.Configurations.Select(configuration => configuration.IsSystem));
+        Assert.Equal([true, true, false, false, false], response.Configurations.Select(configuration => configuration.IsSystem));
         Assert.Equal(
-            ["Bankwest", "Private"],
+            ["Bankwest", "Macquarie Bank", "Private"],
             (await GetConfigurationsAsync(other, otherAccountId)).Configurations.Select(configuration => configuration.Name));
 
         using var foreignAccount = await other.GetAsync($"/api/accounts/{accountId}/csv-file-configurations");
@@ -191,10 +202,6 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
         Assert.Contains("outgoingAmountColumn", errors.Keys);
         Assert.Contains("balanceColumn", errors.Keys);
 
-        var unsupported = await CsvFileConfigurationSeed.ForAccountAsync(
-            fixture, accountId, Signed() with { NumberFormat = "unsupported-format" });
-        using var wrongFormat = await ReviewSavedAsync(client, accountId, unsupported, SignedCsv);
-        await AssertProblemAsync(wrongFormat, HttpStatusCode.BadRequest, null, "numberFormat");
         await AssertNoImportAsync(accountId);
     }
 
@@ -473,11 +480,11 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
             SignedCsv,
             null,
             "bankwest",
-            """{"descriptionColumn":1,"dateFormat":"nope","amountMode":"Signed","signedAmountColumn":1,"numberFormat":"unsupported-format"}""");
+            """{"descriptionColumn":1,"dateFormat":"nope","amountMode":"Signed","signedAmountColumn":1}""");
 
         var errors = await AssertProblemAsync(response, HttpStatusCode.BadRequest, null, "configurationName");
         Assert.Superset(
-            new HashSet<string> { "dateColumn", "dateFormat", "incomingSign", "numberFormat", "signedAmountColumn" },
+            new HashSet<string> { "dateColumn", "dateFormat", "incomingSign", "signedAmountColumn" },
             errors.Keys.ToHashSet());
         // The selection itself is complete: only its fields are at fault.
         Assert.DoesNotContain("configurationId", errors.Keys);
@@ -1168,7 +1175,6 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
     [InlineData("unreadable mapping", HttpStatusCode.BadRequest, null, "mapping")]
     [InlineData("column twice", HttpStatusCode.BadRequest, null, "descriptionColumn")]
     [InlineData("column beyond the file", HttpStatusCode.BadRequest, null, "balanceColumn")]
-    [InlineData("currency format", HttpStatusCode.BadRequest, null, "numberFormat")]
     [InlineData("direction identifier", HttpStatusCode.BadRequest, null, "incomingDirectionValue")]
     [InlineData("unreadable row", HttpStatusCode.BadRequest, null, "rowNumber")]
     [InlineData("empty file", HttpStatusCode.BadRequest, null, null)]
@@ -1205,13 +1211,11 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
             case "unreadable mapping": mapping = "{"; break;
             case "column twice": mapping = Json(Signed() with { DescriptionColumn = 0 }); break;
             case "column beyond the file": mapping = Json(Signed() with { BalanceColumn = 9 }); break;
-            case "currency format": mapping = Json(Signed() with { NumberFormat = "unsupported" }); break;
             case "direction identifier":
                 mapping = Json(new ImportMapping(
                     0, 1, "yyyy-MM-dd", ImportAmountMode.AmountWithDirection,
                     AmountColumn: 2, DirectionColumn: 3,
-                    IncomingDirectionValue: "4111111111111111", OutgoingDirectionValue: "DR",
-                    NumberFormat: "dot-decimal-comma-grouping"));
+                    IncomingDirectionValue: "4111111111111111", OutgoingDirectionValue: "DR"));
                 break;
             case "unreadable row": csv = "Date,Description,Amount\nnot-a-date,Market,10.00"; break;
             case "empty file": csv = string.Empty; break;
@@ -1303,7 +1307,7 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
 
         var errors = await AssertProblemAsync(response, HttpStatusCode.BadRequest, null, "configurationName");
         Assert.Superset(
-            new HashSet<string> { "dateColumn", "dateFormat", "incomingSign", "numberFormat", "signedAmountColumn" },
+            new HashSet<string> { "dateColumn", "dateFormat", "incomingSign", "signedAmountColumn" },
             errors.Keys.ToHashSet());
         await AssertNoImportAsync(accountId);
     }
@@ -1568,6 +1572,37 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
         Assert.Equal(Measurements(operation, "success"), measured);
     }
 
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_month_name_format_is_saved_and_the_number_format_is_read_from_each_file()
+    {
+        using var client = await CreateSignedInClientAsync();
+        var accountId = await CreateAccountAsync(client, "Month names");
+        var mapping = Signed() with { DateFormat = "dd-MMM-yy" };
+
+        // First dot-decimal, then comma-decimal with the same saved configuration.
+        using var first = await ReviewNewAsync(
+            client, accountId, "Month names", "Date,Description,Amount\n14-Aug-26,Market,10.00", mapping);
+        await ConfirmReviewedAsync(client, first);
+        var saved = Assert.Single(
+            (await GetConfigurationsAsync(client, accountId)).Configurations,
+            configuration => !configuration.IsSystem);
+        using var second = await ReviewSavedAsync(
+            client, accountId, saved.Id, "Date,Description,Amount\n15-Aug-26,Rent,\"1.234,56\"");
+        await ConfirmReviewedAsync(client, second);
+
+        Assert.Equal(mapping, saved.Mapping);
+        Assert.DoesNotContain(
+            "numberFormat", (await StoredAsync(saved.Id)).MappingJson, StringComparison.OrdinalIgnoreCase);
+        await using var db = CreateDbContext();
+        var imported = await db.Transactions
+            .Where(transaction => transaction.AccountId == accountId)
+            .OrderBy(transaction => transaction.TransactionDate)
+            .ToListAsync();
+        Assert.Equal([new DateOnly(2026, 8, 14), new DateOnly(2026, 8, 15)], imported.Select(t => t.TransactionDate));
+        Assert.Equal([10.00m, 1234.56m], imported.Select(t => t.Amount));
+    }
+
     private static ImportMapping Signed() =>
         new(
             0,
@@ -1575,8 +1610,7 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
             "yyyy-MM-dd",
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingSign: IncomingSign.Positive);
 
     private static string Csv(string date) => $"Date,Description,Amount\n{date},Market,10.00";
 

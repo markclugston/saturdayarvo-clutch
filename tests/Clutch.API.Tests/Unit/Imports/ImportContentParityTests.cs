@@ -21,7 +21,7 @@ public sealed class ImportContentParityTests
     public async Task The_server_gives_each_shared_sample_its_expected_outcome(string name)
     {
         var sample = Samples[name];
-        var mapping = ImportMappingValidator.Parse(sample.Mapping.GetRawText(), sample.Currency).Mapping;
+        var mapping = ImportMappingValidator.Parse(sample.Mapping.GetRawText()).Mapping;
         Assert.NotNull(mapping);
         var bytes = sample.Base64 is { } encoded
             ? Convert.FromBase64String(encoded)
@@ -35,6 +35,7 @@ public sealed class ImportContentParityTests
                 sample.Currency,
                 mapping,
                 new ImportLimits(1_000_000, sample.MaximumRows, 1),
+                2026,
                 CancellationToken.None);
         }
         catch (ImportValidationException exception)

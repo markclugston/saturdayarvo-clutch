@@ -45,7 +45,6 @@ internal static class ImportOrderTestSupport
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
             IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping",
             BalanceColumn: 3);
 
     public static string Csv(params (string Date, string Description, string Amount, string? Balance)[] rows) =>

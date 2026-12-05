@@ -102,7 +102,7 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
             Assert.All(storedMortgages, item => Assert.Equal(NameKey.For(item.Name), item.NameKey));
             var stored = await dbContext.CsvFileConfigurations.AsNoTracking().ToListAsync();
             Assert.Equal(
-                configurations.Append("Bankwest").Order(StringComparer.Ordinal),
+                configurations.Append("Bankwest").Append("Macquarie Bank").Order(StringComparer.Ordinal),
                 stored.Select(item => item.Name).Order(StringComparer.Ordinal));
             Assert.All(stored, item => Assert.Equal(NameKey.For(item.Name), item.NameKey));
         });
@@ -147,7 +147,7 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
             await dbContext.Database.MigrateAsync();
             dbContext.ChangeTracker.Clear();
             Assert.Equal("HOME", (await dbContext.Mortgages.AsNoTracking().SingleAsync()).NameKey);
-            Assert.Equal(2, await dbContext.CsvFileConfigurations.CountAsync());
+            Assert.Equal(3, await dbContext.CsvFileConfigurations.CountAsync());
         });
     }
 

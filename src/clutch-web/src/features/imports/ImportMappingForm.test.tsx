@@ -10,13 +10,6 @@ import {
 } from './csvFileConfigurationValidation'
 import { ImportMappingForm } from './ImportMappingForm'
 
-const amountFormats = [{
-  id: 'dot-decimal-comma-grouping',
-  decimalSeparator: '.',
-  groupSeparator: ',',
-  reference: 'CLDR',
-  version: '44.0',
-}]
 const mapping: ImportMapping = {
   dateColumn: 0,
   descriptionColumn: 1,
@@ -24,10 +17,9 @@ const mapping: ImportMapping = {
   amountMode: 'Signed',
   signedAmountColumn: 2,
   incomingSign: 'Positive',
-  numberFormat: 'dot-decimal-comma-grouping',
   balanceColumn: 3,
 }
-const saved = fieldsFromMapping(mapping, [amountFormats[0]!.id], 'My Bank')
+const saved = fieldsFromMapping(mapping, 'My Bank')
 const headers = ['Date', 'Description', 'Amount', 'Balance']
 
 type Props = ComponentProps<typeof ImportMappingForm>
@@ -46,7 +38,7 @@ function Harness({ fields: initial, onChange, ...props }: Props) {
 function renderPanel(props: Partial<Props> = {}) {
   const onChange = vi.fn<(fields: CsvFileConfigurationFields) => void>()
   const all: Props = {
-    amountFormats, fields: emptyCsvFileConfigurationFields, headers, kind: null, onChange, ...props,
+    fields: emptyCsvFileConfigurationFields, headers, kind: null, onChange, ...props,
   }
   const rendered = render(<Harness {...all} />)
   return { ...rendered, onChange, user: userEvent.setup() }
@@ -68,7 +60,7 @@ it('is blank, with no amount layout controls, when nothing is selected', () => {
   const { container } = renderPanel()
 
   for (const control of everyControl(container)) {
-    expect(control).toHaveValue('')
+    expect(control).toHaveValue(control.id === 'import-date-format' ? 'Not Determined Yet' : '')
   }
   expect(screen.getByLabelText('Amount Mapping')).toHaveValue('')
   expect(screen.queryByLabelText('Signed Amount Column')).not.toBeInTheDocument()
@@ -81,12 +73,11 @@ it('shows every value of a configuration in its entry control', () => {
 
   expect(screen.getByLabelText('Transaction Date Column')).toHaveValue('0')
   expect(screen.getByLabelText('Description Column')).toHaveValue('1')
-  expect(screen.getByLabelText('Date Format')).toHaveValue('yyyy-MM-dd')
+  expect(screen.getByLabelText('Date Format')).toHaveValue('Year-Month-Day (YYYY-MM-DD)')
   expect(screen.getByLabelText('Amount Mapping')).toHaveValue('Signed')
   expect(screen.getByLabelText('Signed Amount Column')).toHaveValue('2')
   expect(screen.getByLabelText('Incoming Transactions Use')).toHaveValue('Positive')
   expect(screen.getByLabelText('Balance Column (Optional)')).toHaveValue('3')
-  expect(screen.getByLabelText('Number Format Used in This File')).toHaveValue('dot-decimal-comma-grouping')
 })
 
 it.each([
@@ -152,9 +143,9 @@ it('shows the controls of the chosen amount layout only', async () => {
 it('reports each change with every value', async () => {
   const { onChange, user } = renderPanel({ fields: saved })
 
-  await user.selectOptions(screen.getByLabelText('Date Format'), 'dd/MM/yyyy')
+  await user.selectOptions(screen.getByLabelText('Incoming Transactions Use'), 'Negative')
 
-  expect(onChange).toHaveBeenLastCalledWith({ ...saved, dateFormat: 'dd/MM/yyyy' })
+  expect(onChange).toHaveBeenLastCalledWith({ ...saved, incomingSign: 'Negative' })
 })
 
 it('disables every control together', () => {
@@ -182,8 +173,78 @@ it('shows each error on its control', () => {
     .toHaveAccessibleDescription(/Select a column that is in the file\./)
 })
 
-it('keeps a stored date format the list does not offer', () => {
+it('shows a legacy stored date format with its own label', () => {
   renderPanel({ fields: { ...saved, dateFormat: 'd/M/yyyy' } })
 
-  expect(screen.getByLabelText('Date Format')).toHaveValue('d/M/yyyy')
+  expect(screen.getByLabelText('Date Format')).toHaveValue('Day/Month/Year (D/M/YYYY)')
+})
+
+it('shows a determined date format read-only, saying where it came from', () => {
+  renderPanel({
+    fields: { ...saved, dateFormat: 'dd-MMM-yy' },
+    dateDetection: { kind: 'determined', format: 'dd-MMM-yy' },
+  })
+
+  const format = screen.getByLabelText('Date Format')
+  expect(format).toHaveValue('Day-Month-Year (DD-MMM-YY)')
+  expect(format).toHaveAttribute('readonly')
+  expect(format).toHaveAccessibleDescription('Determined from the file.')
+})
+
+it('says the date format is not determined when there is nothing to read', () => {
+  renderPanel({ fields: { ...saved, dateFormat: '' }, dateDetection: { kind: 'none' } })
+
+  const format = screen.getByLabelText('Date Format')
+  expect(format).toHaveValue('Not Determined Yet')
+  expect(format).not.toHaveAccessibleDescription()
+})
+
+const ambiguous = {
+  kind: 'ambiguous' as const,
+  options: [
+    { format: 'dd/MM/yyyy', value: '03/04/2026', date: { year: 2026, month: 4, day: 3 } },
+    { format: 'MM/dd/yyyy', value: '03/04/2026', date: { year: 2026, month: 3, day: 4 } },
+  ],
+}
+
+it('offers only the fitting formats of ambiguous dates, with how each reads', async () => {
+  const { onChange, user } = renderPanel({
+    fields: { ...saved, dateFormat: '' },
+    dateDetection: ambiguous,
+    errors: { dateFormat: 'Select a date format.' },
+  })
+
+  const format = screen.getByLabelText('Date Format')
+  expect(within(format).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Choose the date format',
+    'Day/Month/Year (DD/MM/YYYY) — 03/04/2026 reads 3 April 2026',
+    'Month/Day/Year (MM/DD/YYYY) — 03/04/2026 reads 4 March 2026',
+  ])
+  expect(format).toHaveAccessibleDescription(
+    'These dates can be read more than one way. Select a date format.')
+
+  await user.selectOptions(format, 'MM/dd/yyyy')
+
+  expect(onChange).toHaveBeenLastCalledWith({ ...saved, dateFormat: 'MM/dd/yyyy' })
+})
+
+it('shows no number format', () => {
+  renderPanel({ fields: saved })
+
+  expect(screen.queryByLabelText('Number Format')).not.toBeInTheDocument()
+})
+
+it('shows unreadable dates and amounts on their columns', () => {
+  renderPanel({
+    fields: saved,
+    errors: {
+      dateColumn: 'The dates in this column could not be read. Row 2 fits no date format.',
+      signedAmountColumn: 'The amounts in this column could not be read. Row 3 fits no number format.',
+    },
+  })
+
+  expect(screen.getByLabelText('Transaction Date Column'))
+    .toHaveAccessibleDescription(/Row 2 fits no date format/)
+  expect(screen.getByLabelText('Signed Amount Column'))
+    .toHaveAccessibleDescription(/Row 3 fits no number format/)
 })

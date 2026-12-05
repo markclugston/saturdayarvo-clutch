@@ -274,8 +274,7 @@ public sealed class ImportNotificationTests(SqlServerFixture fixture)
             DateFormat: "yyyy-MM-dd",
             AmountMode: ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingSign: IncomingSign.Positive);
         using var tokenResponse = await client.GetAsync("/api/security/csrf-token");
         tokenResponse.EnsureSuccessStatusCode();
         var csrf = await tokenResponse.Content.ReadFromJsonAsync<CsrfTokenResponse>();

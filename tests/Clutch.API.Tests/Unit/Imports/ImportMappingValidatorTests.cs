@@ -6,7 +6,7 @@ public sealed class ImportMappingValidatorTests
 {
     [Theory]
     [InlineData("{}")]
-    [InlineData("""{"dateColumn":null,"descriptionColumn":null,"dateFormat":null,"amountMode":null,"numberFormat":" "}""")]
+    [InlineData("""{"dateColumn":null,"descriptionColumn":null,"dateFormat":null,"amountMode":null}""")]
     public void Every_missing_required_value_is_reported(string json)
     {
         var result = ImportMappingValidator.Parse(json);
@@ -15,7 +15,7 @@ public sealed class ImportMappingValidatorTests
         Assert.Superset(
             new HashSet<string>
             {
-                "dateColumn", "descriptionColumn", "dateFormat", "amountMode", "numberFormat",
+                "dateColumn", "descriptionColumn", "dateFormat", "amountMode",
             },
             result.Errors.Keys.ToHashSet());
     }
@@ -51,7 +51,7 @@ public sealed class ImportMappingValidatorTests
     [Fact]
     public void Values_of_the_wrong_type_are_reported_by_field_with_other_failures()
     {
-        const string json = """{"dateColumn":"first","descriptionColumn":1,"dateFormat":"nope","amountMode":"Sideways","signedAmountColumn":2,"numberFormat":"dot-decimal-comma-grouping"}""";
+        const string json = """{"dateColumn":"first","descriptionColumn":1,"dateFormat":"nope","amountMode":"Sideways","signedAmountColumn":2}""";
 
         var result = ImportMappingValidator.Parse(json);
 
@@ -65,12 +65,26 @@ public sealed class ImportMappingValidatorTests
     [Fact]
     public void A_valid_mapping_is_returned_without_errors()
     {
-        const string json = """{"DateColumn":0,"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive","numberFormat":"dot-decimal-comma-grouping"}""";
+        const string json = """{"DateColumn":0,"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive"}""";
 
         var result = ImportMappingValidator.Parse(json);
 
         Assert.Empty(result.Errors);
         Assert.Equal(Signed(), result.Mapping);
+    }
+
+    [Fact]
+    public void Every_supported_date_format_is_accepted() =>
+        Assert.All(ImportDateFormat.All.Concat(["d/M/yyyy", "M/d/yyyy"]), format =>
+            Assert.Empty(ImportMappingValidator.FindErrors(Signed() with { DateFormat = format }, 3)));
+
+    [Fact]
+    public void An_incoming_number_format_is_ignored()
+    {
+        var result = ImportMappingValidator.Parse("""{"dateColumn":0,"descriptionColumn":1,"dateFormat":"dd-MMM-yy","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive","numberFormat":7}""");
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(Signed() with { DateFormat = "dd-MMM-yy" }, result.Mapping);
     }
 
     [Fact]
@@ -204,8 +218,7 @@ public sealed class ImportMappingValidatorTests
             "yyyy-MM-dd",
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingSign: IncomingSign.Positive);
 
     private static ImportMapping Directional(string? incoming, string? outgoing) =>
         new(
@@ -216,6 +229,5 @@ public sealed class ImportMappingValidatorTests
             AmountColumn: 2,
             DirectionColumn: 3,
             IncomingDirectionValue: incoming,
-            OutgoingDirectionValue: outgoing,
-            NumberFormat: "dot-decimal-comma-grouping");
+            OutgoingDirectionValue: outgoing);
 }

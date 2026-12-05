@@ -20,6 +20,30 @@ export async function readCsvHeaders(file: File): Promise<string[]> {
   return header
 }
 
+/**
+ * Every data row as the server would read it, up to the first malformed one, for working out
+ * formats. The row after the header is number 2. The whole file is checked before it is sent.
+ */
+export async function readCsvRows(file: File): Promise<string[][]> {
+  let bytes: Uint8Array
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer())
+  } catch {
+    throw new Error('The selected file could not be read.')
+  }
+
+  const rows: string[][] = []
+  for (const { fields } of csvRecords(decodeCsv(bytes, true)!)) {
+    if (fields === null) {
+      break
+    }
+
+    rows.push(fields)
+  }
+
+  return rows.slice(1)
+}
+
 async function firstRecord(contents: Blob) {
   let bytes: Uint8Array
   try {

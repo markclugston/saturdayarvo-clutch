@@ -325,8 +325,7 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
             "yyyy-MM-dd",
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingSign: IncomingSign.Positive);
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO ImportReviews (Id, AccountId, ActingUserId, State, CreatedAtUtc, ExpiresAtUtc, DuplicateConfirmationRequired) VALUES ({reviewId}, {accountId}, {familyOwnerUserId}, {"Ready"}, {now}, {now.AddMinutes(15)}, {false})");
         await dbContext.Database.ExecuteSqlInterpolatedAsync(

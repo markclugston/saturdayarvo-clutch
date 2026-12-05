@@ -106,7 +106,6 @@ public sealed class ImportReviewService(
             configuration = requested.IsChange
                 ? await ValidateChangeAsync(
                     ownerUserId,
-                    account.CurrencyCode,
                     requested.ConfigurationId,
                     selection,
                     cancellationToken)
@@ -151,6 +150,7 @@ public sealed class ImportReviewService(
                 account.CurrencyCode,
                 mapping,
                 limits,
+                now.UtcDateTime.Year,
                 cancellationToken);
         }
         catch (ImportValidationException exception)
@@ -837,7 +837,6 @@ public sealed class ImportReviewService(
     // that another request could invalidate.
     private async Task<ResolvedConfiguration> ValidateChangeAsync(
         string ownerUserId,
-        string currencyCode,
         Guid? changedFromId,
         CsvFileConfigurationSelection selection,
         CancellationToken cancellationToken)
@@ -874,7 +873,7 @@ public sealed class ImportReviewService(
         var nameError = CsvFileConfigurationName.Validate(name);
         var nameTaken = nameError is null
             && await configurationService.NameExistsAsync(ownerUserId, name, updatedId, cancellationToken);
-        var parsed = ImportMappingValidator.Parse(selection.MappingJson, currencyCode);
+        var parsed = ImportMappingValidator.Parse(selection.MappingJson);
         if (nameTaken && parsed.Mapping is not null)
         {
             throw RejectSave(CsvFileConfigurationSaveStatus.NameTaken);

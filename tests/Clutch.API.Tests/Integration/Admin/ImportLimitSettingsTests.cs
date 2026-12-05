@@ -403,8 +403,7 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
             "yyyy-MM-dd",
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingSign: IncomingSign.Positive);
         content.Add(
             new StringContent((await CsvFileConfigurationSeed.ForAccountAsync(fixture, accountId, mapping))
                 .ToString()),

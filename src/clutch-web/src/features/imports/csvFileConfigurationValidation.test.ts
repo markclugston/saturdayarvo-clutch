@@ -12,7 +12,6 @@ import {
 
 const context = {
   headerCount: 5,
-  numberFormats: ['dot-decimal-comma-grouping'],
   existingNames: ['Bankwest', 'My Bank'],
 }
 
@@ -25,7 +24,6 @@ const signed: CsvFileConfigurationFields = {
   amountMode: 'Signed',
   signedAmountColumn: '2',
   incomingSign: 'Positive',
-  numberFormat: 'dot-decimal-comma-grouping',
 }
 
 const directional: CsvFileConfigurationFields = {
@@ -51,7 +49,6 @@ describe('validateCsvFileConfiguration', () => {
       descriptionColumn: 'Select the description column.',
       dateFormat: 'Select a date format.',
       amountMode: 'Select an amount mapping.',
-      numberFormat: 'Select the number format used in this file.',
     })
   })
 
@@ -124,11 +121,10 @@ describe('validateCsvFileConfiguration', () => {
     expect(validateCsvFileConfiguration(beyond, { ...context, headerCount: null })).toEqual({})
   })
 
-  it('rejects a number format the account currency does not support', () => {
-    expect(validateCsvFileConfiguration({ ...signed, numberFormat: 'other' }, context)).toEqual({
-      numberFormat: 'Select a number format supported by the account currency.',
+  it.each(['yyyy-MM-dd', 'dd-MMM-yy', 'yyMMMMdd', 'd/M/yyyy', 'M/d/yyyy'])(
+    'accepts the date format %s', (dateFormat) => {
+      expect(validateCsvFileConfiguration({ ...signed, dateFormat }, context)).toEqual({})
     })
-  })
 
   it('rejects an unsupported date format', () => {
     expect(validateCsvFileConfiguration({ ...signed, dateFormat: 'yy' }, context)).toEqual({
@@ -153,8 +149,8 @@ describe('isStepTwoComplete', () => {
     })
 
   it.each([
-    [signed, ['configurationName', 'dateColumn', 'descriptionColumn', 'dateFormat', 'amountMode',
-      'signedAmountColumn', 'incomingSign', 'numberFormat']],
+    [signed, ['configurationName', 'dateColumn', 'descriptionColumn', 'amountMode',
+      'signedAmountColumn', 'incomingSign']],
     [separate, ['incomingAmountColumn', 'outgoingAmountColumn']],
     [directional, ['amountColumn', 'directionColumn', 'incomingDirectionValue', 'outgoingDirectionValue']],
   ] as const)('is incomplete without any one required value', (fields, required) => {
@@ -170,6 +166,10 @@ describe('isStepTwoComplete', () => {
 
   it('does not require the balance column or the values of another layout', () => {
     expect(isStepTwoComplete({ ...separate, balanceColumn: '', amountColumn: '' })).toBe(true)
+  })
+
+  it('leaves a date format still to be chosen to validation', () => {
+    expect(isStepTwoComplete({ ...signed, dateFormat: '' })).toBe(true)
   })
 
   it('judges completeness only, leaving the rules to validation', () => {
@@ -196,7 +196,6 @@ describe('isSameConfiguration', () => {
     [signed, 'signedAmountColumn', '4'],
     [signed, 'incomingSign', 'Negative'],
     [signed, 'balanceColumn', '4'],
-    [signed, 'numberFormat', 'other'],
     [separate, 'incomingAmountColumn', '4'],
     [separate, 'outgoingAmountColumn', '4'],
     [directional, 'amountColumn', '4'],
@@ -244,7 +243,6 @@ describe('mapping conversion', () => {
       descriptionColumn: 1,
       dateFormat: 'yyyy-MM-dd',
       amountMode: 'AmountWithDirection',
-      numberFormat: 'dot-decimal-comma-grouping',
       amountColumn: 2,
       directionColumn: 3,
       incomingDirectionValue: 'CR',
@@ -257,24 +255,19 @@ describe('mapping conversion', () => {
   it('fills the fields from a saved mapping and its name', () => {
     const fields = fieldsFromMapping(
       { ...toImportMapping({ ...signed, balanceColumn: '3' }), amountColumn: null },
-      context.numberFormats,
       'Saved Bank',
     )
 
     expect(fields).toEqual({ ...signed, configurationName: 'Saved Bank', balanceColumn: '3' })
   })
 
-  it('leaves an unsupported number format unselected', () => {
-    expect(fieldsFromMapping(toImportMapping(signed), ['other']).numberFormat).toBe('')
-  })
-
   it('is blank without a configuration', () => {
-    expect(fieldsFromMapping(null, context.numberFormats)).toEqual(emptyCsvFileConfigurationFields)
+    expect(fieldsFromMapping(null)).toEqual(emptyCsvFileConfigurationFields)
     expect(emptyCsvFileConfigurationFields).toMatchObject({ configurationName: '', amountMode: '' })
   })
 
   it('fills only the name of a configuration whose values cannot be read', () => {
-    expect(fieldsFromMapping(null, context.numberFormats, 'Old Bank'))
+    expect(fieldsFromMapping(null, 'Old Bank'))
       .toEqual({ ...emptyCsvFileConfigurationFields, configurationName: 'Old Bank' })
   })
 })

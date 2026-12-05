@@ -3,6 +3,7 @@ import { containsFinancialIdentifier } from '@/lib/financialIdentifier'
 import { nameKey } from '@/lib/nameKey'
 import { trimLikeServer } from '@/lib/serverText'
 import type { ImportMapping } from './api'
+import { isSupportedDateFormat } from './importDateFormats'
 
 export type CsvFileConfigurationFields = {
   configurationName: string
@@ -19,7 +20,6 @@ export type CsvFileConfigurationFields = {
   incomingDirectionValue: string
   outgoingDirectionValue: string
   balanceColumn: string
-  numberFormat: string
 }
 
 export type CsvFileConfigurationErrors = Partial<Record<keyof CsvFileConfigurationFields, string>>
@@ -40,17 +40,12 @@ export const emptyCsvFileConfigurationFields: CsvFileConfigurationFields = {
   incomingDirectionValue: '',
   outgoingDirectionValue: '',
   balanceColumn: '',
-  numberFormat: '',
 }
 
 export const csvFileConfigurationFieldNames =
   Object.keys(emptyCsvFileConfigurationFields) as (keyof CsvFileConfigurationFields)[]
 
 const maximumLength = 100
-const supportedDateFormats = new Set([
-  'yyyy-MM-dd', 'yyyyMMdd', 'dd/MM/yyyy', 'd/M/yyyy', 'MM/dd/yyyy', 'M/d/yyyy',
-  'dd-MM-yyyy', 'MM-dd-yyyy', 'dd.MM.yyyy',
-])
 const tooLong = 'Use 100 characters or fewer.'
 const identifier = 'Do not include account or card numbers.'
 
@@ -75,7 +70,7 @@ const layoutFields: Record<ImportMapping['amountMode'], (keyof CsvFileConfigurat
 
 /**
  * Whether the panel holds a name and every value the chosen amount layout requires, which is what
- * enables the review button. The values are judged on activation, by validation.
+ * enables the review button. A date format still to be chosen is reported on activation. The values are judged on activation, by validation.
  */
 export function isStepTwoComplete(fields: CsvFileConfigurationFields): boolean {
   if (fields.amountMode === '') {
@@ -83,7 +78,7 @@ export function isStepTwoComplete(fields: CsvFileConfigurationFields): boolean {
   }
 
   const required: (keyof CsvFileConfigurationFields)[] = [
-    'configurationName', 'dateColumn', 'descriptionColumn', 'dateFormat', 'numberFormat',
+    'configurationName', 'dateColumn', 'descriptionColumn',
     ...layoutFields[fields.amountMode],
   ]
   return required.every((name) => trimLikeServer(fields[name]) !== '')
@@ -98,7 +93,7 @@ export function isSameConfiguration(
   saved: CsvFileConfigurationFields,
 ): boolean {
   const compared: (keyof CsvFileConfigurationFields)[] = [
-    'dateColumn', 'descriptionColumn', 'dateFormat', 'amountMode', 'balanceColumn', 'numberFormat',
+    'dateColumn', 'descriptionColumn', 'dateFormat', 'amountMode', 'balanceColumn',
     ...(fields.amountMode === '' ? [] : layoutFields[fields.amountMode]),
   ]
   return trimLikeServer(fields.configurationName) === trimLikeServer(saved.configurationName)
@@ -118,14 +113,13 @@ export function otherConfigurationNames(
 type ValidationContext = {
   /** Null until a file's header row has been read. */
   headerCount: number | null
-  numberFormats: string[]
   /** Names the configuration must differ from. */
   existingNames: string[]
 }
 
 export function validateCsvFileConfiguration(
   fields: CsvFileConfigurationFields,
-  { headerCount, numberFormats, existingNames }: ValidationContext,
+  { headerCount, existingNames }: ValidationContext,
 ): CsvFileConfigurationErrors {
   const errors: CsvFileConfigurationErrors = {}
 
@@ -140,7 +134,7 @@ export function validateCsvFileConfiguration(
     errors.configurationName = 'A configuration with this name already exists. Enter a different name.'
   }
 
-  if (!supportedDateFormats.has(fields.dateFormat)) {
+  if (!isSupportedDateFormat(fields.dateFormat)) {
     errors.dateFormat = 'Select a date format.'
   }
 
@@ -196,12 +190,6 @@ export function validateCsvFileConfiguration(
     }
   }
 
-  if (fields.numberFormat === '') {
-    errors.numberFormat = 'Select the number format used in this file.'
-  } else if (!numberFormats.includes(fields.numberFormat)) {
-    errors.numberFormat = 'Select a number format supported by the account currency.'
-  }
-
   return errors
 }
 
@@ -216,7 +204,6 @@ export function toImportMapping(fields: CsvFileConfigurationFields): ImportMappi
     descriptionColumn: Number(fields.descriptionColumn),
     dateFormat: fields.dateFormat,
     amountMode: fields.amountMode,
-    numberFormat: fields.numberFormat,
     ...(fields.balanceColumn === '' ? {} : { balanceColumn: Number(fields.balanceColumn) }),
   }
 
@@ -250,7 +237,6 @@ export function toImportMapping(fields: CsvFileConfigurationFields): ImportMappi
  */
 export function fieldsFromMapping(
   mapping: ImportMapping | null,
-  numberFormats: string[],
   configurationName = '',
 ): CsvFileConfigurationFields {
   if (!mapping) {
@@ -273,6 +259,5 @@ export function fieldsFromMapping(
     incomingDirectionValue: mapping.incomingDirectionValue ?? '',
     outgoingDirectionValue: mapping.outgoingDirectionValue ?? '',
     balanceColumn: text(mapping.balanceColumn),
-    numberFormat: numberFormats.includes(mapping.numberFormat) ? mapping.numberFormat : '',
   }
 }

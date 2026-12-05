@@ -5,6 +5,8 @@ import { ApiError } from '@/lib/api/client'
 import { containsFinancialIdentifier } from '@/lib/financialIdentifier'
 import { trimLikeServer } from '@/lib/serverText'
 import type { ImportMapping } from './api'
+import { readImportDate } from './importDateFormats'
+import { readAmount, withoutCurrencyCode, type AmountSeparators } from './importNumberFormat'
 import { csvRecords, decodeCsv } from './parseCsv'
 
 const maximumColumnCount = 100
@@ -40,7 +42,8 @@ export type ImportContentRules = {
   /** A mapping that fits the file's header and the account currency. */
   mapping: ImportMapping
   currency: { code: string; minorUnits: number }
-  amountFormat: { decimalSeparator: string; groupSeparator: string }
+  /** The currency's number formats; the file's values decide which is used. */
+  amountFormats: AmountSeparators[]
   /** Every supported currency, as a code beside an amount must be the account's. */
   currencyCodes: string[]
   /** Undefined when the limit could not be read, which leaves it to the server. */
@@ -100,6 +103,8 @@ export function validateImportContent(
 
   try {
     let rowNumber = 1
+    // Narrowed by each amount and balance read, as the server does.
+    let candidates = rules.amountFormats
     for (const { fields } of records) {
       rowNumber++
       if (rules.maximumRows !== undefined && rowNumber - 2 >= rules.maximumRows) {
@@ -114,7 +119,7 @@ export function validateImportContent(
         refuse('InvalidRow', messages.row, rowNumber, 'Columns')
       }
 
-      checkRow(fields, rowNumber, rules)
+      candidates = checkRow(fields, rowNumber, rules, candidates)
     }
 
     return rowNumber === 1 ? { code: 'EmptyFile', message: messages.noRows } : null
@@ -135,7 +140,13 @@ function mappedColumns(mapping: ImportMapping): number[] {
   ].filter((column) => typeof column === 'number')
 }
 
-function checkRow(fields: string[], rowNumber: number, rules: ImportContentRules): void {
+function checkRow(
+  fields: string[],
+  rowNumber: number,
+  rules: ImportContentRules,
+  formats: AmountSeparators[],
+): AmountSeparators[] {
+  let candidates = formats
   const { mapping } = rules
   const read = (column: number | null | undefined, field: string): string => {
     const value = fields[column!]
@@ -152,11 +163,25 @@ function checkRow(fields: string[], rowNumber: number, rules: ImportContentRules
     refuse('InvalidDescription', messages.description, rowNumber, 'Description')
   }
 
-  if (!isDate(date, mapping.dateFormat)) {
+  if (!readImportDate(date, mapping.dateFormat)) {
     refuse('InvalidDate', messages.date, rowNumber, 'TransactionDate')
   }
 
-  const amountOf = (value: string, field = 'Amount') => parseAmount(value, rowNumber, field, rules)
+  const amountOf = (text: string, field = 'Amount') => {
+    // A currency code may stand beside the amount, apart from it, if it is the account's.
+    const value = withoutCurrencyCode(text, rules)
+    if (value === null) {
+      const label = field === 'Balance' ? 'balance' : 'amount'
+      refuse('CurrencyMismatch',
+        `A mapped ${label} uses a currency that conflicts with the selected account.`,
+        rowNumber, field)
+    }
+
+    const read = candidates.map((format) => readAmount(value, format, rules.currency.minorUnits))
+    candidates = candidates.filter((_format, index) => read[index] !== null)
+    return read.find((amount) => amount !== null)
+      ?? refuse('InvalidAmount', amountMessage(field), rowNumber, field)
+  }
   switch (mapping.amountMode) {
     case 'Signed':
       amountOf(read(mapping.signedAmountColumn, 'Amount'))
@@ -194,82 +219,12 @@ function checkRow(fields: string[], rowNumber: number, rules: ImportContentRules
       amountOf(balance, 'Balance')
     }
   }
-}
 
-// A padded format also takes unpadded days and months; yyyyMMdd, without separators, does not.
-// The year is always four digits.
-function isDate(value: string, format: string): boolean {
-  const pattern = format === 'yyyyMMdd'
-    ? '(?<y>[0-9]{4})(?<M>[0-9]{2})(?<d>[0-9]{2})'
-    : format.replace(/[.]/g, '\\.').replace(/yyyy|MM?|dd?/g, (part) =>
-      part === 'yyyy' ? '(?<y>[0-9]{4})' : `(?<${part[0]}>[0-9]{1,2})`)
-  const parts = new RegExp(`^${pattern}$`).exec(value)?.groups
-  if (!parts) {
-    return false
-  }
-
-  const [year, month, day] = [Number(parts.y), Number(parts.M), Number(parts.d)]
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-  return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1]!
+  return candidates
 }
 
 function amountMessage(field: string): string {
   return `A transaction ${field === 'Balance' ? 'balance' : 'amount'} is invalid.`
-}
-
-function parseAmount(
-  text: string,
-  rowNumber: number,
-  field: string,
-  { currency, amountFormat, currencyCodes }: ImportContentRules,
-): { isNegative: boolean; isZero: boolean } {
-  const invalid = (): never => refuse('InvalidAmount', amountMessage(field), rowNumber, field)
-
-  // A currency code may stand beside the amount, apart from it, if it is the account's.
-  const tokens = text.split(/[ \t]/).filter((token) => token !== '')
-  const codes = tokens.filter((token) => currencyCodes.includes(token))
-  let value = text
-  if (codes.length > 0) {
-    if (codes.length !== 1 || codes[0] !== currency.code) {
-      const label = field === 'Balance' ? 'balance' : 'amount'
-      refuse('CurrencyMismatch',
-        `A mapped ${label} uses a currency that conflicts with the selected account.`,
-        rowNumber, field)
-    }
-
-    value = tokens.filter((token) => token !== currency.code).join(' ')
-  }
-
-  if (value === '') {
-    invalid()
-  }
-
-  const isNegative = value.startsWith('-')
-  const unsigned = isNegative || value.startsWith('+') ? value.slice(1) : value
-  const pieces = unsigned.split(amountFormat.decimalSeparator)
-  const [whole = '', fraction] = pieces
-  if (pieces.length > 2
-    || whole === ''
-    || (fraction !== undefined
-      && (fraction === '' || fraction.length > currency.minorUnits || !/^[0-9]+$/.test(fraction)))) {
-    invalid()
-  }
-
-  const groups = whole.split(amountFormat.groupSeparator)
-  if (groups.some((group) => !/^[0-9]+$/.test(group))
-    || (groups.length > 1
-      && (groups[0]!.length > 3 || groups.slice(1).some((group) => group.length !== 3)))) {
-    invalid()
-  }
-
-  // The server stores less than a quadrillion: at most fifteen digits before the decimals.
-  const digits = groups.join('').replace(/^0+/, '')
-  if (digits.length > 15) {
-    invalid()
-  }
-
-  return { isNegative, isZero: digits === '' && !/[1-9]/.test(fraction ?? '') }
 }
 
 /** The check made before a file is sent: why it is refused, or null when it may be sent. */

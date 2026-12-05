@@ -24,7 +24,6 @@ export type ImportMapping = {
   incomingSign?: 'Positive' | 'Negative' | null
   incomingDirectionValue?: string | null
   outgoingDirectionValue?: string | null
-  numberFormat: string
   balanceColumn?: number | null
 }
 

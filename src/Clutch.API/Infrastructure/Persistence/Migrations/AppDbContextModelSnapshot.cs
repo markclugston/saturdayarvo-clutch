@@ -348,9 +348,19 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         {
                             Id = new Guid("6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11"),
                             CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 11, 29, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            MappingJson = "{\"dateColumn\":2,\"descriptionColumn\":3,\"dateFormat\":\"dd/MM/yyyy\",\"amountMode\":\"SeparateIncomingOutgoing\",\"signedAmountColumn\":null,\"incomingAmountColumn\":6,\"outgoingAmountColumn\":5,\"amountColumn\":null,\"directionColumn\":null,\"incomingSign\":null,\"incomingDirectionValue\":null,\"outgoingDirectionValue\":null,\"numberFormat\":\"dot-decimal-comma-grouping\",\"balanceColumn\":7}",
+                            MappingJson = "{\"dateColumn\":2,\"descriptionColumn\":3,\"dateFormat\":\"dd/MM/yyyy\",\"amountMode\":\"SeparateIncomingOutgoing\",\"signedAmountColumn\":null,\"incomingAmountColumn\":6,\"outgoingAmountColumn\":5,\"amountColumn\":null,\"directionColumn\":null,\"incomingSign\":null,\"incomingDirectionValue\":null,\"outgoingDirectionValue\":null,\"balanceColumn\":7}",
                             Name = "Bankwest",
                             NameKey = "BANKWEST",
+                            SchemaVersion = 1,
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("b3a1f4d2-7c8e-4a19-9f26-5d0e8b7c2a43"),
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 12, 5, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            MappingJson = "{\"dateColumn\":0,\"descriptionColumn\":1,\"dateFormat\":\"dd MMM yyyy\",\"amountMode\":\"SeparateIncomingOutgoing\",\"signedAmountColumn\":null,\"incomingAmountColumn\":8,\"outgoingAmountColumn\":7,\"amountColumn\":null,\"directionColumn\":null,\"incomingSign\":null,\"incomingDirectionValue\":null,\"outgoingDirectionValue\":null,\"balanceColumn\":9}",
+                            Name = "Macquarie Bank",
+                            NameKey = "MACQUARIE BANK",
                             SchemaVersion = 1,
                             Version = 1
                         });

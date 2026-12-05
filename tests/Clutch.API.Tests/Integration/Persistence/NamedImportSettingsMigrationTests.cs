@@ -122,7 +122,7 @@ public sealed class NamedImportSettingsMigrationTests(SqlServerFixture fixture)
                 $"SELECT COUNT(*) AS [Value] FROM ImportReviews WHERE Id = {reviewId}"));
 
             await dbContext.Database.MigrateAsync();
-            Assert.Equal(1, await dbContext.CsvFileConfigurations.CountAsync());
+            Assert.Equal(2, await dbContext.CsvFileConfigurations.CountAsync());
         });
     }
 

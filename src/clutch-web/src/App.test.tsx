@@ -236,7 +236,6 @@ describe('session loading', () => {
           amountMode: 'Signed',
           signedAmountColumn: 2,
           incomingSign: 'Positive',
-          numberFormat: 'dot-decimal-comma-grouping',
         },
       }],
     })

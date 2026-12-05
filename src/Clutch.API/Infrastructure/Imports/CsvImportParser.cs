@@ -21,6 +21,7 @@ public sealed class CsvImportParser
         string currencyCode,
         ImportMapping mapping,
         ImportLimits limits,
+        int currentYear,
         CancellationToken cancellationToken)
     {
         if (!Currency.TryGet(currencyCode, out var currency) || currency is null)
@@ -45,7 +46,8 @@ public sealed class CsvImportParser
                 "The account currency is not supported.");
         }
 
-        var format = ResolveFormat(currencyCode, formats, mapping.NumberFormat);
+        // Narrowed by each amount and balance read, so the file decides its own number format.
+        var candidates = formats.ToList();
         var configuration = new CsvConfiguration(CultureInfo.InvariantCulture)
         {
             Delimiter = ",",
@@ -123,11 +125,10 @@ public sealed class CsvImportParser
                         "Description");
                 }
 
-                if (!DateOnly.TryParseExact(
+                if (!ImportDateFormat.TryParse(
                     dateValue,
-                    AcceptedDateFormats(mapping.DateFormat),
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
+                    mapping.DateFormat,
+                    currentYear,
                     out var transactionDate))
                 {
                     throw new ImportValidationException(
@@ -137,14 +138,14 @@ public sealed class CsvImportParser
                         "TransactionDate");
                 }
 
-                var (amount, direction) = ParseAmount(csv, mapping, format, currency!, rowNumber);
+                var (amount, direction) = ParseAmount(csv, mapping, candidates, currency!, rowNumber);
                 decimal? balance = null;
                 if (mapping.BalanceColumn is not null)
                 {
                     var balanceValue = ReadField(csv, mapping.BalanceColumn.Value, rowNumber, "Balance");
                     if (balanceValue.Length > 0)
                     {
-                        balance = ParseDecimal(balanceValue, format, currency!, rowNumber, "Balance");
+                        balance = ParseDecimal(balanceValue, candidates, currency!, rowNumber, "Balance");
                     }
                 }
 
@@ -164,7 +165,7 @@ public sealed class CsvImportParser
                     "The file does not contain any transaction rows.");
             }
 
-            return new CsvImportResult(rows, format);
+            return new CsvImportResult(rows, candidates[0]);
         }
         catch (ImportValidationException)
         {
@@ -190,44 +191,10 @@ public sealed class CsvImportParser
         }
     }
 
-    private static CurrencyAmountFormat ResolveFormat(
-        string currencyCode,
-        IReadOnlyList<CurrencyAmountFormat> formats,
-        string? formatId)
-    {
-        if (formats.Count > 1 && string.IsNullOrWhiteSpace(formatId))
-        {
-            throw new ImportValidationException(
-                "CurrencyFormatRequired",
-                "Select the number format used by the file.",
-                fieldErrors: NumberFormatError("Select the number format used in this file."));
-        }
-
-        if (CurrencyAmountFormatRegistry.TryGetFormat(currencyCode, formatId, out var selectedFormat)
-            && selectedFormat is not null)
-        {
-            return selectedFormat;
-        }
-
-        if (formats.Count == 1 && string.IsNullOrWhiteSpace(formatId))
-        {
-            return formats[0];
-        }
-
-        throw new ImportValidationException(
-            "InvalidMapping",
-            "The selected number format is not supported.",
-            field: "NumberFormat",
-            fieldErrors: NumberFormatError("Select a number format supported by the account currency."));
-    }
-
-    private static Dictionary<string, string[]> NumberFormatError(string message) =>
-        new() { ["numberFormat"] = [message] };
-
     private static (decimal Amount, TransactionDirection Direction) ParseAmount(
         CsvReader csv,
         ImportMapping mapping,
-        CurrencyAmountFormat format,
+        List<CurrencyAmountFormat> candidates,
         Currency currency,
         int rowNumber)
     {
@@ -237,7 +204,7 @@ public sealed class CsvImportParser
             {
                 var value = ParseDecimal(
                     ReadField(csv, mapping.SignedAmountColumn!.Value, rowNumber, "Amount"),
-                    format,
+                    candidates,
                     currency,
                     rowNumber);
                 if (value == 0)
@@ -266,12 +233,12 @@ public sealed class CsvImportParser
                     "OutgoingAmount");
                 var incomingAmount = ParseOptionalMagnitude(
                     incomingValue,
-                    format,
+                    candidates,
                     currency,
                     rowNumber);
                 var outgoingAmount = ParseOptionalMagnitude(
                     outgoingValue,
-                    format,
+                    candidates,
                     currency,
                     rowNumber);
 
@@ -304,7 +271,7 @@ public sealed class CsvImportParser
             {
                 var amount = ParseDecimal(
                     ReadField(csv, mapping.AmountColumn!.Value, rowNumber, "Amount"),
-                    format,
+                    candidates,
                     currency,
                     rowNumber);
                 var directionValue = ReadField(
@@ -343,7 +310,7 @@ public sealed class CsvImportParser
 
     private static decimal? ParseOptionalMagnitude(
         string value,
-        CurrencyAmountFormat format,
+        List<CurrencyAmountFormat> candidates,
         Currency currency,
         int rowNumber)
     {
@@ -352,12 +319,14 @@ public sealed class CsvImportParser
             return null;
         }
 
-        return decimal.Abs(ParseDecimal(value, format, currency, rowNumber));
+        return decimal.Abs(ParseDecimal(value, candidates, currency, rowNumber));
     }
 
+    // Drops the formats that cannot read the value. With at most two minor units, every format
+    // that reads a value reads it alike, so values read earlier never change.
     private static decimal ParseDecimal(
         string value,
-        CurrencyAmountFormat format,
+        List<CurrencyAmountFormat> candidates,
         Currency currency,
         int rowNumber,
         string field = "Amount")
@@ -373,6 +342,31 @@ public sealed class CsvImportParser
             throw InvalidAmount(rowNumber, field);
         }
 
+        decimal? result = null;
+        for (var index = 0; index < candidates.Count;)
+        {
+            if (TryReadDecimal(value, candidates[index], currency, out var read))
+            {
+                result ??= read;
+                index++;
+            }
+            else
+            {
+                candidates.RemoveAt(index);
+            }
+        }
+
+        // An empty set fails the whole file here, so it is never used again.
+        return result ?? throw InvalidAmount(rowNumber, field);
+    }
+
+    private static bool TryReadDecimal(
+        string value,
+        CurrencyAmountFormat format,
+        Currency currency,
+        out decimal result)
+    {
+        result = 0;
         var isNegative = value[0] == '-';
         var hasSign = isNegative || value[0] == '+';
         var unsignedValue = hasSign ? value[1..] : value;
@@ -381,14 +375,14 @@ public sealed class CsvImportParser
             || pieces[0].Length == 0
             || (pieces.Length == 2 && pieces[1].Length == 0))
         {
-            throw InvalidAmount(rowNumber, field);
+            return false;
         }
 
         if (pieces.Length == 2
             && (pieces[1].Length > currency.MinorUnits
                 || !pieces[1].All(character => character is >= '0' and <= '9')))
         {
-            throw InvalidAmount(rowNumber, field);
+            return false;
         }
 
         var integerGroups = pieces[0].Split(format.GroupSeparator, StringSplitOptions.None);
@@ -398,7 +392,7 @@ public sealed class CsvImportParser
                 && (integerGroups[0].Length > 3
                     || integerGroups.Skip(1).Any(group => group.Length != 3)))
         {
-            throw InvalidAmount(rowNumber, field);
+            return false;
         }
 
         var normalized = string.Concat(integerGroups);
@@ -415,10 +409,11 @@ public sealed class CsvImportParser
             out var amount)
             || amount >= 1_000_000_000_000_000m)
         {
-            throw InvalidAmount(rowNumber, field);
+            return false;
         }
 
-        return isNegative ? -amount : amount;
+        result = isNegative ? -amount : amount;
+        return true;
     }
 
     private static string RemoveCurrencyCode(
@@ -448,25 +443,6 @@ public sealed class CsvImportParser
             token,
             currency.Code,
             StringComparison.Ordinal)));
-    }
-
-    // Bank exports often drop leading zeros (5/3/2024), which dd/MM formats reject.
-    private static string[] AcceptedDateFormats(string format)
-    {
-        if (!format.Contains("dd", StringComparison.Ordinal)
-            && !format.Contains("MM", StringComparison.Ordinal))
-        {
-            return [format];
-        }
-
-        // yyyyMMdd has no separators, so unpadded parts would be ambiguous.
-        if (format == "yyyyMMdd")
-        {
-            return [format];
-        }
-
-        return [format, format.Replace("dd", "d", StringComparison.Ordinal)
-            .Replace("MM", "M", StringComparison.Ordinal)];
     }
 
     private static string ReadField(

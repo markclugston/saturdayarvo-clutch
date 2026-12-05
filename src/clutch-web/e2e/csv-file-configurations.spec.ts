@@ -20,11 +20,10 @@ const signedMapping = {
   amountMode: 'Signed',
   signedAmountColumn: 2,
   incomingSign: 'Positive',
-  numberFormat: 'dot-decimal-comma-grouping',
 }
 const panelLabels = [
   'Configuration Name', 'Transaction Date Column', 'Description Column', 'Date Format',
-  'Amount Mapping', 'Balance Column (Optional)', 'Number Format Used in This File',
+  'Amount Mapping', 'Balance Column (Optional)',
 ]
 
 type Configuration = { id: string; name: string; isSystem: boolean; version: number }
@@ -45,7 +44,7 @@ test.describe('CSV file configurations', () => {
       await expect(picker(page)).toBeDisabled()
       for (const label of panelLabels) {
         await expect(page.getByLabel(label)).toBeDisabled()
-        await expect(page.getByLabel(label)).toHaveValue('')
+        await expect(page.getByLabel(label)).toHaveValue(label === 'Date Format' ? 'Not Determined Yet' : '')
       }
       await expect(saveAndReviewButton(page)).toBeDisabled()
       await expectAccessibleAcrossThemeAndViewports(page)
@@ -63,12 +62,11 @@ test.describe('CSV file configurations', () => {
       await expectValues(page, [
         ['Transaction Date Column', '2'],
         ['Description Column', '3'],
-        ['Date Format', 'dd/MM/yyyy'],
+        ['Date Format', 'Day/Month/Year (DD/MM/YYYY)'],
         ['Amount Mapping', 'SeparateIncomingOutgoing'],
         ['Incoming Amount Column', '6'],
         ['Outgoing Amount Column', '5'],
         ['Balance Column (Optional)', '7'],
-        ['Number Format Used in This File', 'dot-decimal-comma-grouping'],
       ])
       await expect(selectedOption(page, 'Balance Column (Optional)')).toHaveText('8: Not in This File')
       await expect(page.getByRole('alert')).toHaveText(mismatch)
@@ -77,6 +75,7 @@ test.describe('CSV file configurations', () => {
       await expect(selectedOption(page, 'Transaction Date Column')).toHaveText('3: Transaction Date')
       await expect(selectedOption(page, 'Balance Column (Optional)')).toHaveText('8: Balance')
       await expect(page.getByRole('alert')).toHaveCount(0)
+      await expect(page.getByLabel('Number Format')).toHaveCount(0)
       await expectAccessibleAcrossThemeAndViewports(page)
       await reviewAndConfirm(page, reviewButton(page))
 
@@ -116,11 +115,16 @@ test.describe('CSV file configurations', () => {
       await expect(reviewButton(page)).toBeEnabled()
 
       // The label follows whether the panel differs from the selection (SC-005).
-      await page.getByLabel('Date Format').selectOption('MM/dd/yyyy')
+      await page.getByLabel('Balance Column (Optional)').selectOption('')
       await expect(saveAndReviewButton(page)).toBeEnabled()
-      await page.getByLabel('Date Format').selectOption('dd/MM/yyyy')
+      await page.getByLabel('Balance Column (Optional)').selectOption('7')
       await expect(reviewButton(page)).toBeEnabled()
-      await page.getByLabel('Date Format').selectOption('MM/dd/yyyy')
+
+      // The saved format is kept until the date column changes; picking it again reads the file.
+      await expect(page.getByLabel('Date Format')).toHaveValue('Day/Month/Year (DD/MM/YYYY)')
+      await page.getByLabel('Transaction Date Column').selectOption('0')
+      await page.getByLabel('Transaction Date Column').selectOption('2')
+      await expect(page.getByLabel('Date Format')).toHaveValue('Month/Day/Year (MM/DD/YYYY)')
 
       // A system name is reserved.
       await saveAndReviewButton(page).click()
@@ -142,7 +146,7 @@ test.describe('CSV file configurations', () => {
       await chooseFile(page, 'us-2.csv', bankwestCsv('16', '01/16/2025'))
       await picker(page).selectOption({ label: name })
       await expect(page.getByText('Your Configuration', { exact: true })).toBeVisible()
-      await expect(page.getByLabel('Date Format')).toHaveValue('MM/dd/yyyy')
+      await expect(page.getByLabel('Date Format')).toHaveValue('Month/Day/Year (MM/DD/YYYY)')
       await reviewAndConfirm(page, reviewButton(page))
       const bankwest = await listedConfigurations(page, first)
       expect(bankwest.find((item) => item.isSystem)?.version).toBe(1)
@@ -169,6 +173,48 @@ test.describe('CSV file configurations', () => {
       await expect(page.getByRole('alertdialog')).toHaveCount(0)
       await picker(page).selectOption('')
       await expect(page.getByLabel('Configuration Name')).toHaveValue('')
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('works out the date and number formats, asking only when the dates allow two', async ({ baseURL, browser }) => {
+    const { context, page } = await ownerPage(browser, baseURL!)
+    try {
+      const account = `Detected ${randomUUID()}`
+      const name = `Month names ${randomUUID()}`
+      await createAccount(page, account)
+      await startImport(page)
+      const dates = (first: string, second: string) =>
+        `Date,Description,Amount\n${first},Market,"1.234,56"\n${second},Cafe,"-12,00"`
+
+      // A column that is not dates names the first row that cannot be read.
+      await chooseFile(page, 'names.csv', dates('14-Aug-2026', '03-Sep-2026'))
+      await page.getByLabel('Transaction Date Column').selectOption('1')
+      await expect(page.getByLabel('Transaction Date Column')).toHaveAccessibleDescription(/Row 2 fits no date format/)
+
+      // Two readings still fit after every row, so the user is asked.
+      await chooseFile(page, 'either.csv', dates('03/04/2026', '05/06/2026'))
+      await page.getByLabel('Transaction Date Column').selectOption('0')
+      await expect(page.getByLabel('Date Format').locator('option')).toHaveText([
+        'Choose the date format', /^Day\/Month\/Year/, /^Month\/Day\/Year/,
+      ])
+      await expectAccessibleAcrossThemeAndViewports(page)
+
+      await chooseFile(page, 'month-names.csv', dates('14-Aug-2026', '03-Sep-2026'))
+      await page.getByLabel('Transaction Date Column').selectOption('0')
+      await expect(page.getByLabel('Date Format')).toHaveValue('Day-Month-Year (DD-MMM-YYYY)')
+      await page.getByLabel('Configuration Name').fill(name)
+      await page.getByLabel('Description Column').selectOption('1')
+      await page.getByLabel('Amount Mapping').selectOption('Signed')
+      await page.getByLabel('Signed Amount Column').selectOption('2')
+      await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
+      await expect(page.getByLabel('Number Format')).toHaveCount(0)
+      await reviewAndConfirm(page, saveAndReviewButton(page))
+
+      const saved = (await listedConfigurations(page, account)).find((item) => item.name === name)
+      expect(saved).toMatchObject({ mapping: { dateFormat: 'dd-MMM-yyyy' } })
+      expect(JSON.stringify(saved)).not.toContain('numberFormat')
     } finally {
       await context.close()
     }

@@ -518,7 +518,6 @@ const systemConfiguration = {
     amountMode: 'SeparateIncomingOutgoing',
     incomingAmountColumn: 6,
     outgoingAmountColumn: 5,
-    numberFormat: 'dot-decimal-comma-grouping',
     balanceColumn: 7,
   },
 }
@@ -534,7 +533,6 @@ const userConfiguration = {
     amountMode: 'Signed',
     signedAmountColumn: 2,
     incomingSign: 'Positive',
-    numberFormat: 'dot-decimal-comma-grouping',
   },
 }
 
@@ -586,11 +584,10 @@ async function fillConfiguration(page: Page, name = 'Holiday Bank') {
   await page.getByLabel('Configuration Name').fill(name)
   await page.getByLabel('Transaction Date Column').selectOption('0')
   await page.getByLabel('Description Column').selectOption('1')
-  await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
+  await expect(page.getByLabel('Date Format')).toHaveValue('Year-Month-Day (YYYY-MM-DD)')
   await page.getByLabel('Amount Mapping').selectOption('Signed')
   await page.getByLabel('Signed Amount Column').selectOption('2')
   await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-  await page.getByLabel('Number Format Used in This File').selectOption('dot-decimal-comma-grouping')
 }
 
 async function openImportReview(page: Page) {
@@ -1213,6 +1210,14 @@ const states: StateDef[] = [
       await expect(page.getByText('A configuration with this name already exists. Enter a different name.'))
         .toBeVisible()
       await expect(page.getByText('Each column can be used only once.')).toBeVisible()
+    },
+  },
+  {
+    name: 'import-configuration-unreadable-date', mock: signedIn,
+    reach: async (page) => {
+      await openImportWithFile(page)
+      await page.getByLabel('Transaction Date Column').selectOption('1')
+      await expect(page.getByText('Row 2 fits no date format.', { exact: false })).toBeVisible()
     },
   },
   {

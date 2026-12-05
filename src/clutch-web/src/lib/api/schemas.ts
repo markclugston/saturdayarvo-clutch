@@ -117,7 +117,6 @@ export const ImportMappingSchema = z.object({
   incomingSign: z.enum(['Positive', 'Negative']).nullable().optional(),
   incomingDirectionValue: z.string().nullable().optional(),
   outgoingDirectionValue: z.string().nullable().optional(),
-  numberFormat: z.string().min(1),
   balanceColumn: z.number().int().nonnegative().nullable().optional(),
 }).strict()
 

@@ -30,7 +30,6 @@ public sealed record ImportMapping(
     IncomingSign? IncomingSign = null,
     string? IncomingDirectionValue = null,
     string? OutgoingDirectionValue = null,
-    string? NumberFormat = null,
     int? BalanceColumn = null);
 
 public sealed record ParsedImportRow(

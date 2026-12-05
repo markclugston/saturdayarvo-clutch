@@ -7,10 +7,10 @@ import {
   type ImportContentRules,
 } from './importContentValidation'
 
-const formats = {
-  'dot-decimal-comma-grouping': { decimalSeparator: '.', groupSeparator: ',' },
-  'comma-decimal-dot-grouping': { decimalSeparator: ',', groupSeparator: '.' },
-}
+const amountFormats = [
+  { decimalSeparator: '.', groupSeparator: ',' },
+  { decimalSeparator: ',', groupSeparator: '.' },
+]
 const minorUnits: Record<string, number> = { AUD: 2, JPY: 0, USD: 2 }
 
 function bytesOf(sample: { text?: string; base64?: string }): Uint8Array {
@@ -24,7 +24,7 @@ function rulesFor(sample: (typeof samples)[number]): ImportContentRules {
   return {
     mapping,
     currency: { code: sample.currency, minorUnits: minorUnits[sample.currency]! },
-    amountFormat: formats[mapping.numberFormat as keyof typeof formats],
+    amountFormats,
     currencyCodes: Object.keys(minorUnits),
     maximumRows: sample.maximumRows,
   }

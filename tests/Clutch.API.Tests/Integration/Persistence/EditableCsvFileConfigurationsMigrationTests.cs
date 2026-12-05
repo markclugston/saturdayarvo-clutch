@@ -14,6 +14,9 @@ public sealed class EditableCsvFileConfigurationsMigrationTests(SqlServerFixture
 {
     private const string PrecedingMigration = "20261128192630_NamedImportSettings";
     private const string MappingJson = """{"dateColumn":2,"descriptionColumn":3,"dateFormat":"dd/MM/yyyy","amountMode":"SeparateIncomingOutgoing","signedAmountColumn":null,"incomingAmountColumn":6,"outgoingAmountColumn":5,"amountColumn":null,"directionColumn":null,"incomingSign":null,"incomingDirectionValue":null,"outgoingDirectionValue":null,"numberFormat":"dot-decimal-comma-grouping","balanceColumn":7}""";
+    // RemoveImportNumberFormat takes the number format out of configurations, not out of reviews.
+    private static readonly string UpgradedMappingJson =
+        MappingJson.Replace("\"numberFormat\":\"dot-decimal-comma-grouping\",", string.Empty, StringComparison.Ordinal);
     private static readonly Guid BankwestId = new("6f0d8c0e-2b1a-4c55-9d53-0a6b4f0b7a11");
     private static readonly DateTimeOffset CreatedAt = new(2026, 11, 29, 1, 2, 3, TimeSpan.Zero);
 
@@ -31,17 +34,17 @@ public sealed class EditableCsvFileConfigurationsMigrationTests(SqlServerFixture
             dbContext.ChangeTracker.Clear();
 
             var configurations = await dbContext.CsvFileConfigurations.AsNoTracking().ToListAsync();
-            Assert.Equal(2, configurations.Count);
+            Assert.Equal(3, configurations.Count);
             var bankwest = configurations.Single(item => item.Id == BankwestId);
             Assert.Null(bankwest.OwnerUserId);
             Assert.Equal("Bankwest", bankwest.Name);
-            Assert.Equal(MappingJson, bankwest.MappingJson);
+            Assert.Equal(UpgradedMappingJson, bankwest.MappingJson);
             Assert.Equal(1, bankwest.Version);
             var mine = configurations.Single(item => item.Id == seed.ConfigurationId);
             Assert.Equal(seed.OwnerUserId, mine.OwnerUserId);
             Assert.Equal("My Bank", mine.Name);
             Assert.Equal(1, mine.SchemaVersion);
-            Assert.Equal(MappingJson, mine.MappingJson);
+            Assert.Equal(UpgradedMappingJson, mine.MappingJson);
             Assert.Equal(CreatedAt, mine.CreatedAtUtc);
             Assert.Equal(1, mine.Version);
 

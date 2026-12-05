@@ -23,11 +23,11 @@ export async function enterSignedConfiguration(page: Page, name = `Journey ${cry
   await page.getByLabel('Configuration Name').fill(name)
   await page.getByLabel('Transaction Date Column').selectOption('0')
   await page.getByLabel('Description Column').selectOption('1')
-  await page.getByLabel('Date Format').selectOption('yyyy-MM-dd')
+  // The date format is worked out from the file's yyyy-MM-dd dates.
+  await expect(page.getByLabel('Date Format')).toHaveValue('Year-Month-Day (YYYY-MM-DD)')
   await page.getByLabel('Amount Mapping').selectOption('Signed')
   await page.getByLabel('Signed Amount Column').selectOption('2')
   await page.getByLabel('Incoming Transactions Use').selectOption('Positive')
-  await page.getByLabel('Number Format Used in This File').selectOption('dot-decimal-comma-grouping')
 }
 
 /** The review button while the panel holds a new or changed configuration. */

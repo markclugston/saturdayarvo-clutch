@@ -579,8 +579,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             "yyyy-MM-dd",
             ImportAmountMode.SeparateIncomingOutgoing,
             IncomingAmountColumn: 2,
-            OutgoingAmountColumn: 3,
-            NumberFormat: "dot-decimal-comma-grouping");
+            OutgoingAmountColumn: 3);
         const string csv = "Date,Description,Credit,Debit\n"
             + "2025-01-15,Refund,-150.00,\n"
             + "2025-01-16,Payment,,-10.60\n"
@@ -618,8 +617,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         var account = await CreateAccountAsync(client, "Savings", "AUD");
         var mapping = new ImportMapping(
             0, 1, "yyyy-MM-dd", ImportAmountMode.SeparateIncomingOutgoing,
-            IncomingAmountColumn: 2, OutgoingAmountColumn: 3,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingAmountColumn: 2, OutgoingAmountColumn: 3);
         const string csv = "Date,Description,Credit,Debit\n"
             + "2025-01-15,Zero incoming,0.00,\n"
             + "2025-01-16,Zero outgoing,,0.00\n"
@@ -1036,8 +1034,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             AmountColumn: 2,
             DirectionColumn: 3,
             IncomingDirectionValue: "CREDIT",
-            OutgoingDirectionValue: "DEBIT",
-            NumberFormat: "comma-decimal-dot-grouping");
+            OutgoingDirectionValue: "DEBIT");
 
         using var reviewResponse = await CreateReviewAsync(
             client,
@@ -1598,8 +1595,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
             "yyyy-MM-dd",
             ImportAmountMode.Signed,
             SignedAmountColumn: 2,
-            IncomingSign: IncomingSign.Positive,
-            NumberFormat: "dot-decimal-comma-grouping");
+            IncomingSign: IncomingSign.Positive);
 
     private sealed class AllowImportAttempts : IImportAttemptLimiter
     {

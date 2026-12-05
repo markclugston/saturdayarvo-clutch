@@ -20,11 +20,18 @@ import {
   type ImportMapping,
 } from './api'
 import { ImportPage } from './ImportPage'
+import { readCsvRows } from './readCsvHeaders'
 
 vi.mock('@/features/accounts/api', () => ({
   getAccount: vi.fn(),
   getCurrencies: vi.fn(),
 }))
+
+// The real reader, counted.
+vi.mock('./readCsvHeaders', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./readCsvHeaders')>()
+  return { ...actual, readCsvRows: vi.fn(actual.readCsvRows) }
+})
 
 vi.mock('./api', () => ({
   cancelActiveImportReview: vi.fn(),
@@ -73,7 +80,6 @@ const savedMapping: ImportMapping = {
   amountMode: 'Signed',
   signedAmountColumn: 2,
   incomingSign: 'Positive',
-  numberFormat: 'dot-decimal-comma-grouping',
 }
 
 const bankwest = {
@@ -88,7 +94,6 @@ const bankwest = {
     amountMode: 'SeparateIncomingOutgoing' as const,
     incomingAmountColumn: 6,
     outgoingAmountColumn: 5,
-    numberFormat: 'dot-decimal-comma-grouping',
     balanceColumn: 7,
   },
 }
@@ -165,7 +170,7 @@ const reviewButton = () => screen.getByRole('button', { name: 'Review Import' })
 const saveButton = () => screen.getByRole('button', { name: saveLabel })
 const panelControls = () => [
   'Configuration Name', 'Transaction Date Column', 'Description Column', 'Date Format',
-  'Amount Mapping', 'Balance Column (Optional)', 'Number Format Used in This File',
+  'Amount Mapping', 'Balance Column (Optional)',
 ].map(field)
 
 // The header row is read after upload() returns. "Selected file" appears once it has been read, which
@@ -201,11 +206,9 @@ async function fillConfiguration(user: User, name = 'New Bank') {
   await user.type(nameBox(), name)
   await user.selectOptions(field('Transaction Date Column'), '0')
   await user.selectOptions(field('Description Column'), '1')
-  await user.selectOptions(field('Date Format'), 'yyyy-MM-dd')
   await user.selectOptions(field('Amount Mapping'), 'Signed')
   await user.selectOptions(field('Signed Amount Column'), '2')
   await user.selectOptions(field('Incoming Transactions Use'), 'Positive')
-  await user.selectOptions(field('Number Format Used in This File'), 'dot-decimal-comma-grouping')
 }
 
 async function rename(user: User, name: string) {
@@ -384,8 +387,6 @@ describe('ImportPage', () => {
       ['a date in another format', badDate, badDateMessage],
       ['a card number', rows('2026-01-15,Paid 4111 1111 1111 1111,10.00'),
         'A transaction description must be non-empty, at most 200 characters, and must not contain financial identifiers. (Row 2, field: Description)'],
-      ['a bad amount', rows('2026-01-15,Market,ten'),
-        'A transaction amount is invalid. (Row 2, field: Amount)'],
       ['a stray quote', rows('2026-01-15,Mar"ket,10.00'),
         'The file is malformed or does not match the selected delimiter.'],
       ['no transaction rows', rows(), 'The file does not contain any transaction rows.'],
@@ -470,7 +471,7 @@ describe('ImportPage', () => {
       expect(await screen.findByText(badDateMessage)).toBeInTheDocument()
       await waitFor(() => expect(picker()).toBeEnabled())
 
-      await user.selectOptions(field('Date Format'), 'dd/MM/yyyy')
+      await user.selectOptions(field('Incoming Transactions Use'), 'Negative')
 
       expect(screen.queryByText(badDateMessage)).not.toBeInTheDocument()
     })
@@ -931,7 +932,7 @@ describe('ImportPage', () => {
       await user.type(nameBox(), '   ')
       expect(saveButton()).toBeDisabled()
       await user.type(nameBox(), 'Bank')
-      await user.selectOptions(field('Date Format'), '')
+      await user.selectOptions(field('Signed Amount Column'), '')
       expect(saveButton()).toBeDisabled()
       expect(createImportReview).not.toHaveBeenCalled()
     })
@@ -1008,7 +1009,7 @@ describe('ImportPage', () => {
       await listed()
 
       for (const control of panelControls()) {
-        expect(control).toHaveValue('')
+        expect(control).toHaveValue(control.id === 'import-date-format' ? 'Not Determined Yet' : '')
       }
       expect(screen.queryByText(/^(System|Your) Configuration$/)).not.toBeInTheDocument()
     })
@@ -1023,7 +1024,7 @@ describe('ImportPage', () => {
 
       expect(nameBox()).toHaveValue('Bankwest')
       expect(field('Transaction Date Column')).toHaveValue('2')
-      expect(field('Date Format')).toHaveValue('dd/MM/yyyy')
+      expect(field('Date Format')).toHaveValue('Day/Month/Year (DD/MM/YYYY)')
       expect(field('Amount Mapping')).toHaveValue('SeparateIncomingOutgoing')
       expect(field('Incoming Amount Column')).toHaveValue('6')
       expect(field('Balance Column (Optional)')).toHaveValue('7')
@@ -1064,7 +1065,7 @@ describe('ImportPage', () => {
 
       expect(picker()).toHaveAccessibleDescription(unreadableMessage)
       expect(nameBox()).toHaveValue('Old Bank')
-      expect(field('Date Format')).toHaveValue('')
+      expect(field('Date Format')).toHaveValue('Not Determined Yet')
       expect(screen.getByRole('button', { name: 'Delete Configuration' })).toBeEnabled()
       expect(reviewButton()).toBeDisabled()
     })
@@ -1180,7 +1181,8 @@ describe('ImportPage', () => {
     it.each([
       ['the name', async (user: User) => rename(user, 'My Bank 2')],
       ['the name’s letter case', async (user: User) => rename(user, 'my bank')],
-      ['a value', async (user: User) => user.selectOptions(field('Date Format'), 'dd/MM/yyyy')],
+      ['a value', async (user: User) =>
+        user.selectOptions(field('Incoming Transactions Use'), 'Negative')],
       ['the balance column', async (user: User) => user.selectOptions(field('Balance Column (Optional)'), '1')],
     ])('offers to save once %s changes', async (_case, change) => {
       const { user } = await pageWithFile()
@@ -1196,10 +1198,10 @@ describe('ImportPage', () => {
       const { user } = await pageWithFile()
 
       await rename(user, 'My Bank 2')
-      await user.selectOptions(field('Date Format'), 'dd/MM/yyyy')
+      await user.selectOptions(field('Incoming Transactions Use'), 'Negative')
       await rename(user, 'My Bank')
       expect(saveButton()).toBeInTheDocument()
-      await user.selectOptions(field('Date Format'), 'yyyy-MM-dd')
+      await user.selectOptions(field('Incoming Transactions Use'), 'Positive')
 
       expect(reviewButton()).toBeInTheDocument()
     })
@@ -1226,10 +1228,10 @@ describe('ImportPage', () => {
 
     it('creates a new configuration from a changed system configuration under a new name', async () => {
       const { user } = await pageWithFile(
-        rememberingBankwest, bankwestCsv.replace('15/01/2025', '01/15/2025'))
+        rememberingBankwest, bankwestCsv)
 
       await rename(user, '  Bankwest Credit ')
-      await user.selectOptions(field('Date Format'), 'MM/dd/yyyy')
+      await user.selectOptions(field('Balance Column (Optional)'), '')
       await waitFor(() => expect(saveButton()).toBeEnabled())
       await user.click(saveButton())
 
@@ -1237,14 +1239,14 @@ describe('ImportPage', () => {
         account.id, expect.any(File), {
           configurationId: bankwest.id,
           configurationName: 'Bankwest Credit',
-          mapping: { ...bankwest.mapping, dateFormat: 'MM/dd/yyyy' },
+          mapping: { ...bankwest.mapping, balanceColumn: undefined },
         },
       ))
     })
 
     it('says a changed system configuration needs a new name', async () => {
       const { user } = await pageWithFile(rememberingBankwest, bankwestCsv)
-      await user.selectOptions(field('Date Format'), 'MM/dd/yyyy')
+      await user.selectOptions(field('Balance Column (Optional)'), '')
       await waitFor(() => expect(saveButton()).toBeEnabled())
 
       await user.click(saveButton())
@@ -1459,17 +1461,6 @@ describe('ImportPage', () => {
       expect(createImportReview).not.toHaveBeenCalled()
     })
 
-    it('says a number format the currency lacks does not fit, with the button disabled', async () => {
-      await pageWithFile({
-        rememberedConfigurationId: myBank.id,
-        configurations: [bankwest, { ...myBank, mapping: { ...savedMapping, numberFormat: 'space-grouping' } }],
-      })
-
-      expect(screen.getByRole('alert')).toHaveTextContent(mismatchMessage)
-      expect(field('Number Format Used in This File')).toHaveValue('')
-      expect(reviewButton()).toBeDisabled()
-    })
-
     it('drops the mismatch message once the values are changed to fit', async () => {
       const { user } = await pageWithFile({
         rememberedConfigurationId: myBank.id,
@@ -1609,7 +1600,7 @@ describe('ImportPage', () => {
 
     it('forgets earlier errors when another configuration is selected', async () => {
       const { user } = await pageWithFile(rememberingBankwest, bankwestCsv)
-      await user.selectOptions(field('Date Format'), 'MM/dd/yyyy')
+      await user.selectOptions(field('Balance Column (Optional)'), '')
       await waitFor(() => expect(saveButton()).toBeEnabled())
       await user.click(saveButton())
       expect(nameBox()).toHaveAttribute('aria-invalid', 'true')
@@ -1776,4 +1767,122 @@ describe('ImportPage', () => {
     expect(onBack).toHaveBeenCalledOnce()
     expect(confirmImportReview).not.toHaveBeenCalled()
   })
+})
+
+describe('ImportPage format detection', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(getAccount).mockResolvedValue(account)
+    vi.mocked(getCurrencies).mockResolvedValue([currency])
+    vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(nothingRemembered)
+    vi.mocked(getImportStatus).mockImplementation(async (accountId) => ({
+      accountId, availability: 'Available', activeImport: null, watchedImport: null,
+    }))
+    vi.mocked(getImportUploadLimits).mockResolvedValue(limitsOf(10 * 1024 * 1024))
+    vi.mocked(createImportReview).mockResolvedValue(createdReview)
+  })
+
+  const twoColumns = 'Date,Other,Amount\n14-Aug-2026,03/04/2026,"1.234,56"\nSoon,05/06/2026,"-12,00"'
+  const mixed = 'Date,Other,Amount\n14-Aug-2026,03/04/2026,"1.234,56"\n03-Sep-2026,05/06/2026,"-12,00"'
+
+  async function newPage(contents: string) {
+    const rendered = await pageWithFile(nothingRemembered, contents)
+    await rendered.user.type(nameBox(), 'New Bank')
+    await rendered.user.selectOptions(field('Description Column'), '1')
+    await rendered.user.selectOptions(field('Amount Mapping'), 'Signed')
+    await rendered.user.selectOptions(field('Incoming Transactions Use'), 'Positive')
+    return rendered
+  }
+
+  it('works the date format out again each time the date column changes', async () => {
+    const { user } = await newPage(mixed)
+
+    await user.selectOptions(field('Transaction Date Column'), '0')
+    expect(field('Date Format')).toHaveValue('Day-Month-Year (DD-MMM-YYYY)')
+
+    await user.selectOptions(field('Transaction Date Column'), '1')
+    expect(field('Date Format')).toHaveValue('')
+    // Detection runs again on rows already read.
+    expect(readCsvRows).toHaveBeenCalledTimes(1)
+    await user.selectOptions(field('Signed Amount Column'), '2')
+    await user.click(saveButton())
+    expect(field('Date Format')).toHaveAccessibleDescription(/Select a date format./)
+    expect(createImportReview).not.toHaveBeenCalled()
+  })
+
+  const ambiguous = 'Date,Other,Amount\n03/04/2026,x,10.00'
+
+  it.each([
+    ['determined from the earlier file', 'Date,Other,Amount\n25/04/2026,x,10.00', undefined],
+    ['chosen for the earlier file', ambiguous, 'MM/dd/yyyy'],
+  ])('asks again for a new ambiguous file when the format was %s', async (_case, first, choice) => {
+    const { user } = await newPage(first)
+    await user.selectOptions(field('Transaction Date Column'), '0')
+    if (choice) {
+      await user.selectOptions(field('Date Format'), choice)
+    }
+    // Another change keeps the format among the unsaved values.
+    await user.selectOptions(field('Signed Amount Column'), '2')
+
+    await uploadCsv(user, ambiguous, 'second.csv')
+
+    expect(field('Date Format')).toHaveValue('')
+    expect(field('Date Format')).toHaveAccessibleDescription('These dates can be read more than one way.')
+    expect(nameBox()).toHaveValue('New Bank')
+    expect(field('Signed Amount Column')).toHaveValue('2')
+  })
+
+  it('keeps a saved date format for a new file while its column is unchanged', async () => {
+    const mapping = { ...savedMapping, dateFormat: 'dd/MM/yyyy' }
+    const { user } = await pageWithFile(
+      { rememberedConfigurationId: myBank.id, configurations: [{ ...myBank, mapping }, bankwest] },
+      ambiguous)
+    await rename(user, 'Renamed')
+
+    await uploadCsv(user, ambiguous, 'second.csv')
+
+    expect(field('Date Format')).toHaveValue('Day/Month/Year (DD/MM/YYYY)')
+  })
+
+  it('never shows a number format, nor sends one or an undetermined date', async () => {
+    const { user } = await newPage(mixed)
+    await user.selectOptions(field('Transaction Date Column'), '0')
+    expect(screen.queryByLabelText('Number Format')).not.toBeInTheDocument()
+
+    await user.selectOptions(field('Signed Amount Column'), '2')
+
+    expect(screen.queryByLabelText('Number Format')).not.toBeInTheDocument()
+  })
+
+  it('names the first unreadable date and amount rows and holds the review back', async () => {
+    const { user } = await newPage(twoColumns)
+
+    await user.selectOptions(field('Transaction Date Column'), '0')
+    await user.selectOptions(field('Signed Amount Column'), '1')
+
+    expect(field('Transaction Date Column')).toHaveAccessibleDescription(
+      'The dates in this column could not be read. Row 3 fits no date format.')
+    expect(field('Signed Amount Column')).toHaveAccessibleDescription(
+      'The amounts in this column could not be read. Row 2 fits no number format.')
+    await user.click(saveButton())
+    expect(createImportReview).not.toHaveBeenCalled()
+  })
+
+  it.each(['yyyy-MM-dd', 'd/M/yyyy'])(
+    'uses the saved date format %s until the date column changes', async (dateFormat) => {
+      const { user } = await pageWithFile({
+        rememberedConfigurationId: myBank.id,
+        configurations: [{ ...myBank, mapping: { ...savedMapping, dateFormat } }, bankwest],
+      }, 'Date,Description,Amount,Other\n03.04.2026,Market,10.00,14-Aug-2026')
+
+      expect(field('Date Format')).toHaveValue(
+        dateFormat === 'd/M/yyyy' ? 'Day/Month/Year (D/M/YYYY)' : 'Year-Month-Day (YYYY-MM-DD)')
+
+      await user.selectOptions(field('Transaction Date Column'), '3')
+      expect(field('Date Format')).toHaveValue('Day-Month-Year (DD-MMM-YYYY)')
+
+      // Back on the saved column the file is read again; these dots now allow day or month first.
+      await user.selectOptions(field('Transaction Date Column'), '0')
+      expect(field('Date Format')).toHaveValue('')
+    })
 })

@@ -25,9 +25,8 @@ public sealed class ImportMappingSerializerTests
     [InlineData(1, "[]")]
     [InlineData(1, """{"dateColumn":0}""")]
     // A missing date column must not silently read as the first column.
-    [InlineData(1, """{"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive","numberFormat":"dot-decimal-comma-grouping"}""")]
-    [InlineData(1, """{"dateColumn":0,"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive"}""")]
-    [InlineData(1, """{"dateColumn":0,"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive","numberFormat":"dot-decimal-comma-grouping","balanceColumn":-1}""")]
+    [InlineData(1, """{"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive"}""")]
+    [InlineData(1, """{"dateColumn":0,"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive","balanceColumn":-1}""")]
     public void Unsupported_or_invalid_mappings_are_unreadable_without_throwing(
         int schemaVersion,
         string mappingJson) =>
@@ -36,7 +35,7 @@ public sealed class ImportMappingSerializerTests
     [Fact]
     public void Legacy_mappings_without_a_balance_column_deserialize_with_no_balance_column()
     {
-        const string legacyJson = """{"dateColumn":0,"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive","numberFormat":"dot-decimal-comma-grouping"}""";
+        const string legacyJson = """{"dateColumn":0,"descriptionColumn":1,"dateFormat":"yyyy-MM-dd","amountMode":"Signed","signedAmountColumn":2,"incomingSign":"Positive"}""";
 
         var restored = ImportMappingSerializer.Deserialize(
             ImportMappingSerializer.CurrentSchemaVersion,
@@ -45,6 +44,13 @@ public sealed class ImportMappingSerializerTests
         Assert.NotNull(restored);
         Assert.Null(restored.BalanceColumn);
     }
+
+    [Fact]
+    public void A_number_format_is_not_written() =>
+        Assert.All(Mappings, mapping => Assert.DoesNotContain(
+            "numberFormat",
+            ImportMappingSerializer.Serialize((ImportMapping)mapping[0]),
+            StringComparison.OrdinalIgnoreCase));
 
     [Fact]
     public void An_invalid_mapping_cannot_be_serialized() =>
@@ -61,7 +67,6 @@ public sealed class ImportMappingSerializerTests
                 ImportAmountMode.Signed,
                 SignedAmountColumn: 2,
                 IncomingSign: IncomingSign.Negative,
-                NumberFormat: "dot-decimal-comma-grouping",
                 BalanceColumn: 3),
         ],
         [
@@ -71,8 +76,7 @@ public sealed class ImportMappingSerializerTests
                 "dd/MM/yyyy",
                 ImportAmountMode.SeparateIncomingOutgoing,
                 IncomingAmountColumn: 3,
-                OutgoingAmountColumn: 4,
-                NumberFormat: "comma-decimal-dot-grouping"),
+                OutgoingAmountColumn: 4),
         ],
         [
             new ImportMapping(
@@ -83,8 +87,7 @@ public sealed class ImportMappingSerializerTests
                 AmountColumn: 2,
                 DirectionColumn: 3,
                 IncomingDirectionValue: "CR",
-                OutgoingDirectionValue: "DR",
-                NumberFormat: "dot-decimal-comma-grouping"),
+                OutgoingDirectionValue: "DR"),
         ],
     ];
 }

@@ -8,7 +8,6 @@ test.skip(!process.env.CLUTCH_E2E_RESOURCE_NAME, 'Run with playwright.active-imp
 const mapping = {
   dateColumn: 0, descriptionColumn: 1, dateFormat: 'yyyy-MM-dd',
   amountMode: 'Signed', signedAmountColumn: 2, incomingSign: 'Positive',
-  numberFormat: 'dot-decimal-comma-grouping',
 }
 
 async function csrf(context: BrowserContext) {

@@ -12,19 +12,6 @@ public static class ImportMappingValidator
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private static readonly HashSet<string> SupportedDateFormats = new(StringComparer.Ordinal)
-    {
-        "yyyy-MM-dd",
-        "yyyyMMdd",
-        "dd/MM/yyyy",
-        "d/M/yyyy",
-        "MM/dd/yyyy",
-        "M/d/yyyy",
-        "dd-MM-yyyy",
-        "MM-dd-yyyy",
-        "dd.MM.yyyy",
-    };
-
     private static readonly (string Name, Type Type, string? RequiredMessage)[] Properties =
     [
         ("dateColumn", typeof(int), "Select the transaction date column."),
@@ -39,7 +26,6 @@ public static class ImportMappingValidator
         ("incomingSign", typeof(IncomingSign), null),
         ("incomingDirectionValue", typeof(string), null),
         ("outgoingDirectionValue", typeof(string), null),
-        ("numberFormat", typeof(string), "Select the number format used in this file."),
         ("balanceColumn", typeof(int), null),
     ];
 
@@ -47,7 +33,7 @@ public static class ImportMappingValidator
     /// Reads new or stored mapping JSON. Absent required values are reported rather than
     /// defaulted, which would silently read a missing column as the first one.
     /// </summary>
-    public static ImportMappingParseResult Parse(string? json, string? currencyCode = null)
+    public static ImportMappingParseResult Parse(string? json)
     {
         JsonDocument document;
         try
@@ -107,19 +93,11 @@ public static class ImportMappingValidator
                 Value<IncomingSign>("incomingSign"),
                 values.GetValueOrDefault("incomingDirectionValue") as string,
                 values.GetValueOrDefault("outgoingDirectionValue") as string,
-                values.GetValueOrDefault("numberFormat") as string,
                 Value<int>("balanceColumn"));
             foreach (var (field, messages) in FindErrors(mapping, int.MaxValue))
             {
                 // A value that could not be read already has its own, more precise, message.
                 errors.TryAdd(field, messages[0]);
-            }
-
-            if (currencyCode is not null
-                && !string.IsNullOrWhiteSpace(mapping.NumberFormat)
-                && !CurrencyAmountFormatRegistry.TryGetFormat(currencyCode, mapping.NumberFormat, out _))
-            {
-                errors.TryAdd("numberFormat", "Select a number format supported by the account currency.");
             }
 
             return errors.Count == 0
@@ -181,7 +159,7 @@ public static class ImportMappingValidator
             errors.TryAdd(field, message);
         }
 
-        if (!SupportedDateFormats.Contains(mapping.DateFormat ?? string.Empty))
+        if (!ImportDateFormat.IsSupported(mapping.DateFormat))
         {
             Fail("DateFormat", "dateFormat", "Select a supported date format.");
         }

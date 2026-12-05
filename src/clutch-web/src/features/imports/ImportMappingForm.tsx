@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { FloatingField } from '@/components/ui/floating-field'
 import { StatusChip } from '@/components/ui/status-chip'
-import type { CurrencyAmountFormat } from '@/lib/api/schemas'
+import { dateFormatLabel, describeDate, type DateDetection } from './importDateFormats'
 import type {
   CsvFileConfigurationErrors,
   CsvFileConfigurationFields,
@@ -9,10 +9,8 @@ import type {
 import {
   amountModes,
   columnLabel,
-  dateFormats,
   importMappingLabels as labels,
   incomingSigns,
-  numberFormatLabel,
 } from './importMappingLabels'
 
 type ImportMappingFormProps = {
@@ -25,7 +23,8 @@ type ImportMappingFormProps = {
   savedFields?: CsvFileConfigurationFields
   /** The chosen file's column names, or null without a file. */
   headers: string[] | null
-  amountFormats: CurrencyAmountFormat[]
+  /** Null when the date format is a saved one or there is nothing to work it out from. */
+  dateDetection?: DateDetection | null
   errors?: CsvFileConfigurationErrors
   disabled?: boolean
 }
@@ -45,7 +44,6 @@ export const csvFileConfigurationFieldIds: Record<keyof CsvFileConfigurationFiel
   incomingDirectionValue: 'incoming-direction-value',
   outgoingDirectionValue: 'outgoing-direction-value',
   balanceColumn: 'import-balance-column',
-  numberFormat: 'number-format',
 }
 const fieldIds = csvFileConfigurationFieldIds
 
@@ -61,7 +59,7 @@ export function ImportMappingForm({
   kind,
   savedFields,
   headers,
-  amountFormats,
+  dateDetection = null,
   errors = {},
   disabled = false,
 }: ImportMappingFormProps) {
@@ -80,10 +78,6 @@ export function ImportMappingForm({
   const columnOptions = columns.map((column) => (
     <option key={column} value={column}>{columnLabel(column, headers)}</option>
   ))
-  // A stored format the list does not offer is still shown.
-  const otherDateFormats = [...new Set([savedFields?.dateFormat ?? '', fields.dateFormat])]
-    .filter((value) => value !== '' && !dateFormats.some((format) => format.value === value))
-
   function columnSelect(name: typeof columnFields[number]) {
     return (
       <ColumnSelect
@@ -135,22 +129,42 @@ export function ImportMappingForm({
       <div className="grid gap-4 sm:grid-cols-2">
         {columnSelect('dateColumn')}
         {columnSelect('descriptionColumn')}
-        <FloatingField
-          as="select"
-          dimWhenDisabled
-          error={errors.dateFormat}
-          id={fieldIds.dateFormat}
-          label={labels.dateFormat}
-          required
-          value={fields.dateFormat}
-          onChange={(event) => set('dateFormat', event.currentTarget.value)}
-        >
-          <option value="">Confirm the date format</option>
-          {dateFormats.map((format) => (
-            <option key={format.value} value={format.value}>{format.label}</option>
-          ))}
-          {otherDateFormats.map((format) => <option key={format} value={format}>{format}</option>)}
-        </FloatingField>
+        {dateDetection?.kind === 'ambiguous' ? (
+          <FloatingField
+            as="select"
+            description={{
+              id: 'import-date-format-help',
+              text: 'These dates can be read more than one way.',
+            }}
+            dimWhenDisabled
+            error={errors.dateFormat}
+            id={fieldIds.dateFormat}
+            label={labels.dateFormat}
+            required
+            value={fields.dateFormat}
+            onChange={(event) => set('dateFormat', event.currentTarget.value)}
+          >
+            <option value="">Choose the date format</option>
+            {dateDetection.options.map(({ format, value, date }) => (
+              <option key={format} value={format}>
+                {`${dateFormatLabel(format)} — ${value} reads ${describeDate(date)}`}
+              </option>
+            ))}
+          </FloatingField>
+        ) : (
+          <FloatingField
+            description={fields.dateFormat === '' ? undefined : {
+              id: 'import-date-format-help',
+              text: 'Determined from the file.',
+            }}
+            dimWhenDisabled
+            error={errors.dateFormat}
+            id={fieldIds.dateFormat}
+            label={labels.dateFormat}
+            readOnly
+            value={fields.dateFormat === '' ? 'Not Determined Yet' : dateFormatLabel(fields.dateFormat)}
+          />
+        )}
         <FloatingField
           as="select"
           dimWhenDisabled
@@ -234,26 +248,6 @@ export function ImportMappingForm({
       >
         <option value="">None</option>
         {columnOptions}
-      </FloatingField>
-
-      <FloatingField
-        as="select"
-        description={{
-          id: 'number-format-help',
-          text: `Format registry: ${amountFormats[0]?.reference} ${amountFormats[0]?.version}.`,
-        }}
-        dimWhenDisabled
-        error={errors.numberFormat}
-        id={fieldIds.numberFormat}
-        label={labels.numberFormat}
-        required
-        value={fields.numberFormat}
-        onChange={(event) => set('numberFormat', event.currentTarget.value)}
-      >
-        <option value="">Select the file's number format</option>
-        {amountFormats.map((format) => (
-          <option key={format.id} value={format.id}>{numberFormatLabel(format)}</option>
-        ))}
       </FloatingField>
     </fieldset>
   )

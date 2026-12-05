@@ -10,14 +10,6 @@ public static class ImportMappingSerializer
 
     public static string Serialize(ImportMapping mapping)
     {
-        if (string.IsNullOrWhiteSpace(mapping.NumberFormat))
-        {
-            throw new ImportValidationException(
-                "InvalidMapping",
-                "The number format is invalid.",
-                field: "NumberFormat");
-        }
-
         ImportMappingValidator.Validate(mapping, int.MaxValue);
         return JsonSerializer.Serialize(mapping, JsonOptions);
     }
