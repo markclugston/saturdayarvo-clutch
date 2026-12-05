@@ -25,6 +25,7 @@ import {
 } from './api'
 import {
   assetToDraft,
+  draftRules,
   draftsEqual,
   draftToInput,
   emptyAssetDraft,
@@ -35,6 +36,7 @@ import {
 } from './assetDraft'
 import { AssetEditEndedDialog } from './AssetEditEndedDialog'
 import { AssetForm } from './AssetForm'
+import { CashFlowRules, useLinkableAccounts } from './CashFlowRules'
 import { useAssetEditStatus, type HeldEdit } from './useAssetEditStatus'
 
 export const SAVE_FAILED_MESSAGE = 'The asset could not be saved. Please try again.'
@@ -143,7 +145,11 @@ function useAssetDraft(initial: AssetDraft, currencies: Currency[], otherNames?:
     setErrors,
     change(next: AssetDraft) {
       setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => {
-        if (key === 'name' || key === 'description' || key === 'currencyCode') {
+        if (key.startsWith('incomeDescriptions')) {
+          return next.incomeDescriptions === draft.incomeDescriptions
+        }
+        if (key === 'name' || key === 'description' || key === 'currencyCode'
+          || key === 'incomeAccountId' || key === 'expenseAccountId') {
           return next[key] === draft[key]
         }
         if (next.currencyCode !== draft.currencyCode && key.endsWith('.value')) {
@@ -513,6 +519,7 @@ function OpenAsset({
   const toast = useToast()
   const others = useOtherNames(assetId)
   const form = useAssetDraft(loaded, currencies, others.names)
+  const linkable = useLinkableAccounts()
   useDirtyReport(!draftsEqual(form.draft, loaded))
   const saving = useMutation({
     mutationFn: (input: Parameters<typeof saveAsset>[2]) => saveAsset(assetId, lease.editId, input),
@@ -539,7 +546,7 @@ function OpenAsset({
     if (!request) {
       return
     }
-    saving.mutate(request.input, {
+    saving.mutate({ ...request.input, ...draftRules(form.draft, linkable.accounts) }, {
       onSuccess: (asset) => onSaved(asset.name),
       onError: (error) => {
         const code = assetErrorCode(error)
@@ -552,6 +559,10 @@ function OpenAsset({
           onDepart('inactive')
         } else if (fieldErrors) {
           form.setErrors(mapServerErrors(fieldErrors, request.rowKeys))
+          // A refused account may have been deleted: the lists are fetched again.
+          if (fieldErrors.incomeAccountId || fieldErrors.expenseAccountId) {
+            linkable.refetch()
+          }
         } else if (code === 'AssetEditEnded') {
           // No message here: the status check names who ended it.
           void check.refetch()
@@ -582,7 +593,16 @@ function OpenAsset({
         onSave={save}
         saveDisabled={!others.names}
         saving={saving.isPending}
-      />
+      >
+        <CashFlowRules
+          accounts={linkable.accounts}
+          accountsFailed={linkable.failed}
+          disabled={!check.validated || kind === 'ended' || saving.isPending}
+          draft={form.draft}
+          errors={form.errors}
+          onChange={form.change}
+        />
+      </AssetForm>
       {lifecycle?.kind === 'ended' && (
         <AssetEditEndedDialog onAcknowledge={onReturnAfterEnd} userName={lifecycle.userName} />
       )}

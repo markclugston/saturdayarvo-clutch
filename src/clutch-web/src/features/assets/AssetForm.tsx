@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
@@ -34,6 +34,8 @@ type AssetFormProps = {
   disabled?: boolean
   /** Saving waits, with the fields still open, until the name can be checked (050). */
   saveDisabled?: boolean
+  /** Shown between the asset's details and its valuations (053). */
+  children?: ReactNode
   onChange: (draft: AssetDraft) => void
   onSave: () => void
   onCancel: () => void
@@ -47,6 +49,7 @@ export function AssetForm({
   saving,
   disabled = false,
   saveDisabled = false,
+  children,
   onChange,
   onSave,
   onCancel,
@@ -113,6 +116,8 @@ export function AssetForm({
           </FloatingField>
         )}
       </Card>
+
+      {children}
 
       <ListCard
         aria-labelledby="valuations-heading"

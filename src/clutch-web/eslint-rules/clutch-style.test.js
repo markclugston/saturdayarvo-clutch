@@ -24,7 +24,7 @@ const invalid = (code, messageId, filename) => ({
 tester.run('clutch/style-tokens', rule, {
   valid: [
     jsx('bg-card text-fg rounded-card p-3 hover:bg-hover focus-visible:focus-ring'),
-    jsx('hairline-t hairline-b shadow-float outline-none outline-hidden'),
+    jsx('hairline-t hairline-b sm:hairline-l hairline shadow-float outline-none outline-hidden'),
     jsx('text-neutral bg-neutral-bg text-sm text-left'),
     jsx('border-collapse border-separate border-spacing-2'),
     jsx('dark:hidden dark:text-sm'),

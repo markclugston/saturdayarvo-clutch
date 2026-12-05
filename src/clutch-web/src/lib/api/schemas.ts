@@ -288,6 +288,17 @@ export const AssetDetailSchema = z.object({
   description: z.string().max(500).nullable(),
   currencyCode: CurrencyCodeSchema,
   valuations: z.array(ValuationSchema),
+  incomeAccountId: z.uuid().nullable(),
+  expenseAccountId: z.uuid().nullable(),
+  /** In the order they were entered. */
+  incomeDescriptions: z.array(z.string().min(1).max(100)).max(20),
+})
+
+/** The cash flow rules a change of an asset sends; a new asset has none. */
+export const CashFlowRulesSchema = AssetDetailSchema.pick({
+  incomeAccountId: true,
+  expenseAccountId: true,
+  incomeDescriptions: true,
 })
 
 export const AssetInputSchema = z.object({
@@ -369,6 +380,7 @@ export type AssetList = z.infer<typeof AssetListSchema>
 export type AssetListItem = z.infer<typeof AssetListItemSchema>
 export type AssetDetail = z.infer<typeof AssetDetailSchema>
 export type AssetInput = z.infer<typeof AssetInputSchema>
+export type CashFlowRulesInput = z.infer<typeof CashFlowRulesSchema>
 export type EditLease = z.infer<typeof EditLeaseSchema>
 export type EditStatus = z.infer<typeof EditStatusSchema>
 

@@ -312,7 +312,7 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
         var ids = linked == 0
             ? "none"
             : string.Join(", ", before.Select(mortgage => mortgage.Id).Order());
-        Assert.EndsWith($" Mortgages unlinked: {ids}.", audit.Description);
+        Assert.EndsWith($" Mortgages unlinked: {ids}. Assets unlinked: none.", audit.Description);
 
         // An edit opened before the delete gets the existing version conflict.
         if (linked > 0)
@@ -324,6 +324,47 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
                 Shared.Body("Stale edit", version: before[0].Version));
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         }
+    }
+
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Delete_clears_asset_links_to_the_account_and_keeps_everything_else(bool asIncome, bool asExpense)
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var accountId = await Shared.CreateAccountAsync(client, "Linked to assets");
+        var otherId = await Shared.CreateAccountAsync(client, "Other linked");
+        var assets = new List<Guid>();
+        foreach (var name in new[] { "First", "Second" })
+        {
+            var asset = await CreateAsync(client, Body(name));
+            await SaveRulesAsync(
+                client, asset, asIncome ? accountId : otherId, asExpense ? accountId : otherId, "Rent");
+            assets.Add(asset.Id);
+        }
+
+        var unrelated = await CreateAsync(client, Body("Unrelated"));
+        await SaveRulesAsync(client, unrelated, otherId, otherId);
+
+        using var response = await DeleteAsync(client, accountId);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        foreach (var assetId in assets)
+        {
+            var stored = await StoredAsync(client, assetId);
+            Assert.Equal(asIncome ? null : otherId, stored.IncomeAccountId);
+            Assert.Equal(asExpense ? null : otherId, stored.ExpenseAccountId);
+            Assert.Equal(["Rent"], stored.IncomeDescriptions);
+        }
+
+        var kept = await StoredAsync(client, unrelated.Id);
+        Assert.Equal((otherId, otherId), (kept.IncomeAccountId!.Value, kept.ExpenseAccountId!.Value));
+        var audit = Assert.Single(
+            await AuditsAsync(accountId),
+            row => row.EventCode == "AccountDelete");
+        Assert.EndsWith($" Assets unlinked: {string.Join(", ", assets.Order())}.", audit.Description);
     }
 
     private static Task<HttpResponseMessage> DeleteAsync(HttpClient client, Guid accountId) =>

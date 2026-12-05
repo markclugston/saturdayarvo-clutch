@@ -48,7 +48,10 @@ internal static class AssetTestSupport
         string Name,
         string? Description,
         string CurrencyCode,
-        List<ValuationDto> Valuations);
+        List<ValuationDto> Valuations,
+        Guid? IncomeAccountId,
+        Guid? ExpenseAccountId,
+        List<string> IncomeDescriptions);
 
     public sealed record LeaseDto(
         Guid EditId,
@@ -118,6 +121,47 @@ internal static class AssetTestSupport
             ["valuations"] = valuations ?? [Valuation(100m)],
             ["editId"] = editId,
         };
+
+    // A change that also sends the cash flow rules, keeping the asset as it is.
+    public static object RulesBody(
+        DetailDto asset,
+        Guid editId,
+        object? incomeAccountId = null,
+        object? expenseAccountId = null,
+        params string[] incomeDescriptions) =>
+        new Dictionary<string, object?>
+        {
+            ["name"] = asset.Name,
+            ["currencyCode"] = asset.CurrencyCode,
+            ["valuations"] = asset.Valuations.Select(Valuation).ToArray(),
+            ["editId"] = editId,
+            ["incomeAccountId"] = incomeAccountId,
+            ["expenseAccountId"] = expenseAccountId,
+            ["incomeDescriptions"] = incomeDescriptions,
+        };
+
+    // Leases the asset, saves the rules and returns the saved detail.
+    public static async Task<DetailDto> SaveRulesAsync(
+        HttpClient client,
+        DetailDto asset,
+        Guid? incomeAccountId = null,
+        Guid? expenseAccountId = null,
+        params string[] incomeDescriptions)
+    {
+        var lease = await LeaseAsync(client, asset.Id);
+        using var response = await SaveAsync(client, asset.Id, RulesBody(
+            asset, lease.EditId, incomeAccountId, expenseAccountId, incomeDescriptions));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<DetailDto>())!;
+    }
+
+    // The rules as an edit lease returns them; the lease is released again.
+    public static async Task<DetailDto> StoredAsync(HttpClient client, Guid assetId)
+    {
+        var lease = await LeaseAsync(client, assetId);
+        using var release = await ReleaseAsync(client, assetId, lease.EditId);
+        return lease.Asset;
+    }
 
     public static async Task<DetailDto> CreateAsync(HttpClient client, object body)
     {

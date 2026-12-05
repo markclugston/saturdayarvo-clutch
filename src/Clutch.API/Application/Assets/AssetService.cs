@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Application.Accounts;
 using Clutch.API.Domain.Assets;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Shared;
@@ -13,10 +14,13 @@ namespace Clutch.API.Application.Assets;
 // Logs carry ids and status codes only: names, descriptions and values are financial data.
 public sealed class AssetService(
     AppDbContext dbContext,
+    AccountService accountService,
     TimeProvider timeProvider,
     ILogger<AssetService> logger)
 {
     private const string NameIndexName = "IX_Assets_OwnerUserId_NameKey";
+    private const string IncomeAccountKeyName = "FK_Assets_Accounts_IncomeAccountId";
+    private const string ExpenseAccountKeyName = "FK_Assets_Accounts_ExpenseAccountId";
 
     public async Task<AssetListResponse> ListAsync(
         string ownerUserId,
@@ -128,6 +132,8 @@ public sealed class AssetService(
         var asset = await dbContext.Assets
             .AsNoTracking()
             .Include(item => item.Valuations)
+            .Include(item => item.IncomeDescriptions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(
                 item => item.Id == assetId && item.OwnerUserId == ownerUserId,
                 cancellationToken);
@@ -257,6 +263,8 @@ public sealed class AssetService(
                 outcome = "failure";
                 var asset = await dbContext.Assets
                     .Include(item => item.Valuations)
+                    .Include(item => item.IncomeDescriptions)
+                    .AsSplitQuery()
                     .SingleAsync(item => item.Id == assetId, cancellationToken);
                 var diff = AssetValuationDiff.Compare(asset.Valuations, valid.Valuations);
                 var rejected = new Dictionary<string, string>(diff.Errors);
@@ -266,6 +274,7 @@ public sealed class AssetService(
                 }
 
                 await CheckNameAsync(ownerUserId, valid.Name, assetId, rejected, cancellationToken);
+                await CheckAccountsAsync(ownerUserId, valid.CashFlowRules, rejected, cancellationToken);
                 if (rejected.Count > 0)
                 {
                     outcome = "invalid";
@@ -276,6 +285,11 @@ public sealed class AssetService(
                 var before = DetailsOf(asset);
                 var removed = AuditValuations(diff.Removed);
                 asset.Update(valid);
+                if (valid.CashFlowRules is { } rules)
+                {
+                    asset.SetCashFlowRules(rules);
+                }
+
                 foreach (var valuation in diff.Removed)
                 {
                     asset.RemoveValuation(valuation);
@@ -297,6 +311,12 @@ public sealed class AssetService(
                 {
                     outcome = "invalid";
                     throw DuplicateName();
+                }
+                catch (DbUpdateException exception) when (DeletedAccountErrors(exception, valid) is { Count: > 0 } gone)
+                {
+                    // A linked account was deleted after the check.
+                    outcome = "invalid";
+                    throw AssetProblems.Invalid(gone);
                 }
 
                 await transaction.CommitAsync(cancellationToken);
@@ -414,6 +434,51 @@ public sealed class AssetService(
         }
     }
 
+    private async Task CheckAccountsAsync(
+        string ownerUserId,
+        ValidCashFlowRules? rules,
+        Dictionary<string, string> errors,
+        CancellationToken cancellationToken)
+    {
+        if (rules?.IncomeAccountId is { } income
+            && await accountService.GetOwnedAsync(ownerUserId, income, cancellationToken) is null)
+        {
+            errors["incomeAccountId"] = AssetValidator.AccountMessage;
+        }
+
+        if (rules?.ExpenseAccountId is { } expense
+            && await accountService.GetOwnedAsync(ownerUserId, expense, cancellationToken) is null)
+        {
+            errors["expenseAccountId"] = AssetValidator.AccountMessage;
+        }
+    }
+
+    // The fields whose account the foreign key found missing (SQL error 547).
+    private static Dictionary<string, string> DeletedAccountErrors(DbUpdateException exception, ValidAsset values)
+    {
+        var errors = new Dictionary<string, string>();
+        if (exception.InnerException is not SqlException { Number: 547 } sql || values.CashFlowRules is not { } rules)
+        {
+            return errors;
+        }
+
+        var income = sql.Message.Contains(IncomeAccountKeyName, StringComparison.Ordinal);
+        var expense = sql.Message.Contains(ExpenseAccountKeyName, StringComparison.Ordinal);
+        // The database reports one key, though one account may fill both fields.
+        var both = (income || expense) && rules.IncomeAccountId == rules.ExpenseAccountId;
+        if (income || both)
+        {
+            errors["incomeAccountId"] = AssetValidator.AccountMessage;
+        }
+
+        if (expense || both)
+        {
+            errors["expenseAccountId"] = AssetValidator.AccountMessage;
+        }
+
+        return errors;
+    }
+
     private static bool IsNameViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 } sql
         && sql.Message.Contains(NameIndexName, StringComparison.Ordinal);
@@ -454,7 +519,13 @@ public sealed class AssetService(
     }
 
     private static AssetAuditDetails DetailsOf(Asset asset) =>
-        new(asset.Name, asset.Description, asset.CurrencyCode);
+        new(
+            asset.Name,
+            asset.Description,
+            asset.CurrencyCode,
+            asset.IncomeAccountId,
+            asset.ExpenseAccountId,
+            asset.OrderedIncomeDescriptions());
 
     private static List<AssetAuditValuation> AuditValuations(IEnumerable<AssetValuation> valuations) =>
         valuations

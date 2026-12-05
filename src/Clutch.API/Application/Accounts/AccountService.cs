@@ -149,6 +149,11 @@ public sealed class AccountService(
                 var mortgageIds = await linked.Select(mortgage => mortgage.Id).ToListAsync(cancellationToken);
                 var unlinked = mortgageIds.Count == 0 ? "none" : string.Join(", ", mortgageIds.Order());
 
+                var linkedAssets = dbContext.Assets.Where(asset =>
+                    asset.IncomeAccountId == accountId || asset.ExpenseAccountId == accountId);
+                var assetIds = await linkedAssets.Select(asset => asset.Id).ToListAsync(cancellationToken);
+                var unlinkedAssets = assetIds.Count == 0 ? "none" : string.Join(", ", assetIds.Order());
+
                 // Review rows go with their review through the database cascade.
                 await reviews.ExecuteDeleteAsync(cancellationToken);
                 await dbContext.Transactions
@@ -164,13 +169,25 @@ public sealed class AccountService(
                         .SetProperty(mortgage => mortgage.Version, mortgage => mortgage.Version + 1),
                     cancellationToken);
 
+                // The asset keys do not cascade (specs/055-asset-account-links/research.md R1).
+                await linkedAssets.ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(
+                            asset => asset.IncomeAccountId,
+                            asset => asset.IncomeAccountId == accountId ? null : asset.IncomeAccountId)
+                        .SetProperty(
+                            asset => asset.ExpenseAccountId,
+                            asset => asset.ExpenseAccountId == accountId ? null : asset.ExpenseAccountId),
+                    cancellationToken);
+
                 dbContext.Audits.Add(new Audit(
                     ownerUserId,
                     timeProvider.GetUtcNow(),
                     "AccountDelete",
                     $"Account {accountId} ({details.Description}, {details.CurrencyCode}) was deleted with "
                     + $"{details.Transactions} transactions, {details.Balances} available balances "
-                    + $"and {details.Reviews} import reviews. Mortgages unlinked: {unlinked}."));
+                    + $"and {details.Reviews} import reviews. Mortgages unlinked: {unlinked}."
+                    + $" Assets unlinked: {unlinkedAssets}."));
                 await owned.ExecuteDeleteAsync(cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);

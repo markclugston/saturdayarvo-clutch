@@ -184,6 +184,16 @@
     border-top: 1px solid rgb(var(--fg) / 0.07);
 }
 
+/* A vertical divider between side-by-side regions inside a card (053). */
+@utility hairline-l {
+    border-left: 1px solid rgb(var(--fg) / 0.07);
+}
+
+/* The outline of a box that holds controls, such as the tag field (053). Never on a layout container. */
+@utility hairline {
+    border: 1px solid rgb(var(--fg) / 0.12);
+}
+
 @utility hairline-b {
     border-bottom: 1px solid rgb(var(--fg) / 0.07);
 }

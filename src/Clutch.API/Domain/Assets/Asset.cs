@@ -6,7 +6,10 @@ public sealed class Asset
     public const int MaximumDescriptionLength = 500;
     public const string CurrencyFixedMessage = "The currency cannot be changed";
 
+    public const int MaximumIncomeDescriptions = 20;
+
     private readonly List<AssetValuation> valuations = [];
+    private readonly List<AssetIncomeDescription> incomeDescriptions = [];
 
     private Asset()
     {
@@ -31,6 +34,13 @@ public sealed class Asset
     public Guid? ActiveEditId { get; private set; }
 
     public IReadOnlyList<AssetValuation> Valuations => valuations;
+
+    public Guid? IncomeAccountId { get; private set; }
+
+    public Guid? ExpenseAccountId { get; private set; }
+
+    /// <summary>In no particular order: <see cref="OrderedIncomeDescriptions"/> sorts them.</summary>
+    public IReadOnlyList<AssetIncomeDescription> IncomeDescriptions => incomeDescriptions;
 
     // Builds an asset from values already checked by AssetValidator.
     public static Asset Create(string ownerUserId, ValidAsset values, DateTimeOffset createdAtUtc)
@@ -58,6 +68,24 @@ public sealed class Asset
         NameKey = Shared.NameKey.For(values.Name);
         Description = values.Description;
     }
+
+    // Replaces all three rules. An unchanged list of descriptions keeps its rows.
+    public void SetCashFlowRules(ValidCashFlowRules rules)
+    {
+        IncomeAccountId = rules.IncomeAccountId;
+        ExpenseAccountId = rules.ExpenseAccountId;
+        if (OrderedIncomeDescriptions().SequenceEqual(rules.IncomeDescriptions, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        incomeDescriptions.Clear();
+        incomeDescriptions.AddRange(rules.IncomeDescriptions.Select(
+            (description, position) => new AssetIncomeDescription(Id, description, position)));
+    }
+
+    public IReadOnlyList<string> OrderedIncomeDescriptions() =>
+        incomeDescriptions.OrderBy(item => item.Position).Select(item => item.Description).ToList();
 
     public AssetValuation AddValuation(decimal value, DateOnly valuationDate)
     {

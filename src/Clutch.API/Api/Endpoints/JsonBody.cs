@@ -105,15 +105,7 @@ public sealed class JsonBody
             return Wrong<string>(name, TextMessage);
         }
 
-        try
-        {
-            return value.GetString();
-        }
-        // A lone surrogate or bad UTF-8 makes the body invalid text rather than one wrong value.
-        catch (InvalidOperationException)
-        {
-            throw Unreadable(StatusCodes.Status400BadRequest);
-        }
+        return String(value);
     }
 
     /// <summary>An id sent as text, in the hyphenated form binding accepted.</summary>
@@ -213,6 +205,36 @@ public sealed class JsonBody
     }
 
     /// <summary>
+    /// Reads a list of text values. A null item is read as null and is left to the validators; an
+    /// item of any other type is named and also read as null.
+    /// </summary>
+    public IReadOnlyList<string?>? TextList(string name)
+    {
+        if (!TryGet(name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            return Wrong<IReadOnlyList<string?>>(name, ListMessage);
+        }
+
+        var items = new List<string?>(value.GetArrayLength());
+        foreach (var element in value.EnumerateArray())
+        {
+            if (element.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+            {
+                _wrongTypes[$"{Key(name)}[{items.Count}]"] = [TextMessage];
+            }
+
+            items.Add(element.ValueKind == JsonValueKind.String ? String(element) : null);
+        }
+
+        return items;
+    }
+
+    /// <summary>
     /// Call once every value has been read: a 400 naming each wrong-typed one, before any domain
     /// rule is checked.
     /// </summary>
@@ -299,6 +321,19 @@ public sealed class JsonBody
 
     private static ApiProblemException Unreadable(int statusCode) =>
         new(statusCode, "The request body is invalid.", "Send a JSON object.");
+
+    private static string? String(JsonElement value)
+    {
+        try
+        {
+            return value.GetString();
+        }
+        // A lone surrogate or bad UTF-8 makes the body invalid text rather than one wrong value.
+        catch (InvalidOperationException)
+        {
+            throw Unreadable(StatusCodes.Status400BadRequest);
+        }
+    }
 
     private bool TryGet(string name, out JsonElement value) =>
         _properties.TryGetValue(name, out value) && value.ValueKind != JsonValueKind.Null;

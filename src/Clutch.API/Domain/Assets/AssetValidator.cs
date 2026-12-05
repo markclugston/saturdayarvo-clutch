@@ -1,23 +1,37 @@
 using System.Globalization;
+using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Domain.Assets;
 
 public sealed record ValuationCandidate(string? Id, decimal? Value, string? ValuationDate);
 
+public sealed record CashFlowRulesCandidate(
+    string? IncomeAccountId,
+    string? ExpenseAccountId,
+    IReadOnlyList<string?> IncomeDescriptions);
+
+// The cash flow rules are null on create, which does not read them.
 public sealed record AssetCandidate(
     string? Name,
     string? Description,
     string? CurrencyCode,
-    IReadOnlyList<ValuationCandidate> Valuations);
+    IReadOnlyList<ValuationCandidate> Valuations,
+    CashFlowRulesCandidate? CashFlowRules = null);
 
 public sealed record ValidValuation(Guid? Id, decimal Value, DateOnly ValuationDate);
+
+public sealed record ValidCashFlowRules(
+    Guid? IncomeAccountId,
+    Guid? ExpenseAccountId,
+    IReadOnlyList<string> IncomeDescriptions);
 
 public sealed record ValidAsset(
     string Name,
     string? Description,
     Currency Currency,
-    IReadOnlyList<ValidValuation> Valuations);
+    IReadOnlyList<ValidValuation> Valuations,
+    ValidCashFlowRules? CashFlowRules = null);
 
 // One message per field key, as the assets API contract's validation table lists them.
 public sealed record AssetValidationResult(
@@ -34,6 +48,8 @@ public static class AssetValidator
     public const string DuplicateNameMessage = "An asset with this name already exists";
     private const string DateFormat = "yyyy-MM-dd";
 
+    public const string AccountMessage = "Choose one of your accounts";
+
     // The most decimal places any value may have; the column is decimal(18,2).
     private const int MaximumMinorUnits = 2;
 
@@ -49,9 +65,13 @@ public static class AssetValidator
 
         var valuations = ValidateValuations(candidate.Valuations, currency, timeProvider, errors);
 
+        var rules = candidate.CashFlowRules is { } rulesCandidate
+            ? ValidateCashFlowRules(rulesCandidate, errors)
+            : null;
+
         return errors.Count > 0
             ? new AssetValidationResult(errors, null)
-            : new AssetValidationResult(errors, new ValidAsset(name!, description, currency!, valuations));
+            : new AssetValidationResult(errors, new ValidAsset(name!, description, currency!, valuations, rules));
     }
 
     private static string? ValidateName(string? value, Dictionary<string, string> errors)
@@ -93,6 +113,73 @@ public static class AssetValidator
         }
 
         return trimmed;
+    }
+
+    // Whether the caller owns each account is checked by AssetService.
+    private static ValidCashFlowRules ValidateCashFlowRules(
+        CashFlowRulesCandidate candidate,
+        Dictionary<string, string> errors) =>
+        new(
+            ValidateAccountId(candidate.IncomeAccountId, "incomeAccountId", errors),
+            ValidateAccountId(candidate.ExpenseAccountId, "expenseAccountId", errors),
+            ValidateIncomeDescriptions(candidate.IncomeDescriptions, errors));
+
+    private static Guid? ValidateAccountId(string? value, string key, Dictionary<string, string> errors)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        if (Guid.TryParse(value, out var id) && id != Guid.Empty)
+        {
+            return id;
+        }
+
+        errors[key] = AccountMessage;
+        return null;
+    }
+
+    private static List<string> ValidateIncomeDescriptions(
+        IReadOnlyList<string?> values,
+        Dictionary<string, string> errors)
+    {
+        var valid = new List<string>();
+        // Refused whole, without checking each of an unbounded number of entries.
+        if (values.Count > Asset.MaximumIncomeDescriptions)
+        {
+            errors["incomeDescriptions"] = "Add up to 20 descriptions";
+            return valid;
+        }
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < values.Count; index++)
+        {
+            var key = $"incomeDescriptions[{index}]";
+            var trimmed = values[index]?.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                errors[key] = "Enter a description";
+            }
+            else if (trimmed.Length > AssetIncomeDescription.MaximumLength)
+            {
+                errors[key] = "Enter a description of up to 100 characters";
+            }
+            else if (AccountDescriptionValidator.ContainsFinancialIdentifier(trimmed))
+            {
+                errors[key] = "Remove account and card numbers from the description";
+            }
+            else if (!keys.Add(NameKey.For(trimmed)))
+            {
+                errors[key] = "This description is already in the list";
+            }
+            else
+            {
+                valid.Add(trimmed);
+            }
+        }
+
+        return valid;
     }
 
     private static List<ValidValuation> ValidateValuations(

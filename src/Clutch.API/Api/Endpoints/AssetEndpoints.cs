@@ -39,7 +39,7 @@ public static class AssetEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var (candidate, _) = await ReadRequestAsync(request, cancellationToken);
+            var (candidate, _) = await ReadRequestAsync(request, withRules: false, cancellationToken);
             var asset = await service.CreateAsync(ownerUserId, candidate, cancellationToken);
             return Results.Created($"/api/assets/{asset.Id}", asset);
         })
@@ -57,7 +57,7 @@ public static class AssetEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var (candidate, editId) = await ReadRequestAsync(request, cancellationToken);
+            var (candidate, editId) = await ReadRequestAsync(request, withRules: true, cancellationToken);
             var asset = await service.SaveAsync(
                 ownerUserId,
                 id,
@@ -181,6 +181,7 @@ public static class AssetEndpoints
     /// </summary>
     private static async Task<(AssetCandidate Candidate, string? EditId)> ReadRequestAsync(
         HttpRequest request,
+        bool withRules,
         CancellationToken cancellationToken)
     {
         var body = await JsonBody.ReadAsync(request, cancellationToken);
@@ -193,7 +194,14 @@ public static class AssetEndpoints
                 item => new ValuationCandidate(
                     item?.Text("id"),
                     item?.Number("value"),
-                    item?.Text("valuationDate"))) ?? []);
+                    item?.Text("valuationDate"))) ?? [],
+            // A new asset has no cash flow rules, so a create does not read them.
+            withRules
+                ? new CashFlowRulesCandidate(
+                    body.Text("incomeAccountId"),
+                    body.Text("expenseAccountId"),
+                    body.TextList("incomeDescriptions") ?? [])
+                : null);
         var editId = body.Text("editId");
         body.ThrowIfWrongTypes();
         return (candidate, editId);
@@ -205,7 +213,11 @@ public static class AssetEndpoints
         string? Description,
         string? CurrencyCode,
         List<ValuationRequest?>? Valuations,
-        string? EditId);
+        string? EditId,
+        // Read on PUT only.
+        string? IncomeAccountId,
+        string? ExpenseAccountId,
+        List<string?>? IncomeDescriptions);
 
     private sealed record ValuationRequest(string? Id, decimal? Value, string? ValuationDate);
 }

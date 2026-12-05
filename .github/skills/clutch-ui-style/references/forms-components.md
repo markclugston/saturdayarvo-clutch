@@ -7,6 +7,7 @@ existing usage as the pattern.
 ## 4. Form controls
 
 - Text inputs, selects and textareas use `FloatingField` (in-field floating label). An external label needs documented justification in the plan.
+- **Tag fields** (a list of typed entries) use `TagField` (`components/ui/tag-field.tsx`): chips and the text input share one `hairline` box under a visible external label.
 - Every field has `id`/`htmlFor`, plus `aria-invalid` and `aria-describedby` when in error. Errors use `ErrorMessage`.
 - **Percentage (%) and currency ($) fields (WEB-001):** build them on `FormattedNumberField` and its `formatCurrency` / `formatPercent` helpers (`src/features/mortgages/FormattedNumberField.tsx`). Do not hand-roll filtering or formatting. Each field's decimal places and range come from its spec. A value outside the allowed range shows the standard error state. Display-only amounts use `src/lib/formatCurrencyAmount.ts`.
 - **Whole-number fields (WEB-001):** the same component with its `formatWholeNumber` helper, no decimal places and a numeric keypad; no `type="number"` input. Nearest usage: `src/features/admin/ImportLimitsPage.tsx`.
@@ -38,5 +39,5 @@ existing usage as the pattern.
 No implementation exists yet, so this guidance stays here. The first feature that builds one adds
 a primitive, and that primitive then replaces the guidance.
 
-- **Multi-select and tag fields:** selections render as removable chips (with an x) inside the field, plus a ghost "+ Add" chip.
+- **Multi-select fields:** selections render as removable chips (with an x) inside the field, plus a ghost "+ Add" chip.
 - **Non-working or disabled regions** (e.g. weekends in a timeline or calendar): a subtle diagonal hatch in `raised`.

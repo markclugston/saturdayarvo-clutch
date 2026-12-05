@@ -31,7 +31,10 @@ public sealed record AssetDetailResponse(
     string Name,
     string? Description,
     string CurrencyCode,
-    IReadOnlyList<ValuationResponse> Valuations)
+    IReadOnlyList<ValuationResponse> Valuations,
+    Guid? IncomeAccountId,
+    Guid? ExpenseAccountId,
+    IReadOnlyList<string> IncomeDescriptions)
 {
     public static AssetDetailResponse From(Asset asset) =>
         new(
@@ -45,7 +48,10 @@ public sealed record AssetDetailResponse(
                     valuation.Id,
                     valuation.Value,
                     AssetDates.Format(valuation.ValuationDate)))
-                .ToList());
+                .ToList(),
+            asset.IncomeAccountId,
+            asset.ExpenseAccountId,
+            asset.OrderedIncomeDescriptions());
 }
 
 public sealed record EditLeaseResponse(

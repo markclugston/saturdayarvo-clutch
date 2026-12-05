@@ -317,7 +317,8 @@ describe('asset schemas', () => {
       editId: id,
       expiresAtUtc: '2026-11-27T12:05:00.1234567+00:00',
       serverTimeUtc: '2026-11-27T12:00:00.1234567+00:00',
-      asset: { id, name: 'House', description: null, currencyCode: 'AUD', valuations: [] },
+      asset: { id, name: 'House', description: null, currencyCode: 'AUD', valuations: [],
+        incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [] },
     }).success).toBe(true)
   })
 

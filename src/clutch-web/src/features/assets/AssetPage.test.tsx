@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
-import { getCurrencies } from '@/features/accounts/api'
+import { getAccounts, getCurrencies } from '@/features/accounts/api'
 import { acquireEdit, createAsset, endOtherEdit, getEditStatus, listAssets, releaseEdit, saveAsset } from './api'
 import { DUPLICATE_NAME_MESSAGE, RESERVED_NAME_MESSAGE } from './assetDraft'
 import {
@@ -16,7 +16,7 @@ import {
   refusal, renderAssets, watching,
 } from './testSupport'
 
-vi.mock('@/features/accounts/api', () => ({ getCurrencies: vi.fn() }))
+vi.mock('@/features/accounts/api', () => ({ getAccounts: vi.fn(), getCurrencies: vi.fn() }))
 vi.mock('./api', async (importActual) => ({
   ...await importActual<typeof import('./api')>(),
   acquireEdit: vi.fn(),
@@ -60,6 +60,7 @@ beforeEach(() => {
   focusManager.setFocused(true)
   onlineManager.setOnline(true)
   vi.mocked(getCurrencies).mockResolvedValue(currencies)
+  vi.mocked(getAccounts).mockResolvedValue([])
   vi.mocked(releaseEdit).mockResolvedValue(undefined)
   vi.mocked(getEditStatus).mockImplementation(async (_id, watched) => (watched ? holding : blockedBy(otherEditId)))
   vi.mocked(listAssets).mockResolvedValue({ assets: [], totals: [] })
@@ -409,7 +410,7 @@ describe('editing an asset', () => {
     await open()
 
     expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Currency' })).not.toBeInTheDocument()
     expect(button('Add Valuation')).toBeEnabled()
   })
 
@@ -426,6 +427,7 @@ describe('editing an asset', () => {
     expect(saveAsset).toHaveBeenCalledWith(assetId, editId, {
       name: 'House updated', description: 'Family home', currencyCode: 'AUD',
       valuations: [{ id: detail.valuations[0]!.id, value: 12000, valuationDate: '2026-01-01' }],
+      incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
     })
     expect(await screen.findByText('House updated was saved.')).toBeInTheDocument()
     expect(releaseEdit).not.toHaveBeenCalled()
@@ -766,5 +768,86 @@ describe('a blocked asset', () => {
 
     expect(await onList()).toBeInTheDocument()
     expect(await screen.findByText(GONE_MESSAGE)).toBeInTheDocument()
+  })
+})
+
+describe('cash flow rules on the page', () => {
+  const accountId = '550e8400-e29b-41d4-a716-446655440100'
+  const heading = () => screen.queryByRole('heading', { name: 'Cash Flow Rules' })
+  const entry = () => screen.getByRole('textbox', { name: 'Income Description(s)' })
+
+  async function openRules() {
+    vi.mocked(getAccounts).mockResolvedValue([{ id: accountId, description: 'Everyday', currencyCode: 'AUD' }])
+    vi.mocked(acquireEdit).mockResolvedValue(lease())
+    renderAssets(<Host id={assetId} />)
+    await waitFor(() => expect(field('Income Account')).toBeEnabled())
+  }
+
+  it('shows the card on Edit Asset between the details and Valuations, not on Add Asset', async () => {
+    renderAssets(<Host />)
+    await screen.findByLabelText('Name')
+    expect(heading()).not.toBeInTheDocument()
+  })
+
+  it('places the card between the details and Valuations', async () => {
+    await openRules()
+
+    const before = (first: Node, second: Node) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(before(field('Description'), heading()!)).toBe(true)
+    expect(before(heading()!, screen.getByRole('heading', { name: 'Valuations' }))).toBe(true)
+  })
+
+  it('saves the chosen rules with the asset', async () => {
+    vi.mocked(saveAsset).mockResolvedValue(detail)
+    const user = setup()
+    await openRules()
+
+    await user.selectOptions(field('Income Account'), accountId)
+    await user.type(entry(), 'Rent{Enter}')
+    expect(saveAsset).not.toHaveBeenCalled()
+    expect(dirty()).toBe('true')
+    await user.click(save())
+
+    expect(await onList()).toBeInTheDocument()
+    expect(saveAsset).toHaveBeenCalledWith(assetId, editId, expect.objectContaining({
+      incomeAccountId: accountId, expenseAccountId: null, incomeDescriptions: ['Rent'],
+    }))
+  })
+
+  it('discards rule changes on Cancel, after the usual prompt', async () => {
+    const user = setup()
+    await openRules()
+
+    await user.type(entry(), 'Rent{Enter}')
+    await user.click(button('Cancel'))
+    await user.click(await screen.findByRole('button', { name: 'Discard Changes' }))
+
+    expect(await onList()).toBeInTheDocument()
+    expect(saveAsset).not.toHaveBeenCalled()
+  })
+
+  it('shows server field errors at the selects, the tag box and the chip', async () => {
+    vi.mocked(saveAsset).mockRejectedValue(refusal(400, undefined, {
+      errors: {
+        incomeAccountId: ['Income refused'],
+        expenseAccountId: ['Expense refused'],
+        incomeDescriptions: ['List refused'],
+        'incomeDescriptions[0]': ['Entry refused'],
+      },
+    }))
+    const user = setup()
+    await openRules()
+    await user.type(entry(), 'Rent{Enter}')
+
+    await user.click(save())
+
+    await waitFor(() => expect(field('Income Account')).toHaveAccessibleDescription('Income refused'))
+    expect(field('Expense Account')).toHaveAccessibleDescription('Expense refused')
+    expect(entry().getAttribute('aria-describedby')).toContain('asset-income-description-error')
+    expect(screen.getByText('List refused')).toBeInTheDocument()
+    expect(screen.getByText('Rent: Entry refused')).toBeInTheDocument()
+    // The refused accounts may be gone, so they are fetched again.
+    await waitFor(() => expect(getAccounts).toHaveBeenCalledTimes(2))
   })
 })

@@ -74,6 +74,7 @@ const assetDetail = {
     { id: '550e8400-e29b-41d4-a716-446655440311', value: 850000, valuationDate: '2026-01-01' },
     { id: '550e8400-e29b-41d4-a716-446655440312', value: 790000.5, valuationDate: '2025-01-01' },
   ],
+  incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [] as string[],
 }
 const transactions = Array.from({ length: 8 }, (_, index) => ({
   id: `550e8400-e29b-41d4-a716-4466554401${String(index).padStart(2, '0')}`,
@@ -1504,6 +1505,23 @@ const states: StateDef[] = [
     reach: async (page) => {
       await openAsset(page)
       await expect(page.getByLabel('Name', { exact: true })).toHaveValue(longAssetName)
+    },
+  },
+  {
+    // 053: chips, a refused description, a selected expense account and its note.
+    name: 'asset-cash-flow-rules', mock: signedIn,
+    reach: async (page) => {
+      await openAsset(page)
+      const expense = page.getByLabel('Expense Account')
+      await expect(expense).toBeEnabled()
+      await expense.selectOption(otherAccountId)
+      await page.getByLabel('Income Account').selectOption(accountId)
+      const entry = page.getByRole('textbox', { name: 'Income Description(s)' })
+      for (const text of ['Rent', 'Rental', longAssetName, 'rent']) {
+        await entry.fill(text)
+        await entry.press('Enter')
+      }
+      await expect(page.getByText('This description is already in the list')).toBeVisible()
     },
   },
   {

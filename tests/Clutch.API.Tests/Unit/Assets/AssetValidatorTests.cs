@@ -197,6 +197,67 @@ public sealed class AssetValidatorTests
         IReadOnlyList<ValuationCandidate>? valuations = null) =>
         new(name, description, currencyCode, valuations ?? [new(null, 100m, "2026-01-01")]);
 
+    private sealed record DescriptionSample(string[] Descriptions, Dictionary<string, string> Errors);
+
+    [Fact]
+    public void Income_descriptions_follow_the_samples_shared_with_the_browser()
+    {
+        foreach (var sample in ParitySamples.Read<DescriptionSample[]>("assetIncomeDescriptionSamples.json"))
+        {
+            var result = Validate(Rules(descriptions: sample.Descriptions));
+
+            Assert.Equal(sample.Errors, result.Errors);
+        }
+    }
+
+    [Fact]
+    public void Valid_rules_are_trimmed_typed_and_kept_in_order()
+    {
+        var income = Guid.NewGuid();
+        var expense = Guid.NewGuid();
+
+        var result = Validate(Rules(income.ToString(), expense.ToString(), "  Rent ", "Bond"));
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(income, result.Value!.CashFlowRules!.IncomeAccountId);
+        Assert.Equal(expense, result.Value.CashFlowRules.ExpenseAccountId);
+        Assert.Equal(["Rent", "Bond"], result.Value.CashFlowRules.IncomeDescriptions);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_missing_account_is_no_link(string? accountId)
+    {
+        var rules = Validate(Rules(accountId, accountId)).Value!.CashFlowRules!;
+
+        Assert.Null(rules.IncomeAccountId);
+        Assert.Null(rules.ExpenseAccountId);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("   ")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public void An_account_that_is_not_an_id_is_refused_on_its_field(string accountId)
+    {
+        AssertError(Rules(income: accountId), "incomeAccountId", "Choose one of your accounts");
+        AssertError(Rules(expense: accountId), "expenseAccountId", "Choose one of your accounts");
+    }
+
+    [Fact]
+    public void A_null_description_is_blank() =>
+        AssertError(Rules(descriptions: [null]), "incomeDescriptions[0]", "Enter a description");
+
+    [Fact]
+    public void A_create_has_no_rules() => Assert.Null(Validate(Candidate()).Value!.CashFlowRules);
+
+    private static AssetCandidate Rules(
+        string? income = null,
+        string? expense = null,
+        params string?[] descriptions) =>
+        Candidate() with { CashFlowRules = new CashFlowRulesCandidate(income, expense, descriptions) };
+
     private static AssetValidationResult Validate(AssetCandidate candidate) =>
         AssetValidator.Validate(candidate, Clock);
 
