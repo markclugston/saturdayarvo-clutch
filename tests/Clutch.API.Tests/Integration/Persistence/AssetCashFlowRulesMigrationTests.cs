@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Clutch.API.Tests.Integration.Persistence;
 
-// specs/053-asset-account-links/data-model.md "Migration AssetCashFlowRules".
+// specs/055-asset-account-links/data-model.md "Migration AssetCashFlowRules".
 [Collection(SqlServerCollection.Name)]
 public sealed class AssetCashFlowRulesMigrationTests(SqlServerFixture fixture)
 {

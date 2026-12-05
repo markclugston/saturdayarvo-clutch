@@ -1,6 +1,6 @@
 # Implementation Plan: Asset Account Links
 
-**Branch**: `053-asset-account-links` | **Date**: 2026-12-06 | **Spec**: [spec.md](spec.md)
+**Branch**: `055-asset-account-links` | **Date**: 2026-12-06 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 
@@ -54,7 +54,7 @@ Style guide sections: §2–3 Layout (card placement, responsive stacking), §4�
 ### Documentation (this feature)
 
 ```text
-specs/053-asset-account-links/
+specs/055-asset-account-links/
 ├── plan.md
 ├── research.md
 ├── data-model.md

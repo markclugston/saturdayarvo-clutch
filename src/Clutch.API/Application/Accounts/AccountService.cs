@@ -169,7 +169,7 @@ public sealed class AccountService(
                         .SetProperty(mortgage => mortgage.Version, mortgage => mortgage.Version + 1),
                     cancellationToken);
 
-                // The asset keys do not cascade (specs/053-asset-account-links/research.md R1).
+                // The asset keys do not cascade (specs/055-asset-account-links/research.md R1).
                 await linkedAssets.ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(

@@ -1,6 +1,6 @@
 # Feature Specification: Asset Account Links
 
-**Feature Branch**: `053-asset-account-links`
+**Feature Branch**: `055-asset-account-links`
 
 **Created**: 2026-12-06
 

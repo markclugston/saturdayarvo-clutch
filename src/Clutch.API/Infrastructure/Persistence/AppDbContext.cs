@@ -98,7 +98,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Navigation(asset => asset.Valuations)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
             // NO ACTION: SQL Server refuses two cascading keys to one parent, so account delete
-            // clears the links itself (specs/053-asset-account-links/research.md R1).
+            // clears the links itself (specs/055-asset-account-links/research.md R1).
             entity.HasOne<Account>()
                 .WithMany()
                 .HasForeignKey(asset => asset.IncomeAccountId)

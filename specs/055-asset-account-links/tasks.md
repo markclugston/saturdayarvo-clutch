@@ -1,11 +1,11 @@
 ---
 
-description: "Task list for 053-asset-account-links"
+description: "Task list for 055-asset-account-links"
 ---
 
 # Tasks: Asset Account Links
 
-**Input**: `specs/053-asset-account-links/` (plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md)
+**Input**: `specs/055-asset-account-links/` (plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md)
 
 **Tests**: REQUIRED. ENG-001 makes every behaviour change an explicit request for tests. Write
 tests first and confirm they fail before implementing.
@@ -83,8 +83,8 @@ tests first and confirm they fail before implementing.
 - [X] T040 Migration review of `AssetCashFlowRules` with Down per data-model.md (OPS-001, `clutch-data-access`)
 - [X] T041 Independent security review of the full diff (SEC-001, SEC-003, SEC-004, `clutch-security-review`)
 - [X] T042 Review the diff stays within FR-001–FR-011 with no matching or profit/loss (ARC-001)
-- [X] T043 Validate every UI compliance checklist item in both themes; record each result in `specs/053-asset-account-links/validation.md` (WEB-001, `clutch-ui-style`)
-- [X] T044 Run quickstart.md commands as completion quality gates and record results in `specs/053-asset-account-links/validation.md` (ENG-001, DOT-001)
+- [X] T043 Validate every UI compliance checklist item in both themes; record each result in `specs/055-asset-account-links/validation.md` (WEB-001, `clutch-ui-style`)
+- [X] T044 Run quickstart.md commands as completion quality gates and record results in `specs/055-asset-account-links/validation.md` (ENG-001, DOT-001)
 
 ---
 
