@@ -1,18 +1,19 @@
 import { Fragment, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { Card, CardTitle } from '@/components/ui/card'
+import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
 import type { CashDeltaChart, NetPosition } from '@/lib/api/schemas'
 import { useCashAtBankDelta } from './api'
 import { CashAtBankBalanceChart } from './CashAtBankBalanceChart'
 import { CashAtBankDeltaChart } from './CashAtBankDeltaChart'
+import { asOfText } from './monthText'
 import { MonthTotals } from './MonthTotals'
 import { NetPositionCard } from './NetPositionCard'
 import { usePlotHeight } from './usePlotHeight'
 
-const DELTA_TITLE = 'Cash at Bank Delta (End of Month)'
-const BALANCE_TITLE = 'Cash at Bank (End of Month)'
+const DELTA_TITLE = 'Cash at Bank Delta'
+const BALANCE_TITLE = 'Cash at Bank'
 const NET_TITLE = 'Net Position'
 
 export function DashboardPage() {
@@ -76,23 +77,28 @@ function Cards({ charts, netPositions, plotHeight }: {
 function CashCards({ chart, code, plotHeight }: { chart: CashDeltaChart, code: string, plotHeight: number }) {
   const tooFew = chart.months.length === 0
     && <p className="text-fg-secondary">The chart appears once there are two month ends of data.</p>
+  const latest = chart.months.at(-1)
+  const asOf = latest && asOfText(latest.month)
   return (
     <>
-      <ChartCard title={`${BALANCE_TITLE}${code}`}>
+      <ChartCard asOf={asOf} title={`${BALANCE_TITLE}${code}`}>
         <MonthTotals chart={chart} />
         {tooFew || <CashAtBankBalanceChart chart={chart} plotHeight={plotHeight} />}
       </ChartCard>
-      <ChartCard title={`${DELTA_TITLE}${code}`}>
+      <ChartCard asOf={asOf} title={`${DELTA_TITLE}${code}`}>
         {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
       </ChartCard>
     </>
   )
 }
 
-function ChartCard({ title, children }: { title: string, children: ReactNode }) {
+function ChartCard({ asOf, title, children }: { asOf?: string, title: string, children: ReactNode }) {
   return (
     <Card as="section" className="space-y-3">
-      <CardTitle as="h2">{title}</CardTitle>
+      <div>
+        <CardTitle as="h2">{title}</CardTitle>
+        {asOf && <CardDescription>{asOf}</CardDescription>}
+      </div>
       {children}
     </Card>
   )

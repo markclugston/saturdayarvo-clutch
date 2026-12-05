@@ -6,13 +6,21 @@ import { netPositions } from './testSupport'
 const box = (testId: string) => within(screen.getByTestId(testId))
 
 describe('NetPositionCard', () => {
-  it('shows the title, with no subtitle, and each box\'s month', () => {
+  it('shows the title and the last day of the month under it, with no month in the boxes', () => {
     render(<NetPositionCard position={netPositions.rise} title="Net Position" />)
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Net Position' })).toBeInTheDocument()
+    const heading = screen.getByRole('heading', { level: 2, name: 'Net Position' })
+    expect(heading.nextElementSibling).toHaveTextContent(/^As of 30 Nov 2026$/)
+    expect(heading.nextElementSibling).toHaveClass('text-fg-secondary')
     expect(screen.queryByText(/A summary of your financial position/)).not.toBeInTheDocument()
-    expect(screen.getAllByText('Nov 2026')).toHaveLength(3)
+    expect(screen.queryByText('Nov 2026')).not.toBeInTheDocument()
     expect(screen.queryByText(/As at/)).not.toBeInTheDocument()
+  })
+
+  it('uses the Assets menu icon for Total Assets', () => {
+    render(<NetPositionCard position={netPositions.rise} title="Net Position" />)
+
+    expect(screen.getByTestId('net-total-assets').querySelector('svg')).toHaveClass('lucide-gem')
   })
 
   it('lays the boxes out as the Cash at Bank boxes are: left aligned, content width', () => {
@@ -58,7 +66,7 @@ describe('NetPositionCard', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Net Position' })).toBeInTheDocument()
     expect(screen.getByText('There is no month-end data yet.')).toBeInTheDocument()
-    expect(screen.queryByText(/As at/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/As at|As of/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('net-total-assets')).not.toBeInTheDocument()
   })
 })

@@ -85,7 +85,6 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   // 049: the Net Position card leads. Last month end: the asset's $1,200 and $150 in the bank.
   await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Net Position')
   const net = card('Net Position')
-  await expect(net.getByTestId('net-total-assets')).toContainText(/\$1,350\.00[A-Z][a-z]{2} \d{4}/)
   await expect(net.getByTestId('net-total-assets')).toContainText('$1,350.00')
   await expect(net.getByTestId('net-total-assets').getByTestId('month-change')).toContainText('+$250.00+22.7% vs ')
   await expect(net.getByTestId('net-total-liabilities')).toContainText('$0.00')
@@ -98,9 +97,16 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   }
   expect(list.assets.map((item) => [item.name, item.latestValuation.value])).toEqual([['Savings', 120], ['House', 1200]])
   expect(list.totals).toEqual([{ currencyCode: 'AUD', totalValue: '1320.00' }])
-  const delta = card('Cash at Bank Delta (End of Month)')
-  const line = card('Cash at Bank (End of Month)')
+  const delta = card('Cash at Bank Delta')
+  const line = card('Cash at Bank')
   await expect(delta).toBeVisible()
+  // 051: each card is dated the last day of last month, under its title.
+  const today = new Date()
+  const lastMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0)
+  const asOf = `As of ${lastMonthEnd.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][lastMonthEnd.getMonth()]} ${lastMonthEnd.getFullYear()}`
+  for (const each of [net, line, delta]) {
+    await expect(each.locator('h2 + p')).toHaveText(asOf)
+  }
   const bars = delta.getByRole('img', { name: /\d{4}:/ })
   await expect(bars).toHaveCount(28)
 

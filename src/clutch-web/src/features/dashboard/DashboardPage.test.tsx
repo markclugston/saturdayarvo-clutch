@@ -20,6 +20,10 @@ const card = (title: string) => within(screen.getByRole('heading', { level: 2, n
 
 const cardTitles = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
 
+/** The "As of" line under each card title (051), or undefined where there is none. */
+const subtitles = () => screen.getAllByRole('heading', { level: 2 })
+  .map((heading) => heading.nextElementSibling?.tagName === 'P' ? heading.nextElementSibling.textContent : undefined)
+
 describe('DashboardPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -84,9 +88,9 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(card('Cash at Bank (End of Month) (AUD)').getByTestId('month-change'))
+    expect(card('Cash at Bank (AUD)').getByTestId('month-change'))
       .toHaveTextContent('Increase +$50.00')
-    expect(card('Cash at Bank (End of Month) (USD)').getByTestId('month-change'))
+    expect(card('Cash at Bank (USD)').getByTestId('month-change'))
       .toHaveTextContent(`Decrease ${signedAmount('-30.00', 'USD')}`)
   })
 
@@ -103,7 +107,7 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     expect(await screen.findAllByText('There are no accounts to chart yet.')).toHaveLength(2)
-    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank', 'Cash at Bank Delta'])
   })
 
   it('says there are not yet two month ends of data', async () => {
@@ -112,7 +116,7 @@ describe('DashboardPage', () => {
 
     expect(await screen.findAllByText('The chart appears once there are two month ends of data.'))
       .toHaveLength(2)
-    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank', 'Cash at Bank Delta'])
   })
 
   it('titles a single chart without a currency code', async () => {
@@ -120,7 +124,7 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank', 'Cash at Bank Delta'])
   })
 
   it('puts the line card, with the totals boxes, above the delta card', async () => {
@@ -128,11 +132,11 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    const line = card('Cash at Bank (End of Month)')
+    const line = card('Cash at Bank')
     expect(line.getByRole('img', { name: 'Jan 2024: $150.00' })).toBeInTheDocument()
     expect(line.getByTestId('last-month-total')).toBeInTheDocument()
-    expect(card('Cash at Bank Delta (End of Month)').queryByTestId('last-month-total')).not.toBeInTheDocument()
-    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
+    expect(card('Cash at Bank Delta').queryByTestId('last-month-total')).not.toBeInTheDocument()
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank', 'Cash at Bank Delta'])
   })
 
   it('gives each currency its own delta and line cards named by code', async () => {
@@ -141,12 +145,12 @@ describe('DashboardPage', () => {
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
     expect(cardTitles()).toEqual([
-      'Net Position (AUD)', 'Cash at Bank (End of Month) (AUD)', 'Cash at Bank Delta (End of Month) (AUD)',
-      'Net Position (JPY)', 'Cash at Bank (End of Month) (JPY)', 'Cash at Bank Delta (End of Month) (JPY)',
+      'Net Position (AUD)', 'Cash at Bank (AUD)', 'Cash at Bank Delta (AUD)',
+      'Net Position (JPY)', 'Cash at Bank (JPY)', 'Cash at Bank Delta (JPY)',
     ])
-    expect(card('Cash at Bank (End of Month) (AUD)').getByRole('img', { name: 'Jan 2024: $150.00' }))
+    expect(card('Cash at Bank (AUD)').getByRole('img', { name: 'Jan 2024: $150.00' }))
       .toBeInTheDocument()
-    expect(card('Cash at Bank (End of Month) (JPY)')
+    expect(card('Cash at Bank (JPY)')
       .getByText('The chart appears once there are two month ends of data.')).toBeInTheDocument()
   })
 
@@ -155,8 +159,9 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)'])
-    expect(card('Net Position').getAllByText('Nov 2026')).toHaveLength(3)
+    expect(cardTitles()).toEqual(['Net Position', 'Cash at Bank', 'Cash at Bank Delta'])
+    expect(card('Net Position').getByText('As of 30 Nov 2026')).toBeInTheDocument()
+    expect(card('Net Position').queryByText('Nov 2026')).not.toBeInTheDocument()
     expect(card('Net Position').getByTestId('net-total-assets')).toHaveTextContent('$842,317.56')
   })
 
@@ -167,7 +172,7 @@ describe('DashboardPage', () => {
     await screen.findByRole('img', { name: /Jan 2024: \+/ })
     expect(cardTitles()).toEqual([
       'Net Position (AUD)',
-      'Net Position (USD)', 'Cash at Bank (End of Month)', 'Cash at Bank Delta (End of Month)',
+      'Net Position (USD)', 'Cash at Bank', 'Cash at Bank Delta',
     ])
   })
 
@@ -177,6 +182,37 @@ describe('DashboardPage', () => {
 
     await screen.findByTestId('net-total-assets')
     expect(cardTitles()).toEqual(['Net Position'])
+  })
+
+  it('shows under each title the last day of the card\'s latest month', async () => {
+    respond([chartOf(['50.00', '-30.00'])], [netPositions.rise])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(subtitles()).toEqual(['As of 30 Nov 2026', 'As of 29 Feb 2024', 'As of 29 Feb 2024'])
+  })
+
+  it('dates each currency\'s cards from its own data', async () => {
+    respond([chartOf(['50.00']), chartOf(['1.00', '2.00', '3.00'], 'USD')])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(cardTitles()).toEqual([
+      'Net Position (AUD)', 'Cash at Bank (AUD)', 'Cash at Bank Delta (AUD)',
+      'Net Position (USD)', 'Cash at Bank (USD)', 'Cash at Bank Delta (USD)',
+    ])
+    expect(subtitles()).toEqual([
+      undefined, 'As of 31 Jan 2024', 'As of 31 Jan 2024',
+      undefined, 'As of 31 Mar 2024', 'As of 31 Mar 2024',
+    ])
+  })
+
+  it('shows no subtitle on cards without month-end data', async () => {
+    respond([])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findAllByText('There are no accounts to chart yet.')
+    expect(screen.queryByText(/As of/)).not.toBeInTheDocument()
   })
 
   it('says there is no month-end data in the Net Position card', async () => {

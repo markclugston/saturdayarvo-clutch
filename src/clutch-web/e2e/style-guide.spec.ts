@@ -808,12 +808,12 @@ async function openDashboard(page: Page) {
 }
 
 const cashBars = (page: Page) => page.locator('section section')
-  .filter({ has: page.getByRole('heading', { name: 'Cash at Bank Delta (End of Month)', exact: true }) })
+  .filter({ has: page.getByRole('heading', { name: 'Cash at Bank Delta', exact: true }) })
   .getByRole('img', { name: /\d{4}:/ })
 
 /** The balance line's points, in the card below the delta chart's (046). */
 const cashPoints = (page: Page) => page.locator('section section')
-  .filter({ has: page.getByRole('heading', { name: 'Cash at Bank (End of Month)', exact: true }) })
+  .filter({ has: page.getByRole('heading', { name: 'Cash at Bank', exact: true }) })
   .getByRole('img', { name: /\d{4}:/ })
 
 /** The badge, percentage and "vs" line of a Net Position box (049). */
@@ -919,6 +919,10 @@ const states: StateDef[] = [
       // 047: the latest month is flat (amber) and the one before is down (red).
       await expect(monthChange(page, 'last')).toContainText('No change $0.00')
       await expect(monthChange(page, 'prior')).toContainText('Decrease −$1,250.00')
+      // 051: each card's "As of" subtitle, checked for contrast in both themes.
+      const subtitles = page.locator('section section h2 + p')
+      await expect(subtitles).toHaveCount(3)
+      for (const subtitle of await subtitles.all()) await expect(subtitle).toHaveText(/^As of \d{1,2} [A-Z][a-z]{2} \d{4}$/)
     },
   },
   {

@@ -1,9 +1,9 @@
-import { ChartColumn, CreditCard, Landmark, type LucideIcon } from 'lucide-react'
-import { Card, CardTitle } from '@/components/ui/card'
+import { ChartColumn, CreditCard, Gem, type LucideIcon } from 'lucide-react'
+import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import type { NetPosition } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { ChangeBadge } from './ChangeBadge'
-import { monthText } from './monthText'
+import { asOfText, monthText } from './monthText'
 import { netPositionChange, type GoodWhen } from './netPositionChange'
 
 type Box = {
@@ -20,7 +20,7 @@ const BOXES: Box[] = [
   {
     amount: 'totalAssets',
     label: 'Total Assets',
-    Icon: Landmark,
+    Icon: Gem,
     tint: 'bg-chart-forecast-tint',
     iconTone: 'text-chart-forecast',
     goodWhen: 'up',
@@ -50,7 +50,10 @@ const BOXES: Box[] = [
 export function NetPositionCard({ position, title }: { position: NetPosition | undefined, title: string }) {
   return (
     <Card as="section" className="space-y-3" data-testid="net-position-card">
-      <CardTitle as="h2">{title}</CardTitle>
+      <div>
+        <CardTitle as="h2">{title}</CardTitle>
+        {position && <CardDescription>{asOfText(position.latest.month)}</CardDescription>}
+      </div>
       {position ? (
         <div className="flex flex-wrap gap-3">
           {BOXES.map((box) => <PositionBox box={box} key={box.testId} position={position} />)}
@@ -67,7 +70,7 @@ function PositionBox({ box, position }: { box: Box, position: NetPosition }) {
   const movement = prior && netPositionChange(latest[box.amount], prior[box.amount])
 
   return (
-    <div className={`flex min-w-0 flex-wrap items-center gap-4 rounded-card px-4 py-2 ${box.tint}`} data-testid={box.testId}>
+    <div className={`flex min-w-0 flex-wrap items-center gap-4 rounded-card px-4 py-3 ${box.tint}`} data-testid={box.testId}>
       <span aria-hidden="true" className={`flex size-11 shrink-0 items-center justify-center rounded-full bg-card ${box.iconTone}`}>
         <box.Icon className="size-6" />
       </span>
@@ -75,7 +78,6 @@ function PositionBox({ box, position }: { box: Box, position: NetPosition }) {
         <div className="min-w-0">
           <dt className="text-xs font-medium">{box.label}</dt>
           <dd className="text-2xl font-semibold break-words tabular-nums">{formatCurrencyAmount(latest[box.amount], currencyCode)}</dd>
-          <dd className="text-xs">{monthText(latest.month)}</dd>
         </div>
         {prior && movement && (
           <div>
