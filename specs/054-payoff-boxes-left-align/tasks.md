@@ -4,7 +4,7 @@ description: "Task list for Left-Aligned Payoff Boxes"
 
 # Tasks: Left-Aligned Payoff Boxes
 
-**Input**: `specs/053-payoff-boxes-left-align/` (plan.md, spec.md, contracts/payoff-boxes-layout.md, quickstart.md)
+**Input**: `specs/054-payoff-boxes-left-align/` (plan.md, spec.md, contracts/payoff-boxes-layout.md, quickstart.md)
 
 **Tests**: REQUIRED (ENG-001). Write tests first and confirm they fail before implementing.
 
@@ -35,8 +35,8 @@ No Setup or Foundational phase: plan.md adds nothing beyond the baseline.
 ## Phase 2: Completion Gates
 
 - [X] T006 Run `npm run test:e2e:integration -- mortgages.spec.ts --reporter=line` for the mortgage journey in `src/clutch-web/e2e/mortgages.spec.ts` (WEB-001)
-- [X] T007 Validate every `clutch-ui-style/references/compliance-checklist.md` item in both themes; record each in `specs/053-payoff-boxes-left-align/validation.md` (WEB-001)
-- [X] T008 Run lint, build, affected tests and `npm audit --omit=dev` per `clutch-frontend`; record results in `specs/053-payoff-boxes-left-align/validation.md` (ENG-001, WEB-001)
+- [X] T007 Validate every `clutch-ui-style/references/compliance-checklist.md` item in both themes; record each in `specs/054-payoff-boxes-left-align/validation.md` (WEB-001)
+- [X] T008 Run lint, build, affected tests and `npm audit --omit=dev` per `clutch-frontend`; record results in `specs/054-payoff-boxes-left-align/validation.md` (ENG-001, WEB-001)
 
 ---
 

@@ -1,6 +1,6 @@
 # Feature Specification: Left-Aligned Payoff Boxes
 
-**Feature Branch**: `053-payoff-boxes-left-align`
+**Feature Branch**: `054-payoff-boxes-left-align`
 
 **Created**: 2026-12-06
 

@@ -1,6 +1,6 @@
 # Implementation Plan: Left-Aligned Payoff Boxes
 
-**Branch**: `053-payoff-boxes-left-align` | **Date**: 2026-12-06 | **Spec**: [spec.md](spec.md)
+**Branch**: `054-payoff-boxes-left-align` | **Date**: 2026-12-06 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 
@@ -37,7 +37,7 @@ Post-design re-check: unchanged.
 ### Documentation (this feature)
 
 ```text
-specs/053-payoff-boxes-left-align/
+specs/054-payoff-boxes-left-align/
 ├── plan.md
 ├── quickstart.md
 ├── contracts/payoff-boxes-layout.md
