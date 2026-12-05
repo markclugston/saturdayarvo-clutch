@@ -49,7 +49,8 @@ export function AssetsPage({ onAdd, onOpen }: AssetsPageProps) {
   }
 
   return (
-    <section aria-labelledby="assets-heading" className="space-y-4">
+    // A size container, so the name cap can follow the list's width.
+    <section aria-labelledby="assets-heading" className="@container space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageHeading id="assets-heading">Assets</PageHeading>
         <Button onClick={onAdd} type="button">
@@ -86,8 +87,12 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
           <ListHead>
             <tr>
               <ListHeaderCell>Name</ListHeaderCell>
-              <ListHeaderCell>Description</ListHeaderCell>
-              <ListHeaderCell numeric>Valuation</ListHeaderCell>
+              {/* Takes the spare width, so the name column is no wider than its names. */}
+              <ListHeaderCell className="w-full">Description</ListHeaderCell>
+              <ListHeaderCell numeric>
+                {/* Valuation and actions keep a share of the list's width, so they are not squeezed. */}
+                <span className="block min-w-[18cqw]">Valuation</span>
+              </ListHeaderCell>
               <ListActionsHeader />
             </tr>
           </ListHead>
@@ -98,12 +103,17 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
                 <ListRow key={asset.isSystem ? `savings-${asset.currencyCode}` : asset.id}>
                   <ListCell>
                     <span className="flex items-center gap-2">
-                      <span className="block max-w-56 truncate font-medium" title={asset.name}>
+                      {/* The name grows until the other columns need the rest: valuation and actions (27cqw), then
+                          the description at its minimum and the padding (21rem). Never capped below 14rem. */}
+                      <span
+                        className="block max-w-[max(14rem,calc(73cqw-21rem))] truncate font-medium"
+                        title={asset.name}
+                      >
                         {asset.name}
                       </span>
                       {asset.isSystem && (
                         <>
-                          <Chip aria-hidden="true">System</Chip>
+                          <Chip aria-hidden="true" className="shrink-0 whitespace-nowrap">System</Chip>
                           <span className="sr-only">{SYSTEM_ASSET_LABEL}</span>
                         </>
                       )}
@@ -111,8 +121,11 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
                   </ListCell>
                   <ListCell>
                     {description && (
-                      <span className="block max-w-72 truncate text-fg-secondary" title={description}>
-                        {description}
+                      // At least 12rem and at most 18rem, whatever the text's length.
+                      <span className="block min-w-48 max-w-72">
+                        <span className="block w-0 min-w-full truncate text-fg-secondary" title={description}>
+                          {description}
+                        </span>
                       </span>
                     )}
                   </ListCell>
@@ -132,13 +145,13 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
                   {/* Savings is calculated from the accounts, so it offers no Edit or Delete (050 FR-006). */}
                   <ListActionsCell>
                     {!asset.isSystem && (
-                      <>
+                      <span className="flex min-w-[9cqw] justify-end">
                         <EditButton label={`Edit ${asset.name}`} onClick={() => onOpen(asset.id)} />
                         <DeleteButton
                           label={`Delete ${asset.name}`}
                           onClick={() => setPendingDelete({ id: asset.id, name: asset.name })}
                         />
-                      </>
+                      </span>
                     )}
                   </ListActionsCell>
                 </ListRow>

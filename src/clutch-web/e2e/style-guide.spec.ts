@@ -3388,3 +3388,133 @@ test.describe('Mortgages layout and motion', () => {
     })
   }
 })
+
+// 053: the name column is as wide as its names, until the description is down to its 12rem minimum.
+for (const theme of ['Light', 'Dark'] as const) {
+  const stem = 'Employee Stock Purchase Plan shares held with the Registry for the Family Trust, Grant Number '
+  const longNames = [`${stem}One 2024`, `${stem}Two 2025`].map((name) => name.padEnd(100, 's').slice(0, 100))
+  const longList = {
+    ...assetList,
+    assets: [
+      savingsRow,
+      ...longNames.map((name, index) => ({
+        ...assetList.assets[1]!, id: `550e8400-e29b-41d4-a716-44665544060${index}`, name,
+        description: 'Held for the long term. '.repeat(21).slice(0, 500),
+      })),
+    ],
+  }
+  const shortList = { ...assetList, assets: [savingsRow, ...assetList.assets.slice(2)] }
+
+  const open = async (page: Page, width: number, list: typeof assetList) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockApi(page, { theme })
+    await page.route((url) => url.pathname === '/api/assets', (route) => route.fulfill({ json: list }))
+    // The navigation is collapsed on a narrow screen, so the width is set before and kept after opening.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await gotoAccounts(page)
+    await openAssets(page)
+    await page.setViewportSize({ width, height: 900 })
+    await expectTheme(page, theme)
+    await expect(page.getByRole('row', { name: /^Total AUD/ })).toBeAttached()
+    await settle(page)
+  }
+  const measure = (name: Locator) => name.evaluate((element) => ({
+    width: element.getBoundingClientRect().width,
+    height: element.getBoundingClientRect().height,
+    cut: element.scrollWidth > element.clientWidth,
+    overflow: getComputedStyle(element).textOverflow,
+  }))
+  const expectRowsIntact = async (page: Page, name: string) => {
+    const row = page.getByTitle(name, { exact: true }).locator('xpath=ancestor::tr')
+    const valuation = row.getByRole('cell').nth(2).locator('span').first()
+    expect((await valuation.boundingBox())!.height).toBeLessThan(30)
+    expect(await row.getByRole('cell').nth(2).evaluate((element) => getComputedStyle(element).textAlign)).toBe('right')
+    const edit = (await row.getByRole('button', { name: /^Edit / }).boundingBox())!
+    const remove = (await row.getByRole('button', { name: /^Delete / }).boundingBox())!
+    expect(Math.abs(edit.y - remove.y)).toBeLessThan(1)
+    expect(remove.x).toBeGreaterThan(edit.x)
+  }
+  /** The name column is its padding and its widest name (with any label): spare width goes elsewhere. */
+  const expectNameColumnFits = async (page: Page, names: string[]) => {
+    const content = await Promise.all(names.map((name) => page.getByTitle(name, { exact: true }).evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      const label = element.nextElementSibling
+      return range.getBoundingClientRect().width + (label ? label.getBoundingClientRect().width + 8 : 0)
+    })))
+    const cell = page.getByTitle(names[0]!, { exact: true }).locator('xpath=ancestor::td')
+    expect((await cell.boundingBox())!.width - Math.max(...content)).toBeLessThan(28)
+  }
+  const expectSystemLabel = async (page: Page) => {
+    const name = (await page.getByTitle('Savings', { exact: true }).boundingBox())!
+    const label = (await page.getByRole('table').getByText('System', { exact: true }).boundingBox())!
+    expect(label.height).toBeLessThan(30)
+    expect(label.x).toBeGreaterThanOrEqual(name.x + name.width)
+    expect(label.x - (name.x + name.width)).toBeLessThan(12)
+    expect(Math.abs((label.y + label.height / 2) - (name.y + name.height / 2))).toBeLessThan(2)
+    expect((await measure(page.getByTitle('Savings', { exact: true }))).cut).toBe(false)
+  }
+
+  test(`assets long names are shown in full at 1920 px [${theme}]`, async ({ page }) => {
+    await open(page, 1920, longList)
+
+    for (const name of longNames) {
+      expect(name).toHaveLength(100)
+      const box = await measure(page.getByTitle(name, { exact: true }))
+      expect(box.cut).toBe(false)
+      expect(box.height).toBeLessThan(30)
+      await expectRowsIntact(page, name)
+      await expect(page.getByRole('button', { name: `Delete ${name}`, exact: true })).toBeInViewport({ ratio: 1 })
+    }
+    await expectNameColumnFits(page, [...longNames, 'Savings'])
+    await expectSystemLabel(page)
+    await expectNoHorizontalScroll(page)
+  })
+
+  test(`assets long names grow until the description is at its minimum at 1280 px [${theme}]`, async ({ page }) => {
+    await open(page, 1280, longList)
+
+    for (const name of longNames) {
+      const box = await measure(page.getByTitle(name, { exact: true }))
+      expect(box.width).toBeGreaterThan(260)
+      expect(box.cut).toBe(true)
+      await expectRowsIntact(page, name)
+    }
+    const description = page.getByTitle(longList.assets[1]!.description!, { exact: true }).first()
+    expect((await measure(description)).width).toBeGreaterThanOrEqual(191.5)
+    const region = page.locator('div[role="region"][aria-label="Assets"]')
+    expect(await region.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+    await expectSystemLabel(page)
+  })
+
+  for (const width of [1024, 320]) {
+    test(`assets long names keep at least their old width on one line at ${width} px [${theme}]`, async ({ page }) => {
+      await open(page, width, longList)
+
+      for (const name of longNames) {
+        const box = await measure(page.getByTitle(name, { exact: true }))
+        expect(box.width).toBeGreaterThanOrEqual(223.5)
+        expect(box.height).toBeLessThan(30)
+        expect(box.cut).toBe(true)
+        expect(box.overflow).toBe('ellipsis')
+        await expectRowsIntact(page, name)
+      }
+      await expectSystemLabel(page)
+      await expectNoHorizontalScroll(page)
+    })
+  }
+
+  for (const width of [1024, 1920]) {
+    test(`assets short names keep the actions in view without sideways scroll at ${width} px [${theme}]`, async ({ page }) => {
+      await open(page, width, shortList)
+
+      const region = page.locator('div[role="region"][aria-label="Assets"]')
+      expect(await region.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+      await expectRowsIntact(page, 'Car')
+      await expectNameColumnFits(page, ['Savings', 'Car', 'Shares'])
+      await expect(page.getByRole('button', { name: 'Delete Car' })).toBeInViewport({ ratio: 1 })
+      await expectSystemLabel(page)
+      await expectNoHorizontalScroll(page)
+    })
+  }
+}

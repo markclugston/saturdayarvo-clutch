@@ -123,6 +123,27 @@ describe('AssetsPage', () => {
     expect(screen.getByTitle('House')).toHaveClass('truncate')
   })
 
+  it('caps a name by the list width and gives the spare width to the description', async () => {
+    render()
+    await table()
+
+    expect(screen.getByRole('columnheader', { name: 'Description' })).toHaveClass('w-full')
+    expect(screen.getByRole('columnheader', { name: 'Name' })).not.toHaveClass('w-full')
+    const name = screen.getByTitle('House')
+    expect(name).toHaveTextContent('House')
+    expect(name).toHaveClass('block', 'max-w-[max(14rem,calc(73cqw-21rem))]', 'truncate', 'font-medium')
+    expect(screen.getByTitle('Family home').parentElement).toHaveClass('min-w-48', 'max-w-72')
+  })
+
+  it('keeps the System label whole beside the Savings name', async () => {
+    render()
+    await table()
+
+    const chip = within(rowOf('Savings')).getByText('System')
+    expect(chip).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(chip.parentElement).toContainElement(screen.getByTitle('Savings'))
+  })
+
   it('ends with one total row per currency, in the order returned', async () => {
     vi.mocked(listAssets).mockResolvedValue({
       ...assetList,
