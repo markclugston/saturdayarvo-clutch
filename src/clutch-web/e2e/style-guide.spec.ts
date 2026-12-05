@@ -2187,6 +2187,16 @@ async function calloutProblems(values: Locator) {
 
 const payoffBoxValues = (page: Page) => timelineGroup(page).locator('[data-slot="payoff-box"] dd')
 const payoffTimeline = (page: Page) => timelineGroup(page).getByRole('figure', { name: 'Payoff Timeline' })
+// The payoff boxes and their row, in whole pixels.
+const payoffBoxLayout = (page: Page) =>
+  timelineGroup(page).locator('[data-slot="payoff-box"]').evaluateAll((boxes) => {
+    const edges = (element: Element) => {
+      const { left, right, top, width } = element.getBoundingClientRect()
+      return { left: Math.round(left), right: Math.round(right), top: Math.round(top), width: Math.round(width) }
+    }
+    const row = boxes[0]!.parentElement!
+    return { row: edges(row), container: edges(row.parentElement!), boxes: boxes.map(edges) }
+  })
 
 for (const theme of ['Light', 'Dark'] as const) {
   // 043 SC-002, SC-005: the whole card ahead and behind schedule, with axe, at both widths.
@@ -2200,10 +2210,24 @@ for (const theme of ['Light', 'Dark'] as const) {
       await expectNoViolations(page)
       await expect(timelineGroup(page)).toHaveScreenshot(`mortgages-burndown-card-${name}-${theme}.png`)
 
+      // 053: one row of equal-width boxes from the left, a gap apart, spare space on the right.
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await settle(page)
+      const wide = await payoffBoxLayout(page)
+      expect(new Set(wide.boxes.map((box) => box.top)).size).toBe(1)
+      expect(wide.boxes.map((box, index) => box.left - (wide.boxes[index - 1]?.right ?? wide.row.left)))
+        .toEqual([0, 12, 12])
+      expect(new Set(wide.boxes.map((box) => box.width)).size).toBe(1)
+      expect(wide.container.right - wide.boxes[2]!.right).toBeGreaterThan(12)
+
       // Tall enough for the whole card, so the screenshot is not clipped by the panel's scroll.
       await page.setViewportSize({ width: 320, height: 1600 })
       await settle(page)
       expect(await calloutProblems(values)).toEqual([])
+      // 053: stacked boxes each start at the left, at one width.
+      const narrow = await payoffBoxLayout(page)
+      expect(narrow.boxes.map((box) => box.left)).toEqual([narrow.row.left, narrow.row.left, narrow.row.left])
+      expect(new Set(narrow.boxes.map((box) => box.width)).size).toBe(1)
       // No box lets a figure spill past its edge.
       expect(await timelineGroup(page).locator('[data-slot="payoff-box"]').evaluateAll((boxes) =>
         boxes.filter((box) => box.scrollWidth > box.clientWidth).length)).toBe(0)
