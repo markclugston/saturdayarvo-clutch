@@ -123,13 +123,17 @@ describe('PayoffBoxes', () => {
     expect(cells[5]).toHaveClass('text-lg', 'font-semibold')
   })
 
-  it('colours the "earlier" line green and stacks on narrow screens (FR-002, FR-014)', () => {
+  it('colours the "earlier" line green and groups equal-width boxes from the left (FR-001..003)', () => {
     const { container } = render(<PayoffBoxes {...withForecast} summary={ahead} />)
 
     expect(container.querySelectorAll('dd')[1]).toHaveClass('text-chart-actual-text')
-    expect(container.firstElementChild).toHaveClass('grid', 'md:grid-cols-[minmax(0,16rem)_minmax(0,16rem)_auto]', 'md:justify-between')
-    for (const list of Array.from(container.querySelectorAll('dl'))) {
-      expect(list.closest('[data-slot="payoff-box"]')).toHaveClass('rounded-card', 'bg-chart-panel')
+    expect(container.firstElementChild).toHaveClass('grid', 'gap-3', 'lg:w-fit', 'lg:grid-cols-3')
+    expect(container.firstElementChild).not.toHaveClass('md:justify-between')
+    const rendered = Array.from(container.querySelectorAll('[data-slot="payoff-box"]'))
+    expect(rendered).toHaveLength(3)
+    for (const box of rendered) {
+      expect(box).toHaveClass('rounded-card', 'bg-chart-panel')
+      expect(box).not.toHaveClass('md:flex-nowrap')
     }
   })
 })

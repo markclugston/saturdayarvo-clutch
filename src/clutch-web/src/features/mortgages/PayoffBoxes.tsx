@@ -24,13 +24,12 @@ type BoxProps = {
   detail: string
   detailClassName?: string
   valueClassName?: string
-  className?: string
 }
 
-function Box({ icon: Icon, tint, label, value, detail, detailClassName, valueClassName, className }: BoxProps) {
+function Box({ icon: Icon, tint, label, value, detail, detailClassName, valueClassName }: BoxProps) {
   return (
     // The figures move below the badge where a box is too narrow to hold them beside it.
-    <div className={cn('flex min-w-0 flex-wrap items-center gap-4 rounded-card bg-chart-panel p-4', className)} data-slot="payoff-box">
+    <div className="flex min-w-0 flex-wrap items-center gap-4 rounded-card bg-chart-panel p-4" data-slot="payoff-box">
       <span
         aria-hidden="true"
         className={cn('flex size-11 shrink-0 items-center justify-center rounded-full', BADGE_CLASSES[tint])}
@@ -59,7 +58,8 @@ type PayoffBoxesProps = {
 export function PayoffBoxes({ summary, terms, currencyCode }: PayoffBoxesProps) {
   const payment = terms && currencyCode ? `${formatCurrencyAmount(terms.payment, currencyCode)} Repayment` : NOT_AVAILABLE
   return (
-    <div className="grid gap-3 md:grid-cols-[minmax(0,16rem)_minmax(0,16rem)_auto] md:justify-between">
+    // In columns, every box takes the width of the widest.
+    <div className="grid gap-3 lg:w-fit lg:grid-cols-3">
       <Box
         detail={earlierText(summary)}
         detailClassName="font-semibold text-chart-actual-text"
@@ -76,9 +76,6 @@ export function PayoffBoxes({ summary, terms, currencyCode }: PayoffBoxesProps) 
         value={savedAmountText(summary?.interestSavedCents)}
       />
       <Box
-        // In columns it is wider than the others where needed, so the icon stays beside the figures. Stacked on a
-        // narrow screen, the figures wrap below the icon as in the other boxes.
-        className="md:flex-nowrap"
         detail={payment}
         // The rate and the payment are equally important, so they share one size.
         detailClassName="text-lg font-semibold md:whitespace-nowrap"
