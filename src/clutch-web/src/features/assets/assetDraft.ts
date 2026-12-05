@@ -3,7 +3,10 @@ import { parseDate } from '@/features/mortgages/repaymentDates'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { nameKey } from '@/lib/nameKey'
 import { trimLikeServer } from '@/lib/serverText'
-import { AssetValueSchema, type AssetDetail, type AssetInput, type Currency } from '@/lib/api/schemas'
+import {
+  AssetValueSchema, type AssetDetail, type AssetInput, type CashFlowRulesInput, type Currency,
+} from '@/lib/api/schemas'
+import { incomeDescriptionErrors } from './assetCashFlowRules'
 
 const MAX_NAME = 100
 const MAX_DESCRIPTION = 500
@@ -22,9 +25,13 @@ export type AssetDraft = {
   /** '' until a currency is chosen. */
   currencyCode: string
   valuations: ValuationDraft[]
+  /** The cash flow rules; '' for no account. Only a change of a stored asset sends them. */
+  incomeAccountId: string
+  expenseAccountId: string
+  incomeDescriptions: string[]
 }
 
-/** Messages keyed `name`, `description`, `currencyCode`, `valuations`, `{rowKey}.value`, `{rowKey}.date`. */
+/** Messages keyed `name`, `description`, `currencyCode`, `valuations`, `{rowKey}.value`, `{rowKey}.date`, and by the server's names for the cash flow rule fields. */
 export type AssetDraftErrors = Record<string, string>
 
 export type CurrencyPrecision = Pick<Currency, 'code' | 'minorUnits'>
@@ -37,7 +44,10 @@ function nextKey(): string {
 }
 
 export function emptyAssetDraft(): AssetDraft {
-  return { name: '', description: '', currencyCode: '', valuations: [] }
+  return {
+    name: '', description: '', currencyCode: '', valuations: [],
+    incomeAccountId: '', expenseAccountId: '', incomeDescriptions: [],
+  }
 }
 
 export function assetToDraft(asset: AssetDetail): AssetDraft {
@@ -51,6 +61,9 @@ export function assetToDraft(asset: AssetDetail): AssetDraft {
       value: String(valuation.value),
       date: valuation.valuationDate,
     })),
+    incomeAccountId: asset.incomeAccountId ?? '',
+    expenseAccountId: asset.expenseAccountId ?? '',
+    incomeDescriptions: asset.incomeDescriptions,
   }
 }
 
@@ -70,7 +83,11 @@ export function draftsEqual(left: AssetDraft, right: AssetDraft): boolean {
   if (left.name !== right.name
     || left.description !== right.description
     || left.currencyCode !== right.currencyCode
-    || left.valuations.length !== right.valuations.length) {
+    || left.valuations.length !== right.valuations.length
+    || left.incomeAccountId !== right.incomeAccountId
+    || left.expenseAccountId !== right.expenseAccountId
+    || left.incomeDescriptions.length !== right.incomeDescriptions.length
+    || left.incomeDescriptions.some((description, index) => description !== right.incomeDescriptions[index])) {
     return false
   }
   const others = newestFirst(right.valuations)
@@ -155,6 +172,8 @@ export function validateAssetDraft(
     add('valuations', 'Add at least one valuation')
   }
 
+  Object.assign(errors, incomeDescriptionErrors(draft.incomeDescriptions))
+
   const seen = new Set<string>()
   const usedTwice = new Set<string>()
   for (const row of draft.valuations) {
@@ -192,6 +211,20 @@ export function validateNewValuation(
     result.date = dateError
   }
   return result
+}
+
+/**
+ * The rules to send with a change. An account that the loaded list lacks is sent as none; while
+ * there is no list the stored ids are sent unchanged.
+ */
+export function draftRules(draft: AssetDraft, accounts?: readonly { id: string }[]): CashFlowRulesInput {
+  const link = (id: string) =>
+    id !== '' && (!accounts || accounts.some((account) => account.id === id)) ? id : null
+  return {
+    incomeAccountId: link(draft.incomeAccountId),
+    expenseAccountId: link(draft.expenseAccountId),
+    incomeDescriptions: draft.incomeDescriptions,
+  }
 }
 
 /** `rowKeys[i]` is the screen row that became `valuations[i]`. Call only on a valid draft. */

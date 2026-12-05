@@ -25,7 +25,7 @@ const REASONS = {
   defaultPalette: 'default palette colour, use a design token',
   legacyToken: 'retired shadcn token, use a design token',
   radius: 'non-token radius, use rounded-chip, rounded-control, rounded-card, rounded-panel or rounded-full',
-  border: 'no borders on layout containers, use hairline-t or hairline-b',
+  border: 'no borders on layout containers, use a hairline utility',
   ring: 'use focus-ring for focus indication',
   shadow: 'only shadow-float is allowed',
   darkColour: 'colour tokens switch by theme, do not use dark: for colour',

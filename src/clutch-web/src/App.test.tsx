@@ -117,6 +117,7 @@ vi.mock('@/features/accounts/AccountDetails', () => ({
 
 vi.mock('@/features/accounts/api', () => ({
   getAccount: vi.fn(),
+  getAccounts: vi.fn(async () => []),
   getCurrencies: vi.fn(),
 }))
 
@@ -907,6 +908,7 @@ describe('session loading', () => {
         asset: {
           id: assetId, name: 'House', description: null, currencyCode: 'AUD',
           valuations: [{ id: editId, value: 100, valuationDate: '2026-01-01' }],
+          incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
         },
       })
       vi.mocked(getEditStatus).mockResolvedValue({

@@ -97,6 +97,40 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Navigation(asset => asset.Valuations)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
+            // NO ACTION: SQL Server refuses two cascading keys to one parent, so account delete
+            // clears the links itself (specs/053-asset-account-links/research.md R1).
+            entity.HasOne<Account>()
+                .WithMany()
+                .HasForeignKey(asset => asset.IncomeAccountId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Account>()
+                .WithMany()
+                .HasForeignKey(asset => asset.ExpenseAccountId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasMany(asset => asset.IncomeDescriptions)
+                .WithOne()
+                .HasForeignKey(description => description.AssetId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(asset => asset.IncomeDescriptions)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        builder.Entity<AssetIncomeDescription>(entity =>
+        {
+            entity.ToTable("AssetIncomeDescriptions");
+            entity.HasKey(description => description.Id);
+            entity.Property(description => description.Id).ValueGeneratedNever();
+            entity.Property(description => description.Description)
+                .HasMaxLength(AssetIncomeDescription.MaximumLength)
+                .IsRequired();
+            entity.Property(description => description.DescriptionKey)
+                .HasMaxLength(AssetIncomeDescription.MaximumLength)
+                .UseCollation("Latin1_General_100_BIN2")
+                .IsRequired();
+            entity.HasIndex(description => new { description.AssetId, description.DescriptionKey })
+                .IsUnique();
+            entity.HasIndex(description => new { description.AssetId, description.Position })
+                .IsUnique();
         });
 
         builder.Entity<AssetValuation>(entity =>

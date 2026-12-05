@@ -8,6 +8,7 @@ import {
   type AssetDetail,
   type AssetInput,
   type AssetList,
+  type CashFlowRulesInput,
   type EditLease,
   type EditStatus,
 } from '@/lib/api/schemas'
@@ -42,7 +43,11 @@ export function getEditStatus(assetId: string, editId?: string, signal?: AbortSi
   )
 }
 
-export function saveAsset(assetId: string, editId: string, input: AssetInput): Promise<AssetDetail> {
+export function saveAsset(
+  assetId: string,
+  editId: string,
+  input: AssetInput & CashFlowRulesInput,
+): Promise<AssetDetail> {
   return apiRequest(assetPathOf(assetId), AssetDetailSchema, {
     method: 'PUT',
     body: JSON.stringify({ ...input, editId }),

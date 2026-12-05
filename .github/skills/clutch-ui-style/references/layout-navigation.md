@@ -6,7 +6,7 @@ Implementation: `app-shell.tsx`, `side-nav.tsx`, `content-panel.tsx`, `card.tsx`
 ## 2. Layout model
 
 - Three nested surfaces: canvas (shell and navigation), content panel, cards; controls sit on `raised`. Each step is one tone change, applied by the primitives.
-- Layout containers (navigation, panels, cards, table regions) MUST NOT have borders or divider lines. Exceptions are the `hairline-t` / `hairline-b` utilities inside a card, and focus rings.
+- Layout containers (navigation, panels, cards, table regions) MUST NOT have borders or divider lines. Exceptions, all inside a card, are the `hairline-t` / `hairline-b` utilities, `hairline-l` as the divider between side-by-side regions (nearest usage: `features/assets/CashFlowRules.tsx`), and focus rings. The `hairline` outline is only for a box that holds controls (`components/ui/tag-field.tsx`).
 - Shadows are for floating elements only (popovers, dragged items, dialogs, toasts) and use `shadow-float`. Static panels MUST NOT have shadows.
 
 ## 3. Navigation

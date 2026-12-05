@@ -4,7 +4,13 @@ using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Domain.Assets;
 
-public sealed record AssetAuditDetails(string Name, string? Description, string CurrencyCode);
+public sealed record AssetAuditDetails(
+    string Name,
+    string? Description,
+    string CurrencyCode,
+    Guid? IncomeAccountId = null,
+    Guid? ExpenseAccountId = null,
+    IReadOnlyList<string>? IncomeDescriptions = null);
 
 public sealed record AssetAuditValuation(decimal Value, DateOnly ValuationDate);
 
@@ -35,6 +41,12 @@ public static class AssetAuditText
         AppendChange(text, "Description", before.Description, after.Description);
         AppendValuations(text, "Valuations added", added, after.CurrencyCode);
         AppendValuations(text, "Valuations removed", removed, before.CurrencyCode);
+        AppendChange(text, "Income account", before.IncomeAccountId?.ToString(), after.IncomeAccountId?.ToString());
+        AppendChange(text, "Expense account", before.ExpenseAccountId?.ToString(), after.ExpenseAccountId?.ToString());
+        var old = before.IncomeDescriptions ?? [];
+        var current = after.IncomeDescriptions ?? [];
+        AppendDescriptions(text, "Income descriptions added", Missing(current, old));
+        AppendDescriptions(text, "Income descriptions removed", Missing(old, current));
         return text.ToString();
     }
 
@@ -69,6 +81,23 @@ public static class AssetAuditText
             text.Append(
                 CultureInfo.InvariantCulture,
                 $" {label} changed from {before ?? "(none)"} to {after ?? "(none)"}.");
+        }
+    }
+
+    // Compared by NameKey, as uniqueness is: a change of letter case alone changes no rule.
+    private static List<string> Missing(IReadOnlyList<string> from, IReadOnlyList<string> other)
+    {
+        var keys = other.Select(NameKey.For).ToHashSet(StringComparer.Ordinal);
+        return from.Where(description => !keys.Contains(NameKey.For(description))).ToList();
+    }
+
+    private static void AppendDescriptions(StringBuilder text, string label, List<string> descriptions)
+    {
+        if (descriptions.Count > 0)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" {label}: ");
+            text.AppendJoin("; ", descriptions);
+            text.Append('.');
         }
     }
 

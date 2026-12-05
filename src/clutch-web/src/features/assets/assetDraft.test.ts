@@ -3,6 +3,7 @@ import nameSamples from '@/test/assetNameSamples.json'
 import {
   addValuation,
   assetToDraft,
+  draftRules,
   draftsEqual,
   draftToInput,
   emptyAssetDraft,
@@ -49,6 +50,7 @@ describe('asset draft', () => {
     const value = assetToDraft({
       id: 'a', name: 'House', description: null, currencyCode: 'AUD',
       valuations: [{ id: 'v', value: 999999999999.99, valuationDate: '2026-01-01' }],
+      incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
     })
 
     expect(value).toMatchObject({
@@ -169,6 +171,7 @@ describe('asset draft', () => {
       assetToDraft({
         id: 'a', name: 'House', description: null, currencyCode: 'AUD',
         valuations: [{ id: 'v', value: 10, valuationDate: '2026-01-01' }],
+        incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
       }),
       '20.5',
       '2026-02-01',
@@ -186,6 +189,23 @@ describe('asset draft', () => {
       ],
     })
     expect(rowKeys).toEqual(value.valuations.map((row) => row.key))
+  })
+
+  it('carries the cash flow rules, dropping an account the loaded list lacks', () => {
+    const value = assetToDraft({
+      id: 'a', name: 'House', description: null, currencyCode: 'AUD', valuations: [],
+      incomeAccountId: 'in', expenseAccountId: 'out', incomeDescriptions: ['Rent'],
+    })
+
+    expect(draftRules(value, [{ id: 'in' }])).toEqual({
+      incomeAccountId: 'in', expenseAccountId: null, incomeDescriptions: ['Rent'],
+    })
+    expect(draftRules(value)).toEqual({
+      incomeAccountId: 'in', expenseAccountId: 'out', incomeDescriptions: ['Rent'],
+    })
+    expect(draftsEqual(value, { ...value, incomeDescriptions: ['Rent'] })).toBe(true)
+    expect(draftsEqual(value, { ...value, incomeDescriptions: [] })).toBe(false)
+    expect(draftsEqual(value, { ...value, expenseAccountId: '' })).toBe(false)
   })
 
   it('maps server errors back to the row they name', () => {

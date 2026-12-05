@@ -23,6 +23,9 @@ const detail = {
   description: null,
   currencyCode: 'AUD',
   valuations: [{ id: editId, value: 100, valuationDate: '2026-01-01' }],
+  incomeAccountId: null,
+  expenseAccountId: null,
+  incomeDescriptions: [],
 }
 const input = {
   name: 'House',
@@ -30,6 +33,7 @@ const input = {
   currencyCode: 'AUD',
   valuations: [{ value: 100, valuationDate: '2026-01-01' }],
 }
+const update = { ...input, incomeAccountId: editId, expenseAccountId: null, incomeDescriptions: ['Rent'] }
 const expiresAtUtc = '2026-11-27T12:05:00+00:00'
 
 afterEach(() => {
@@ -157,12 +161,12 @@ describe('asset clients', () => {
   it('saves with the edit id', async () => {
     const fetchMock = stubFetch(() => Response.json(detail))
 
-    await saveAsset(assetId, editId, input)
+    await saveAsset(assetId, editId, update)
 
     const request = sent(fetchMock)
     expect(request).toMatchObject({ path: `/api/assets/${assetId}`, csrf: 'token' })
     expect(request.init.method).toBe('PUT')
-    expect(JSON.parse(String(request.init.body))).toEqual({ ...input, editId })
+    expect(JSON.parse(String(request.init.body))).toEqual({ ...update, editId })
   })
 
   it.each(['AssetEditEnded', 'AssetEditExpired', 'AssetEditChanged'])(
@@ -170,7 +174,7 @@ describe('asset clients', () => {
     async (code) => {
       stubFetch(coded(409, code))
 
-      const error = await saveAsset(assetId, editId, input).catch((caught: unknown) => caught)
+      const error = await saveAsset(assetId, editId, update).catch((caught: unknown) => caught)
 
       expect(assetErrorCode(error)).toBe(code)
     },

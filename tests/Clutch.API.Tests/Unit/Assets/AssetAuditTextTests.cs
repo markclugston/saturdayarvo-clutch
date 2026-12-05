@@ -75,6 +75,34 @@ public sealed class AssetAuditTextTests
     }
 
     [Fact]
+    public void Updated_lists_changed_accounts_and_added_and_removed_income_descriptions()
+    {
+        var income = Guid.NewGuid();
+        var expense = Guid.NewGuid();
+
+        var text = AssetAuditText.Updated(
+            AssetId,
+            new AssetAuditDetails("House", null, "AUD", null, expense, ["Rent", "Bond"]),
+            new AssetAuditDetails("House", null, "AUD", income, null, ["RENT", "Parking", "Storage"]),
+            [],
+            []);
+
+        Assert.Equal(
+            $"Asset {AssetId} was updated. Income account changed from (none) to {income}. "
+            + $"Expense account changed from {expense} to (none). "
+            + "Income descriptions added: Parking; Storage. Income descriptions removed: Bond.",
+            text);
+    }
+
+    [Fact]
+    public void Updated_leaves_out_unchanged_rules()
+    {
+        var details = new AssetAuditDetails("House", null, "AUD", Guid.NewGuid(), Guid.NewGuid(), ["Rent"]);
+
+        Assert.Equal($"Asset {AssetId} was updated.", AssetAuditText.Updated(AssetId, details, details, [], []));
+    }
+
+    [Fact]
     public void Deleted_lists_the_currency_and_every_removed_valuation()
     {
         var text = AssetAuditText.Deleted(

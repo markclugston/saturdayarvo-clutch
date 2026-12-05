@@ -32,6 +32,33 @@ public sealed class AssetWrongTypeTests(SqlServerFixture fixture)
         Assert.Equal("House", Assert.Single((await ListAsync(client)).Assets).Name);
     }
 
+    // The rule fields are read on a change only (053).
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData("""{"incomeAccountId":5}""", "incomeAccountId", Text)]
+    [InlineData("""{"expenseAccountId":{}}""", "expenseAccountId", Text)]
+    [InlineData("""{"incomeDescriptions":"rent"}""", "incomeDescriptions", List)]
+    [InlineData("""{"incomeDescriptions":["a",7]}""", "incomeDescriptions[1]", Text)]
+    public async Task A_wrong_typed_cash_flow_rule_is_named_on_change_and_not_read_on_add(
+        string json,
+        string field,
+        string message)
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var existing = await CreateAsync(client, Body());
+
+        using var change = await SendRawAsync(client, HttpMethod.Put, $"/api/assets/{existing.Id}", json);
+        using var add = await SendRawAsync(
+            client,
+            HttpMethod.Post,
+            "/api/assets",
+            """{"name":"Other","currencyCode":"AUD","valuations":[{"value":1,"valuationDate":"2026-01-01"}],"""
+            + json[1..]);
+
+        await AssertWrongTypesAsync(change, (field, message));
+        Assert.Equal(System.Net.HttpStatusCode.Created, add.StatusCode);
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task Every_wrong_typed_value_is_named_in_one_response()

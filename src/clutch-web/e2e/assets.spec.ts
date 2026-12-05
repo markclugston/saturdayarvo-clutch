@@ -13,6 +13,9 @@ type Asset = {
   description: string | null
   currencyCode: string
   valuations: Valuation[]
+  incomeAccountId: string | null
+  expenseAccountId: string | null
+  incomeDescriptions: string[]
 }
 type Input = Omit<Asset, 'id' | 'valuations'> & {
   valuations: Array<{ id?: string; value: number; valuationDate: string }>
@@ -28,6 +31,11 @@ const currencies = [
   { code: 'USD', name: 'US Dollar', minorUnits: 2, amountFormats: [format] },
 ]
 
+const accounts = [
+  { id: '550e8400-e29b-41d4-a716-446655449001', description: 'Rental Income', currencyCode: 'AUD' },
+  { id: '550e8400-e29b-41d4-a716-446655449002', description: 'home loan', currencyCode: 'USD' },
+]
+
 function asset(name: string, currencyCode: string, ...valuations: Array<[number, string]>): Asset {
   return {
     id: uuid(),
@@ -35,6 +43,9 @@ function asset(name: string, currencyCode: string, ...valuations: Array<[number,
     description: null,
     currencyCode,
     valuations: valuations.map(([value, valuationDate]) => ({ id: uuid(), value, valuationDate })),
+    incomeAccountId: null,
+    expenseAccountId: null,
+    incomeDescriptions: [],
   }
 }
 
@@ -81,13 +92,16 @@ async function mockApi(page: Page, assets: Asset[] = []) {
       description: input.description,
       currencyCode: input.currencyCode,
       valuations: input.valuations.map((item) => ({ ...item, id: item.id ?? uuid() })),
+      incomeAccountId: input.incomeAccountId ?? null,
+      expenseAccountId: input.expenseAccountId ?? null,
+      incomeDescriptions: input.incomeDescriptions ?? [],
     })
 
     if (path === '/api/security/session') return route.fulfill({ json: { id: 'browser-user', roles: [] } })
     if (path === '/api/security/csrf-token') return route.fulfill({ json: { requestToken: 'test-token' } })
     if (path === '/api/preferences/navigation') return route.fulfill({ json: { state: 'Unpinned' } })
     if (path === '/api/preferences/theme') return route.fulfill({ json: { mode: 'Light' } })
-    if (path === '/api/accounts') return route.fulfill({ json: [] })
+    if (path === '/api/accounts') return route.fulfill({ json: accounts })
     if (path === '/api/currencies') return route.fulfill({ json: currencies })
     if (method !== 'GET') register.writes.push(`${method} ${path}`)
     if (path === '/api/assets' && method === 'GET') return route.fulfill({ json: listOf(register.assets) })
@@ -378,4 +392,72 @@ test('deletes an asset only once confirmed, and its total drops', async ({ page 
   await expect(total(page, 'AUD')).toContainText('$12,000.00')
   await expect(page.getByText('Car was deleted.')).toBeVisible()
   await expect(page).toHaveURL(/\/assets$/)
+})
+
+// 053 quickstart.md "Browser" scenarios 1 to 5.
+const openEdit = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: `Edit ${name}`, exact: true }).click()
+  await expect(field(page, 'Income Account')).toBeEnabled()
+}
+const description = (page: Page) => page.getByRole('textbox', { name: 'Income Description(s)' })
+const removeButtons = (page: Page) => page.getByRole('button', { name: /^Remove / })
+const note = (page: Page) => page.getByText('All repayments or transfers to this account')
+
+test('cash flow rules are saved, kept on reopening, discarded on Cancel and cleared with None', async ({ page }) => {
+  const register = await mockApi(page, [asset('Flat', 'AUD', [500000, '2026-01-01'])])
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+
+  const order = await page.locator('h2').allInnerTexts()
+  expect(order).toEqual(['Cash Flow Rules', 'Valuations'])
+  const top = async (name: string) => (await heading(page, name).boundingBox())!.y
+  expect((await field(page, 'Description').boundingBox())!.y).toBeLessThan(await top('Cash Flow Rules'))
+  for (const name of ['Income Account', 'Expense Account']) {
+    await expect(field(page, name).locator('option')).toHaveText(['None', 'home loan (USD)', 'Rental Income (AUD)'])
+  }
+
+  for (const text of ['Rent', 'Rental', 'Gympie', 'Tenant']) {
+    await description(page).fill(text)
+    await description(page).press('Enter')
+  }
+  await page.getByRole('button', { name: 'Remove Rental' }).click()
+  await field(page, 'Income Account').selectOption({ label: 'Rental Income (AUD)' })
+  await field(page, 'Expense Account').selectOption({ label: 'home loan (USD)' })
+  await expect(note(page)).toBeVisible()
+  expect(register.writes.filter((write) => write.startsWith('PUT'))).toHaveLength(0)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(heading(page, 'Assets')).toBeVisible()
+
+  await openEdit(page, 'Flat')
+  await expect(field(page, 'Income Account')).toHaveValue(accounts[0]!.id)
+  await expect(field(page, 'Expense Account')).toHaveValue(accounts[1]!.id)
+  await expect(removeButtons(page)).toHaveCount(3)
+
+  await page.getByRole('button', { name: 'Remove Gympie' }).click()
+  await field(page, 'Income Account').selectOption('')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await discardDialog(page).getByRole('button', { name: 'Discard Changes' }).click()
+  await openEdit(page, 'Flat')
+  await expect(removeButtons(page)).toHaveCount(3)
+  await expect(field(page, 'Income Account')).toHaveValue(accounts[0]!.id)
+
+  await field(page, 'Expense Account').selectOption({ label: 'None' })
+  await expect(note(page)).toBeHidden()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(heading(page, 'Assets')).toBeVisible()
+  expect(register.assets[0]!.expenseAccountId).toBeNull()
+  expect(register.assets[0]!.incomeDescriptions).toEqual(['Rent', 'Gympie', 'Tenant'])
+})
+
+test('the cash flow panels sit side by side and stack on a narrow screen', async ({ page }) => {
+  await mockApi(page, [asset('Flat', 'AUD', [500000, '2026-01-01'])])
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+  const box = async (name: string) => (await heading(page, name).boundingBox())!
+
+  expect((await box('Income')).y).toBe((await box('Expenses')).y)
+
+  await page.setViewportSize({ width: 375, height: 800 })
+  expect((await box('Expenses')).y).toBeGreaterThan((await description(page).boundingBox())!.y)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

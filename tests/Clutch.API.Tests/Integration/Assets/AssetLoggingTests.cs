@@ -52,6 +52,49 @@ public sealed class AssetLoggingTests(SqlServerFixture fixture)
         });
     }
 
+    // 053: income descriptions are user data.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Saving_and_refusing_cash_flow_rules_logs_no_descriptions()
+    {
+        var provider = new CapturingLoggerProvider();
+        using var factory = fixture.Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(provider)));
+        using var client = await SignedInClientAsync(factory);
+        var created = await CreateAsync(client, Body());
+        var saved = await SaveRulesAsync(client, created, incomeDescriptions: "Wombat rent");
+        var lease = await LeaseAsync(client, created.Id);
+        var outcomes = new ConcurrentQueue<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Name == "clutch.asset.save.outcomes")
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+            outcomes.Enqueue((string)tags.ToArray().Single(tag => tag.Key == "outcome").Value!));
+        listener.Start();
+
+        using var invalid = await SaveAsync(client, created.Id, RulesBody(
+            saved, lease.EditId, incomeDescriptions: ["Numbat", "NUMBAT"]));
+        using var unknown = await SaveAsync(client, created.Id, RulesBody(
+            saved, lease.EditId, Guid.NewGuid(), null, "Quokka"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        // A refused rule is measured as an invalid save, whichever check refused it.
+        Assert.Equal(["invalid", "invalid"], outcomes);
+        Assert.Contains(provider.Entries, entry => entry.Text.Contains(created.Id.ToString()));
+        Assert.All(provider.Entries, entry =>
+        {
+            Assert.DoesNotContain("Wombat", entry.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Numbat", entry.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Quokka", entry.Text, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task Logs_carry_asset_ids_and_never_names_descriptions_or_values()
