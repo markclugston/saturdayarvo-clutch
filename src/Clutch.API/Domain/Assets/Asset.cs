@@ -9,6 +9,10 @@ public sealed class Asset
     public const int MaximumIncomeAccounts = 5;
     public const int MaximumExpenseAccounts = 5;
 
+    // Shared by income and expense account descriptions (specs/057-expense-descriptions/data-model.md).
+    public const int MaximumAccountDescriptions = 5;
+    public const int MaximumAccountDescriptionLength = 100;
+
     private readonly List<AssetValuation> valuations = [];
     private readonly List<AssetIncomeAccount> incomeAccounts = [];
     private readonly List<AssetExpenseAccount> expenseAccounts = [];
@@ -80,11 +84,11 @@ public sealed class Asset
                 (entry, position) => new AssetIncomeAccount(Id, entry.AccountId, position, entry.Descriptions)));
         }
 
-        if (!OrderedExpenseAccounts().Select(entry => entry.AccountId).SequenceEqual(rules.ExpenseAccountIds))
+        if (!SameExpenseAccounts(rules.ExpenseAccounts))
         {
             expenseAccounts.Clear();
-            expenseAccounts.AddRange(rules.ExpenseAccountIds.Select(
-                (accountId, position) => new AssetExpenseAccount(Id, accountId, position)));
+            expenseAccounts.AddRange(rules.ExpenseAccounts.Select(
+                (entry, position) => new AssetExpenseAccount(Id, entry.AccountId, position, entry.Descriptions)));
         }
     }
 
@@ -97,6 +101,14 @@ public sealed class Asset
     private bool SameIncomeAccounts(IReadOnlyList<ValidIncomeAccount> entries)
     {
         var stored = OrderedIncomeAccounts();
+        return stored.Count == entries.Count
+            && stored.Zip(entries).All(pair => pair.First.AccountId == pair.Second.AccountId
+                && pair.First.OrderedDescriptions().SequenceEqual(pair.Second.Descriptions, StringComparer.Ordinal));
+    }
+
+    private bool SameExpenseAccounts(IReadOnlyList<ValidExpenseAccount> entries)
+    {
+        var stored = OrderedExpenseAccounts();
         return stored.Count == entries.Count
             && stored.Zip(entries).All(pair => pair.First.AccountId == pair.Second.AccountId
                 && pair.First.OrderedDescriptions().SequenceEqual(pair.Second.Descriptions, StringComparer.Ordinal));

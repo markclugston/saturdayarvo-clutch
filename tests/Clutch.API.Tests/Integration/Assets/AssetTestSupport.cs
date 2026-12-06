@@ -54,7 +54,7 @@ internal static class AssetTestSupport
 
     public sealed record IncomeDto(Guid AccountId, List<string> Descriptions);
 
-    public sealed record ExpenseDto(Guid AccountId);
+    public sealed record ExpenseDto(Guid AccountId, List<string> Descriptions);
 
     public sealed record LeaseDto(
         Guid EditId,
@@ -128,7 +128,8 @@ internal static class AssetTestSupport
     public static object Income(object? accountId, params string[] descriptions) =>
         new { accountId, descriptions };
 
-    public static object Expense(object? accountId) => new { accountId };
+    public static object Expense(object? accountId, params string[] descriptions) =>
+        new { accountId, descriptions };
 
     // A change that also sends the cash flow rules, keeping the asset as it is.
     public static object RulesBody(

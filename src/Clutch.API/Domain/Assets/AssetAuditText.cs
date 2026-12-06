@@ -8,10 +8,10 @@ public sealed record AssetAuditDetails(
     string Name,
     string? Description,
     string CurrencyCode,
-    IReadOnlyList<AssetAuditIncomeAccount>? IncomeAccounts = null,
-    IReadOnlyList<Guid>? ExpenseAccountIds = null);
+    IReadOnlyList<AssetAuditAccount>? IncomeAccounts = null,
+    IReadOnlyList<AssetAuditAccount>? ExpenseAccounts = null);
 
-public sealed record AssetAuditIncomeAccount(Guid AccountId, IReadOnlyList<string> Descriptions);
+public sealed record AssetAuditAccount(Guid AccountId, IReadOnlyList<string> Descriptions);
 
 public sealed record AssetAuditValuation(decimal Value, DateOnly ValuationDate);
 
@@ -49,11 +49,13 @@ public static class AssetAuditText
             "Income accounts",
             AccountList(oldIncome.Select(entry => entry.AccountId)),
             AccountList(currentIncome.Select(entry => entry.AccountId)));
+        var oldExpense = before.ExpenseAccounts ?? [];
+        var currentExpense = after.ExpenseAccounts ?? [];
         AppendChange(
             text,
             "Expense accounts",
-            AccountList(before.ExpenseAccountIds ?? []),
-            AccountList(after.ExpenseAccountIds ?? []));
+            AccountList(oldExpense.Select(entry => entry.AccountId)),
+            AccountList(currentExpense.Select(entry => entry.AccountId)));
         // Descriptions are compared per account id: an account is at most once in a list.
         foreach (var entry in currentIncome)
         {
@@ -69,6 +71,22 @@ public static class AssetAuditText
                 text,
                 $"Income descriptions removed for account {entry.AccountId}",
                 Missing(entry.Descriptions, DescriptionsOf(currentIncome, entry.AccountId)));
+        }
+
+        foreach (var entry in currentExpense)
+        {
+            AppendDescriptions(
+                text,
+                $"Expense descriptions added for account {entry.AccountId}",
+                Missing(entry.Descriptions, DescriptionsOf(oldExpense, entry.AccountId)));
+        }
+
+        foreach (var entry in oldExpense)
+        {
+            AppendDescriptions(
+                text,
+                $"Expense descriptions removed for account {entry.AccountId}",
+                Missing(entry.Descriptions, DescriptionsOf(currentExpense, entry.AccountId)));
         }
 
         return text.ToString();
@@ -115,7 +133,7 @@ public static class AssetAuditText
     }
 
     private static IReadOnlyList<string> DescriptionsOf(
-        IReadOnlyList<AssetAuditIncomeAccount> entries,
+        IReadOnlyList<AssetAuditAccount> entries,
         Guid accountId) =>
         entries.FirstOrDefault(entry => entry.AccountId == accountId)?.Descriptions ?? [];
 

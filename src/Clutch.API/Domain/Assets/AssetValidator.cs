@@ -9,9 +9,11 @@ public sealed record ValuationCandidate(string? Id, decimal? Value, string? Valu
 // A null entry is one the body sent as null.
 public sealed record CashFlowRulesCandidate(
     IReadOnlyList<IncomeAccountCandidate?> IncomeAccounts,
-    IReadOnlyList<string?> ExpenseAccountIds);
+    IReadOnlyList<ExpenseAccountCandidate?> ExpenseAccounts);
 
 public sealed record IncomeAccountCandidate(string? AccountId, IReadOnlyList<string?> Descriptions);
+
+public sealed record ExpenseAccountCandidate(string? AccountId, IReadOnlyList<string?> Descriptions);
 
 // The cash flow rules are null on create, which does not read them.
 public sealed record AssetCandidate(
@@ -25,9 +27,11 @@ public sealed record ValidValuation(Guid? Id, decimal Value, DateOnly ValuationD
 
 public sealed record ValidCashFlowRules(
     IReadOnlyList<ValidIncomeAccount> IncomeAccounts,
-    IReadOnlyList<Guid> ExpenseAccountIds);
+    IReadOnlyList<ValidExpenseAccount> ExpenseAccounts);
 
 public sealed record ValidIncomeAccount(Guid AccountId, IReadOnlyList<string> Descriptions);
+
+public sealed record ValidExpenseAccount(Guid AccountId, IReadOnlyList<string> Descriptions);
 
 public sealed record ValidAsset(
     string Name,
@@ -127,7 +131,7 @@ public static class AssetValidator
         Dictionary<string, string> errors) =>
         new(
             ValidateIncomeAccounts(candidate.IncomeAccounts, errors),
-            ValidateExpenseAccounts(candidate.ExpenseAccountIds, errors));
+            ValidateExpenseAccounts(candidate.ExpenseAccounts, errors));
 
     private static List<ValidIncomeAccount> ValidateIncomeAccounts(
         IReadOnlyList<IncomeAccountCandidate?> entries,
@@ -156,23 +160,27 @@ public static class AssetValidator
         return valid;
     }
 
-    private static List<Guid> ValidateExpenseAccounts(
-        IReadOnlyList<string?> accountIds,
+    private static List<ValidExpenseAccount> ValidateExpenseAccounts(
+        IReadOnlyList<ExpenseAccountCandidate?> entries,
         Dictionary<string, string> errors)
     {
-        var valid = new List<Guid>();
-        if (accountIds.Count > Asset.MaximumExpenseAccounts)
+        var valid = new List<ValidExpenseAccount>();
+        if (entries.Count > Asset.MaximumExpenseAccounts)
         {
             errors["expenseAccounts"] = "Add up to 5 expense accounts";
             return valid;
         }
 
         var seen = new HashSet<Guid>();
-        for (var index = 0; index < accountIds.Count; index++)
+        for (var index = 0; index < entries.Count; index++)
         {
-            if (ValidateAccountId(accountIds[index], $"expenseAccounts[{index}].accountId", seen, errors) is { } id)
+            var prefix = $"expenseAccounts[{index}]";
+            var accountId = ValidateAccountId(entries[index]?.AccountId, $"{prefix}.accountId", seen, errors);
+            var descriptions = ValidateDescriptions(
+                entries[index]?.Descriptions ?? [], $"{prefix}.descriptions", errors);
+            if (accountId is { } id)
             {
-                valid.Add(id);
+                valid.Add(new ValidExpenseAccount(id, descriptions));
             }
         }
 
@@ -215,7 +223,7 @@ public static class AssetValidator
         Dictionary<string, string> errors)
     {
         var valid = new List<string>();
-        if (values.Count > AssetIncomeAccount.MaximumDescriptions)
+        if (values.Count > Asset.MaximumAccountDescriptions)
         {
             errors[listKey] = "Add up to 5 descriptions per account";
             return valid;
@@ -230,7 +238,7 @@ public static class AssetValidator
             {
                 errors[key] = "Enter a description";
             }
-            else if (trimmed.Length > AssetIncomeAccountDescription.MaximumLength)
+            else if (trimmed.Length > Asset.MaximumAccountDescriptionLength)
             {
                 errors[key] = "Enter a description of up to 100 characters";
             }

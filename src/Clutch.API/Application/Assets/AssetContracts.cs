@@ -28,7 +28,7 @@ public sealed record AssetListResponse(
 
 public sealed record IncomeAccountResponse(Guid AccountId, IReadOnlyList<string> Descriptions);
 
-public sealed record ExpenseAccountResponse(Guid AccountId);
+public sealed record ExpenseAccountResponse(Guid AccountId, IReadOnlyList<string> Descriptions);
 
 public sealed record AssetDetailResponse(
     Guid Id,
@@ -56,7 +56,7 @@ public sealed record AssetDetailResponse(
                 .Select(entry => new IncomeAccountResponse(entry.AccountId, entry.OrderedDescriptions()))
                 .ToList(),
             asset.OrderedExpenseAccounts()
-                .Select(entry => new ExpenseAccountResponse(entry.AccountId))
+                .Select(entry => new ExpenseAccountResponse(entry.AccountId, entry.OrderedDescriptions()))
                 .ToList());
 }
 

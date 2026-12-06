@@ -820,7 +820,7 @@ describe('cash flow rules on the page', () => {
 
     expect(await onList()).toBeInTheDocument()
     expect(saveAsset).toHaveBeenCalledWith(assetId, editId, expect.objectContaining({
-      incomeAccounts: [{ accountId, descriptions: ['Rent'] }], expenseAccounts: [{ accountId: otherId }],
+      incomeAccounts: [{ accountId, descriptions: ['Rent'] }], expenseAccounts: [{ accountId: otherId, descriptions: [] }],
     }))
   })
 
@@ -835,6 +835,45 @@ describe('cash flow rules on the page', () => {
 
     expect(await onList()).toBeInTheDocument()
     expect(saveAsset).not.toHaveBeenCalled()
+  })
+
+  it('discards expense description changes on Cancel, after the usual prompt', async () => {
+    const user = setup()
+    await openRules({ expenseAccounts: [{ accountId, descriptions: ['Fuel'] }] })
+    expect(dirty()).toBe('false')
+
+    await user.click(screen.getByRole('button', { name: 'Remove Fuel' }))
+    expect(dirty()).toBe('true')
+    await user.click(button('Cancel'))
+    await user.click(await screen.findByRole('button', { name: 'Discard Changes' }))
+
+    expect(await onList()).toBeInTheDocument()
+    expect(saveAsset).not.toHaveBeenCalled()
+  })
+
+  it('shows server errors on expense descriptions, keeping them with an entry that moves', async () => {
+    vi.mocked(saveAsset).mockRejectedValue(refusal(400, undefined, {
+      errors: {
+        'expenseAccounts[1].descriptions': ['Expense list refused'],
+        'expenseAccounts[1].descriptions[0]': ['Expense entry refused'],
+      },
+    }))
+    const user = setup()
+    await openRules({
+      expenseAccounts: [{ accountId, descriptions: [] }, { accountId: otherId, descriptions: ['Fuel'] }],
+    })
+
+    await user.click(save())
+
+    expect(await screen.findByText('Expense list refused')).toBeInTheDocument()
+    expect(screen.getByText('Fuel: Expense entry refused')).toBeInTheDocument()
+    await waitFor(() => expect(button('Remove Expense Account 1')).toBeEnabled())
+    await user.click(button('Remove Expense Account 1'))
+
+    expect(screen.getByText('Expense list refused')).toBeInTheDocument()
+    expect(screen.getByText('Fuel: Expense entry refused')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove Fuel' }))
+    expect(screen.queryByText('Fuel: Expense entry refused')).not.toBeInTheDocument()
   })
 
   it('asks for an account on an entry without one, sending nothing', async () => {
@@ -862,7 +901,7 @@ describe('cash flow rules on the page', () => {
     const user = setup()
     await openRules({
       incomeAccounts: [{ accountId, descriptions: [] }, { accountId: otherId, descriptions: ['Rent'] }],
-      expenseAccounts: [{ accountId }],
+      expenseAccounts: [{ accountId, descriptions: [] }],
     })
 
     await user.click(save())

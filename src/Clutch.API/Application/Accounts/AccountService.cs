@@ -186,7 +186,7 @@ public sealed class AccountService(
                         .SetProperty(mortgage => mortgage.Version, mortgage => mortgage.Version + 1),
                     cancellationToken);
 
-                // Asset links, and an income link's descriptions, go with the account through the
+                // Asset links, and each link's descriptions, go with the account through the
                 // database cascade (specs/056-asset-multiple-accounts/research.md R1).
                 dbContext.Audits.Add(new Audit(
                     ownerUserId,

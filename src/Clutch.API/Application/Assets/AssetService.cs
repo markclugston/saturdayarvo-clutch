@@ -135,6 +135,7 @@ public sealed class AssetService(
             .Include(item => item.IncomeAccounts)
             .ThenInclude(entry => entry.Descriptions)
             .Include(item => item.ExpenseAccounts)
+            .ThenInclude(entry => entry.Descriptions)
             .AsSplitQuery()
             .SingleOrDefaultAsync(
                 item => item.Id == assetId && item.OwnerUserId == ownerUserId,
@@ -268,6 +269,7 @@ public sealed class AssetService(
                     .Include(item => item.IncomeAccounts)
                     .ThenInclude(entry => entry.Descriptions)
                     .Include(item => item.ExpenseAccounts)
+                    .ThenInclude(entry => entry.Descriptions)
                     .AsSplitQuery()
                     .SingleAsync(item => item.Id == assetId, cancellationToken);
                 var diff = AssetValuationDiff.Compare(asset.Valuations, valid.Valuations);
@@ -459,7 +461,8 @@ public sealed class AssetService(
         }
 
         var incomeIds = rules.IncomeAccounts.Select(entry => entry.AccountId).ToList();
-        var submitted = incomeIds.Concat(rules.ExpenseAccountIds).Distinct().ToList();
+        var expenseIds = rules.ExpenseAccounts.Select(entry => entry.AccountId).ToList();
+        var submitted = incomeIds.Concat(expenseIds).Distinct().ToList();
         if (submitted.Count == 0)
         {
             return;
@@ -467,7 +470,7 @@ public sealed class AssetService(
 
         var owned = await accountService.GetOwnedIdsAsync(ownerUserId, submitted, cancellationToken);
         AddUnowned("incomeAccounts", incomeIds, owned, errors);
-        AddUnowned("expenseAccounts", rules.ExpenseAccountIds, owned, errors);
+        AddUnowned("expenseAccounts", expenseIds, owned, errors);
     }
 
     private static void AddUnowned(
@@ -536,9 +539,11 @@ public sealed class AssetService(
             asset.Description,
             asset.CurrencyCode,
             asset.OrderedIncomeAccounts()
-                .Select(entry => new AssetAuditIncomeAccount(entry.AccountId, entry.OrderedDescriptions()))
+                .Select(entry => new AssetAuditAccount(entry.AccountId, entry.OrderedDescriptions()))
                 .ToList(),
-            asset.OrderedExpenseAccounts().Select(entry => entry.AccountId).ToList());
+            asset.OrderedExpenseAccounts()
+                .Select(entry => new AssetAuditAccount(entry.AccountId, entry.OrderedDescriptions()))
+                .ToList());
 
     private static List<AssetAuditValuation> AuditValuations(IEnumerable<AssetValuation> valuations) =>
         valuations

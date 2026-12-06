@@ -14,13 +14,14 @@ import { trimLikeServer } from '@/lib/serverText'
 import { MAX_ACCOUNTS, newDescriptionError } from './assetCashFlowRules'
 import {
   newExpenseAccount, newIncomeAccount,
-  type AssetDraft, type AssetDraftErrors, type ExpenseAccountDraft, type IncomeAccountDraft,
+  type AccountDraft, type AssetDraft, type AssetDraftErrors,
 } from './assetDraft'
 
 export const ACCOUNTS_FAILED_MESSAGE = 'Your accounts could not be loaded. Stored account links are unchanged.'
 export const MATCHING_HELP = 'A transaction matches when its description contains any entry, ignoring letter case.'
 export const EXPENSE_NOTE =
-  'All repayments or transfers to these accounts will automatically be treated as expenses for this asset.'
+  'All repayments or transfers to these accounts will automatically be treated as expenses for this asset, '
+  + 'except if a description is provided. Then only matching transactions will be treated as expenses.'
 
 /**
  * The user's accounts in the order the lists offer them. Undefined until fetched by this page: a
@@ -59,9 +60,9 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
   const listed = (id: string) => (accounts?.some((account) => account.id === id) ? id : '')
 
   // The controls both panels share: the entries' selects, Remove, Add and the limit note.
-  function panel<Entry extends ExpenseAccountDraft>({
+  function panel({
     kind, label, list, entries, create, change, children,
-  }: PanelOptions<Entry>) {
+  }: PanelOptions) {
     const full = entries.length >= MAX_ACCOUNTS
     const listName = `${label.toLowerCase()}s`
     const listKey = kind === 'income' ? 'incomeAccounts' : 'expenseAccounts'
@@ -69,7 +70,7 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
     const addId = `asset-${kind}-account-add`
     const limitId = `asset-${kind}-account-limit`
     const listErrorId = `asset-${kind}-accounts-error`
-    const replace = (index: number, entry: Entry) =>
+    const replace = (index: number, entry: AccountDraft) =>
       change(entries.map((current, other) => (other === index ? entry : current)))
 
     function add() {
@@ -159,7 +160,7 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
             title="Income"
             tone="success"
           />
-          {panel<IncomeAccountDraft>({
+          {panel({
             kind: 'income',
             label: 'Income Account',
             list: 'incomeAccounts',
@@ -167,7 +168,7 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
             create: newIncomeAccount,
             change: (incomeAccounts) => onChange({ ...draft, incomeAccounts }),
             children: (entry, index, change) => (
-              <IncomeDescriptions entry={entry} errors={errors} index={index} onChange={change} />
+              <AccountDescriptions entry={entry} errors={errors} index={index} kind="income" onChange={change} />
             ),
           })}
         </div>
@@ -178,13 +179,16 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
             title="Expenses"
             tone="danger"
           />
-          {panel<ExpenseAccountDraft>({
+          {panel({
             kind: 'expense',
             label: 'Expense Account',
             list: 'expenseAccounts',
             entries: draft.expenseAccounts,
             create: newExpenseAccount,
             change: (expenseAccounts) => onChange({ ...draft, expenseAccounts }),
+            children: (entry, index, change) => (
+              <AccountDescriptions entry={entry} errors={errors} index={index} kind="expense" onChange={change} />
+            ),
           })}
         </div>
       </fieldset>
@@ -192,27 +196,34 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
   )
 }
 
-type PanelOptions<Entry> = {
+type PanelOptions = {
   kind: 'income' | 'expense'
   label: 'Income Account' | 'Expense Account'
   list: 'incomeAccounts' | 'expenseAccounts'
-  entries: Entry[]
-  create: () => Entry
-  change: (entries: Entry[]) => void
+  entries: AccountDraft[]
+  create: () => AccountDraft
+  change: (entries: AccountDraft[]) => void
   /** What an entry shows below its account. */
-  children?: (entry: Entry, index: number, change: (entry: Entry) => void) => ReactNode
+  children?: (entry: AccountDraft, index: number, change: (entry: AccountDraft) => void) => ReactNode
 }
 
-/** One income account's descriptions. */
-function IncomeDescriptions({ entry, index, errors, onChange }: {
-  entry: IncomeAccountDraft
+const DESCRIPTION_TEXT = {
+  income: { name: 'Income', list: 'incomeAccounts', help: 'income' },
+  expense: { name: 'Expense', list: 'expenseAccounts', help: 'expenses' },
+} as const
+
+/** One account's descriptions, the same for both panels; only the wording, ids and error keys differ. */
+function AccountDescriptions({ kind, entry, index, errors, onChange }: {
+  kind: 'income' | 'expense'
+  entry: AccountDraft
   index: number
   errors: AssetDraftErrors
-  onChange: (entry: IncomeAccountDraft) => void
+  onChange: (entry: AccountDraft) => void
 }) {
   const [entryError, setEntryError] = useState<string>()
-  const id = `asset-income-description-${index}`
-  const key = `incomeAccounts[${index}].descriptions`
+  const text = DESCRIPTION_TEXT[kind]
+  const id = `asset-${kind}-description-${index}`
+  const key = `${text.list}[${index}].descriptions`
   const listError = entryError ?? errors[key]
   const entryMessages = entry.descriptions.flatMap((_, item) =>
     (errors[`${key}[${item}]`] ? [{ item, message: errors[`${key}[${item}]`] }] : []))
@@ -231,9 +242,9 @@ function IncomeDescriptions({ entry, index, errors, onChange }: {
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-1">
-        <label className="text-sm font-medium" htmlFor={id}>Income Description(s)</label>
+        <label className="text-sm font-medium" htmlFor={id}>{text.name} Description(s)</label>
         <Tooltip content={MATCHING_HELP}>
-          <Button aria-label="About Income Description(s)" size="icon" type="button" variant="tertiary">
+          <Button aria-label={`About ${text.name} Description(s)`} size="icon" type="button" variant="tertiary">
             <Info aria-hidden="true" />
           </Button>
         </Tooltip>
@@ -258,7 +269,7 @@ function IncomeDescriptions({ entry, index, errors, onChange }: {
         </ErrorMessage>
       ))}
       <p className="text-xs text-fg-secondary" id={`${id}-help`}>
-        Transactions containing any of these descriptions will be considered income for this asset.
+        Transactions containing any of these descriptions will be considered {text.help} for this asset.
       </p>
     </div>
   )

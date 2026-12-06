@@ -2,8 +2,6 @@ namespace Clutch.API.Domain.Assets;
 
 public sealed class AssetIncomeAccountDescription
 {
-    public const int MaximumLength = 100;
-
     private AssetIncomeAccountDescription()
     {
     }

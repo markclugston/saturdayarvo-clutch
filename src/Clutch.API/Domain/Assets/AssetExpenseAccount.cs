@@ -3,16 +3,20 @@ namespace Clutch.API.Domain.Assets;
 // Immutable: a changed list replaces the asset's rows.
 public sealed class AssetExpenseAccount
 {
+    private readonly List<AssetExpenseAccountDescription> descriptions = [];
+
     private AssetExpenseAccount()
     {
     }
 
-    public AssetExpenseAccount(Guid assetId, Guid accountId, int position)
+    public AssetExpenseAccount(Guid assetId, Guid accountId, int position, IEnumerable<string> descriptionTexts)
     {
         Id = Guid.NewGuid();
         AssetId = assetId;
         AccountId = accountId;
         Position = position;
+        descriptions.AddRange(descriptionTexts.Select(
+            (description, index) => new AssetExpenseAccountDescription(Id, description, index)));
     }
 
     public Guid Id { get; private set; }
@@ -23,4 +27,10 @@ public sealed class AssetExpenseAccount
 
     /// <summary>The order of entry, from 0.</summary>
     public int Position { get; private set; }
+
+    /// <summary>In no particular order: <see cref="OrderedDescriptions"/> sorts them.</summary>
+    public IReadOnlyList<AssetExpenseAccountDescription> Descriptions => descriptions;
+
+    public IReadOnlyList<string> OrderedDescriptions() =>
+        descriptions.OrderBy(item => item.Position).Select(item => item.Description).ToList();
 }

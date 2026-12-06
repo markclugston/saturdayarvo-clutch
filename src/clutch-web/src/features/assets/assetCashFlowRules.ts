@@ -26,6 +26,8 @@ export function cashFlowRuleErrors({ incomeAccounts, expenseAccounts }: CashFlow
     errors.expenseAccounts = 'Add up to 5 expense accounts'
   } else {
     accountErrors(expenseAccounts, 'expenseAccounts', errors)
+    expenseAccounts.forEach((entry, index) =>
+      Object.assign(errors, descriptionErrors(entry.descriptions, `expenseAccounts[${index}].descriptions`)))
   }
   return errors
 }

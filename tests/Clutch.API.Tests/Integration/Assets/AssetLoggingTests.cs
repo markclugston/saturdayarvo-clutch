@@ -52,7 +52,7 @@ public sealed class AssetLoggingTests(SqlServerFixture fixture)
         });
     }
 
-    // 053: income descriptions are user data.
+    // 053, 057: income and expense descriptions are user data.
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task Saving_and_refusing_cash_flow_rules_logs_no_descriptions()
@@ -63,7 +63,7 @@ public sealed class AssetLoggingTests(SqlServerFixture fixture)
         using var client = await SignedInClientAsync(factory);
         var created = await CreateAsync(client, Body());
         var accountId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client);
-        var saved = await SaveRulesAsync(client, created, [Income(accountId, "Wombat rent")], [Expense(accountId)]);
+        var saved = await SaveRulesAsync(client, created, [Income(accountId, "Wombat rent")], [Expense(accountId, "Bandicoot fuel")]);
         var lease = await LeaseAsync(client, created.Id);
         var outcomes = new ConcurrentQueue<string>();
         using var listener = new MeterListener();
@@ -83,16 +83,22 @@ public sealed class AssetLoggingTests(SqlServerFixture fixture)
         using var unknown = await SaveAsync(client, created.Id, RulesBody(
             saved, lease.EditId, [Income(Guid.NewGuid(), "Quokka")]));
 
+        using var invalidExpense = await SaveAsync(client, created.Id, RulesBody(
+            saved, lease.EditId, null, [Expense(accountId, "Potoroo", "POTOROO")]));
+
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidExpense.StatusCode);
         // A refused rule is measured as an invalid save, whichever check refused it.
-        Assert.Equal(["invalid", "invalid"], outcomes);
+        Assert.Equal(["invalid", "invalid", "invalid"], outcomes);
         Assert.Contains(provider.Entries, entry => entry.Text.Contains(created.Id.ToString()));
         Assert.All(provider.Entries, entry =>
         {
             Assert.DoesNotContain("Wombat", entry.Text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Numbat", entry.Text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Quokka", entry.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Bandicoot", entry.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Potoroo", entry.Text, StringComparison.OrdinalIgnoreCase);
         });
     }
 

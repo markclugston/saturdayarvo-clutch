@@ -282,6 +282,11 @@ export const AssetListSchema = z.object({
   totals: z.array(CurrencyTotalSchema),
 })
 
+const AccountRuleSchema = z.object({
+  accountId: z.uuid(),
+  descriptions: z.array(z.string().min(1).max(100)).max(5),
+})
+
 export const AssetDetailSchema = z.object({
   id: z.uuid(),
   name: z.string().min(1).max(100),
@@ -289,11 +294,8 @@ export const AssetDetailSchema = z.object({
   currencyCode: CurrencyCodeSchema,
   valuations: z.array(ValuationSchema),
   /** Both lists, and each account's descriptions, are in the order they were entered. */
-  incomeAccounts: z.array(z.object({
-    accountId: z.uuid(),
-    descriptions: z.array(z.string().min(1).max(100)).max(5),
-  })).max(5),
-  expenseAccounts: z.array(z.object({ accountId: z.uuid() })).max(5),
+  incomeAccounts: z.array(AccountRuleSchema).max(5),
+  expenseAccounts: z.array(AccountRuleSchema).max(5),
 })
 
 /** The cash flow rules a change of an asset sends; a new asset has none. */

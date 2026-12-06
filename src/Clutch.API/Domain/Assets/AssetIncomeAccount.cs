@@ -3,8 +3,6 @@ namespace Clutch.API.Domain.Assets;
 // Immutable: a changed list replaces the asset's rows.
 public sealed class AssetIncomeAccount
 {
-    public const int MaximumDescriptions = 5;
-
     private readonly List<AssetIncomeAccountDescription> descriptions = [];
 
     private AssetIncomeAccount()

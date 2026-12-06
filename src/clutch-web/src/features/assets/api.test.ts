@@ -32,7 +32,7 @@ const input = {
   currencyCode: 'AUD',
   valuations: [{ value: 100, valuationDate: '2026-01-01' }],
 }
-const update = { ...input, incomeAccounts: [{ accountId: editId, descriptions: ['Rent'] }], expenseAccounts: [] }
+const update = { ...input, incomeAccounts: [{ accountId: editId, descriptions: ['Rent'] }], expenseAccounts: [{ accountId: editId, descriptions: ['Fuel', 'Tolls'] }] }
 const expiresAtUtc = '2026-11-27T12:05:00+00:00'
 
 afterEach(() => {

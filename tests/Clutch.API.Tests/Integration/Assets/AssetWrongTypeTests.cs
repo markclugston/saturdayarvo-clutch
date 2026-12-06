@@ -43,6 +43,8 @@ public sealed class AssetWrongTypeTests(SqlServerFixture fixture)
     [InlineData("""{"expenseAccounts":{}}""", "expenseAccounts", List)]
     [InlineData("""{"expenseAccounts":["a"]}""", "expenseAccounts[0]", Item)]
     [InlineData("""{"expenseAccounts":[{"accountId":{}}]}""", "expenseAccounts[0].accountId", Text)]
+    [InlineData("""{"expenseAccounts":[{"descriptions":"fuel"}]}""", "expenseAccounts[0].descriptions", List)]
+    [InlineData("""{"expenseAccounts":[{"descriptions":["a",7]}]}""", "expenseAccounts[0].descriptions[1]", Text)]
     public async Task A_wrong_typed_cash_flow_rule_is_named_on_change_and_not_read_on_add(
         string json,
         string field,

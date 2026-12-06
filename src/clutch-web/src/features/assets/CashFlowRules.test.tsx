@@ -47,12 +47,18 @@ function Host({ initial, disabled = false, errors = {} }: {
 const stored = (rules: Partial<AssetDraft> = {}): AssetDraft => ({ ...assetToDraft(detail), ...rules })
 const income = (...entries: Array<[string, string[]?]>) =>
   entries.map(([accountId, descriptions]) => newIncomeAccount(accountId, descriptions))
-const expense = (...ids: string[]) => ids.map((accountId) => newExpenseAccount(accountId))
+const expense = (...entries: Array<string | [string, string[]]>) =>
+  entries.map((item) => (typeof item === 'string' ? newExpenseAccount(item) : newExpenseAccount(item[0], item[1])))
 
 const button = (name: string) => screen.getByRole('button', { name })
 const select = (name: string) => screen.getByRole('combobox', { name })
 const group = (n: number) => within(screen.getByRole('group', { name: `Income Entry ${n}` }))
 const entry = (n = 1) => group(n).getByRole('textbox', { name: 'Income Description(s)' })
+const expenseGroup = (n: number) => within(screen.getByRole('group', { name: `Expense Entry ${n}` }))
+const expenseEntry = (n = 1) => expenseGroup(n).getByRole('textbox', { name: 'Expense Description(s)' })
+const expenseChips = (n = 1) => expenseGroup(n)
+  .queryAllByRole('button', { name: /^Remove (?!Expense Account)/ })
+  .map((chip) => chip.getAttribute('aria-label'))
 const chips = (n = 1) => group(n)
   .queryAllByRole('button', { name: /^Remove (?!Income Account)/ })
   .map((chip) => chip.getAttribute('aria-label'))
@@ -127,6 +133,89 @@ describe('CashFlowRules', () => {
     await user.selectOptions(select('Income Account 1'), id(2))
 
     expect(sent().incomeAccounts).toEqual([{ accountId: id(2), descriptions: ['Rent'] }])
+  })
+
+  it('keeps each expense account\'s descriptions to itself, allowing the same one under two', async () => {
+    const user = await show({ expenseAccounts: expense(id(1), id(2)) })
+    await loaded()
+
+    await user.type(expenseEntry(1), '  Fuel  {Enter}')
+    await user.type(expenseEntry(1), 'Tolls{Enter}')
+    await user.type(expenseEntry(2), 'fuel{Enter}')
+
+    expect(expenseChips(1)).toEqual(['Remove Fuel', 'Remove Tolls'])
+    expect(expenseChips(2)).toEqual(['Remove fuel'])
+    expect(sent().expenseAccounts).toEqual([
+      { accountId: id(1), descriptions: ['Fuel', 'Tolls'] },
+      { accountId: id(2), descriptions: ['fuel'] },
+    ])
+  })
+
+  it('keeps the expense descriptions when the account changes', async () => {
+    const user = await show({ expenseAccounts: expense([id(1), ['Fuel']]) })
+    await loaded()
+
+    await user.selectOptions(select('Expense Account 1'), id(2))
+
+    expect(sent().expenseAccounts).toEqual([{ accountId: id(2), descriptions: ['Fuel'] }])
+  })
+
+  it('removes an expense description chip and an entry with its descriptions', async () => {
+    const user = await show({ expenseAccounts: expense([id(1), ['Fuel', 'Tolls']], [id(2), ['Rates']]) })
+    await loaded()
+
+    await user.click(expenseGroup(1).getByRole('button', { name: 'Remove Fuel' }))
+    expect(sent().expenseAccounts[0]).toEqual({ accountId: id(1), descriptions: ['Tolls'] })
+    await user.click(button('Remove Expense Account 1'))
+
+    expect(sent().expenseAccounts).toEqual([{ accountId: id(2), descriptions: ['Rates'] }])
+  })
+
+  it('has an expense description field with its own label, help and tooltip', async () => {
+    await show({ expenseAccounts: expense(id(1)) })
+    await loaded()
+
+    expect(expenseEntry()).toHaveAccessibleDescription(
+      'Transactions containing any of these descriptions will be considered expenses for this asset.')
+    expect(expenseGroup(1).getByRole('button', { name: 'About Expense Description(s)' })).toBeInTheDocument()
+  })
+
+  it('refuses a sixth expense description with the income message', async () => {
+    const user = await show({ expenseAccounts: expense([id(1), ['a', 'b', 'c', 'd', 'e']]) })
+    await loaded()
+
+    await user.type(expenseEntry(), 'f{Enter}')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Add up to 5 descriptions per account')
+    expect(latest.expenseAccounts[0]!.descriptions).toHaveLength(5)
+  })
+
+  it.each([
+    ['blank', ' ', 'Enter a description'],
+    ['long', 'a'.repeat(101), 'Enter a description of up to 100 characters'],
+    ['card number', 'Card 4111 1111 1111 1111', 'Remove account and card numbers from the description'],
+  ])('gives a %s description the same message on both sides', async (_, text, message) => {
+    const user = await show({ incomeAccounts: income([id(1)]), expenseAccounts: expense(id(2)) })
+    await loaded()
+
+    await user.type(entry(), `${text}{Enter}`)
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    await user.type(expenseEntry(), `${text}{Enter}`)
+
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([message, message])
+    expect(latest.incomeAccounts[0]!.descriptions).toEqual([])
+    expect(latest.expenseAccounts[0]!.descriptions).toEqual([])
+  })
+
+  it('refuses a repeat description in one expense entry but not across entries', async () => {
+    const user = await show({ expenseAccounts: expense([id(1), ['Fuel']], id(2)) })
+    await loaded()
+
+    await user.type(expenseEntry(1), ' FUEL {Enter}')
+    await user.type(expenseEntry(2), 'fuel{Enter}')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This description is already in the list')
+    expect(latest.expenseAccounts.map((item) => item.descriptions)).toEqual([['Fuel'], ['fuel']])
   })
 
   it('removes an entry with its descriptions, moving focus to the one before, then to Add', async () => {
@@ -204,18 +293,22 @@ describe('CashFlowRules', () => {
 
     expect(screen.getAllByText(EXPENSE_NOTE)).toHaveLength(1)
     expect(EXPENSE_NOTE).toContain('these accounts')
-    expect(sent().expenseAccounts).toEqual([{ accountId: id(2) }, { accountId: id(3) }])
+    expect(sent().expenseAccounts).toEqual([
+      { accountId: id(2), descriptions: [] }, { accountId: id(3), descriptions: [] },
+    ])
     await user.click(button('Remove Expense Account 1'))
-    expect(sent().expenseAccounts).toEqual([{ accountId: id(3) }])
+    expect(sent().expenseAccounts).toEqual([{ accountId: id(3), descriptions: [] }])
   })
 
   it('shows errors at the list, the select, the tag box and the chip', async () => {
-    await show({ incomeAccounts: income([id(1), ['Rent']]), expenseAccounts: expense(id(2)) }, {
+    await show({ incomeAccounts: income([id(1), ['Rent']]), expenseAccounts: expense([id(2), ['Fuel']]) }, {
       incomeAccounts: 'Income list refused',
       'incomeAccounts[0].accountId': 'Income refused',
       'incomeAccounts[0].descriptions': 'Descriptions refused',
       'incomeAccounts[0].descriptions[0]': 'Entry refused',
       'expenseAccounts[0].accountId': 'Expense refused',
+      'expenseAccounts[0].descriptions': 'Expense descriptions refused',
+      'expenseAccounts[0].descriptions[0]': 'Expense entry refused',
     })
     await loaded()
 
@@ -224,6 +317,8 @@ describe('CashFlowRules', () => {
     expect(select('Expense Account 1')).toHaveAccessibleDescription('Expense refused')
     expect(screen.getByText('Descriptions refused')).toBeInTheDocument()
     expect(screen.getByText('Rent: Entry refused')).toBeInTheDocument()
+    expect(screen.getByText('Expense descriptions refused')).toBeInTheDocument()
+    expect(screen.getByText('Fuel: Expense entry refused')).toBeInTheDocument()
   })
 
   it('stacks the panels below the small breakpoint', async () => {
@@ -247,7 +342,8 @@ describe('CashFlowRules', () => {
     expect(select('Expense Account 1')).toBeDisabled()
     expect(button('Add Income Account')).toBeDisabled()
     expect(sent()).toEqual({
-      incomeAccounts: [{ accountId: id(1), descriptions: [] }], expenseAccounts: [{ accountId: id(2) }],
+      incomeAccounts: [{ accountId: id(1), descriptions: [] }],
+      expenseAccounts: [{ accountId: id(2), descriptions: [] }],
     })
   })
 

@@ -75,7 +75,7 @@ const assetDetail = {
     { id: '550e8400-e29b-41d4-a716-446655440312', value: 790000.5, valuationDate: '2025-01-01' },
   ],
   incomeAccounts: [] as Array<{ accountId: string; descriptions: string[] }>,
-  expenseAccounts: [] as Array<{ accountId: string }>,
+  expenseAccounts: [] as Array<{ accountId: string; descriptions: string[] }>,
 }
 const transactions = Array.from({ length: 8 }, (_, index) => ({
   id: `550e8400-e29b-41d4-a716-4466554401${String(index).padStart(2, '0')}`,
@@ -1527,6 +1527,13 @@ const states: StateDef[] = [
         await entry.press('Enter')
       }
       await expect(page.getByText('This description is already in the list')).toBeVisible()
+      // 057: the same field under an expense entry, with its own refused description.
+      const expense = page.getByRole('textbox', { name: 'Expense Description(s)' }).first()
+      for (const text of ['Fuel', 'fuel']) {
+        await expense.fill(text)
+        await expense.press('Enter')
+      }
+      await expect(page.getByText('This description is already in the list')).toHaveCount(2)
       await page.getByRole('button', { name: 'Save', exact: true }).click()
       await expect(page.getByText('Choose an account or remove this entry')).toHaveCount(2)
     },

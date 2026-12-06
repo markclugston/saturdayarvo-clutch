@@ -202,7 +202,7 @@ public sealed class AssetValidatorTests
         ExpenseSample[] ExpenseAccounts,
         Dictionary<string, string> Errors);
 
-    private sealed record ExpenseSample(string AccountId);
+    private sealed record ExpenseSample(string AccountId, string?[]? Descriptions);
 
     [Fact]
     public void Cash_flow_rules_follow_the_samples_shared_with_the_browser()
@@ -211,7 +211,9 @@ public sealed class AssetValidatorTests
         {
             var result = Validate(Rules(
                 sample.IncomeAccounts,
-                sample.ExpenseAccounts.Select(entry => (string?)entry.AccountId).ToArray()));
+                sample.ExpenseAccounts
+                    .Select(entry => new ExpenseAccountCandidate(entry.AccountId, entry.Descriptions ?? []))
+                    .ToArray()));
 
             Assert.Equal(sample.Errors, result.Errors);
         }
@@ -225,14 +227,15 @@ public sealed class AssetValidatorTests
 
         var result = Validate(Rules(
             [new(first.ToString(), ["  Rent ", "Bond"]), new(second.ToString(), ["rent"])],
-            [second.ToString(), first.ToString()]));
+            [new(second.ToString(), ["Fuel"]), new(first.ToString(), [])]));
 
         Assert.Empty(result.Errors);
         var rules = result.Value!.CashFlowRules!;
         Assert.Equal([first, second], rules.IncomeAccounts.Select(entry => entry.AccountId));
         Assert.Equal(["Rent", "Bond"], rules.IncomeAccounts[0].Descriptions);
         Assert.Equal(["rent"], rules.IncomeAccounts[1].Descriptions);
-        Assert.Equal([second, first], rules.ExpenseAccountIds);
+        Assert.Equal([second, first], rules.ExpenseAccounts.Select(entry => entry.AccountId));
+        Assert.Equal(["Fuel"], rules.ExpenseAccounts[0].Descriptions);
     }
 
     [Fact]
@@ -251,11 +254,55 @@ public sealed class AssetValidatorTests
             "Enter a description");
 
     [Fact]
+    public void A_null_expense_description_is_blank() =>
+        AssertError(
+            Rules([], [new(Guid.NewGuid().ToString(), [null])]),
+            "expenseAccounts[0].descriptions[0]",
+            "Enter a description");
+
+    [Fact]
+    public void Expense_descriptions_are_trimmed_and_kept_in_order()
+    {
+        var account = Guid.NewGuid();
+
+        var result = Validate(Rules([], [new(account.ToString(), ["  Fuel ", "Tolls"])]));
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(["Fuel", "Tolls"], result.Value!.CashFlowRules!.ExpenseAccounts[0].Descriptions);
+    }
+
+    [Fact]
+    public void The_same_invalid_description_gets_the_same_message_on_both_sides()
+    {
+        foreach (var description in new[] { "", " ", new string('a', 101), "Card 4111 1111 1111 1111" })
+        {
+            var income = Validate(Rules([new(Guid.NewGuid().ToString(), [description])])).Errors;
+            var expense = Validate(Rules([], [new(Guid.NewGuid().ToString(), [description])])).Errors;
+
+            Assert.Equal(
+                income.Values.Single(),
+                expense.Values.Single());
+            Assert.Equal("incomeAccounts[0].descriptions[0]", income.Keys.Single());
+            Assert.Equal("expenseAccounts[0].descriptions[0]", expense.Keys.Single());
+        }
+    }
+
+    [Fact]
+    public void The_same_text_saves_under_an_income_and_an_expense_account()
+    {
+        var result = Validate(Rules(
+            [new(Guid.NewGuid().ToString(), ["Rent"])],
+            [new(Guid.NewGuid().ToString(), ["Rent"])]));
+
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
     public void A_create_has_no_rules() => Assert.Null(Validate(Candidate()).Value!.CashFlowRules);
 
     private static AssetCandidate Rules(
         IReadOnlyList<IncomeAccountCandidate?> income,
-        IReadOnlyList<string?>? expense = null) =>
+        IReadOnlyList<ExpenseAccountCandidate?>? expense = null) =>
         Candidate() with { CashFlowRules = new CashFlowRulesCandidate(income, expense ?? []) };
 
     private static AssetValidationResult Validate(AssetCandidate candidate) =>

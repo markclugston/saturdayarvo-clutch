@@ -163,6 +163,23 @@ public sealed class AssetEditLeaseTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
+    public async Task Acquire_returns_each_expense_accounts_own_descriptions_in_order()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var first = await Mortgages.MortgageTestSupport.CreateAccountAsync(client, "Fuel out");
+        var second = await Mortgages.MortgageTestSupport.CreateAccountAsync(client, "Rates out");
+        var asset = await CreateAsync(client, Body());
+        await SaveRulesAsync(client, asset, null, [Expense(first, "Fuel", "Tolls"), Expense(second, "Council")]);
+
+        var lease = await LeaseAsync(client, asset.Id);
+
+        Assert.Equal([first, second], lease.Asset.ExpenseAccounts.Select(entry => entry.AccountId));
+        Assert.Equal(["Fuel", "Tolls"], lease.Asset.ExpenseAccounts[0].Descriptions);
+        Assert.Equal(["Council"], lease.Asset.ExpenseAccounts[1].Descriptions);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
     public async Task Release_frees_the_asset_and_is_idempotent_without_audit()
     {
         using var client = await SignedInClientAsync(fixture.Factory);

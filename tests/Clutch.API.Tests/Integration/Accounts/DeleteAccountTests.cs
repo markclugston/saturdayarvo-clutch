@@ -342,8 +342,8 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
             ? [Income(firstId, "Rent"), Income(accountId, "Bond"), Income(lastId, "Storage")]
             : [Income(firstId, "Rent"), Income(lastId, "Storage")];
         object?[] expense = asExpense
-            ? [Expense(firstId), Expense(accountId), Expense(lastId)]
-            : [Expense(firstId), Expense(lastId)];
+            ? [Expense(firstId, "Fuel"), Expense(accountId, "Tolls"), Expense(lastId, "Council")]
+            : [Expense(firstId, "Fuel"), Expense(lastId, "Council")];
         var assets = new List<Guid>();
         foreach (var name in new[] { "First", "Second" })
         {
@@ -364,12 +364,16 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
             Assert.Equal([firstId, lastId], stored.IncomeAccounts.Select(entry => entry.AccountId));
             Assert.Equal(["Rent", "Storage"], stored.IncomeAccounts.SelectMany(entry => entry.Descriptions));
             Assert.Equal([firstId, lastId], stored.ExpenseAccounts.Select(entry => entry.AccountId));
+            Assert.Equal(["Fuel", "Council"], stored.ExpenseAccounts.SelectMany(entry => entry.Descriptions));
         }
 
         // The removed entry's descriptions went with it.
         Assert.False(await QueryAsync(fixture, db => db.Set<AssetIncomeAccountDescription>().AnyAsync(item =>
             item.Description == "Bond" && db.Set<AssetIncomeAccount>().Any(entry =>
                 entry.Id == item.AssetIncomeAccountId && assets.Contains(entry.AssetId)))));
+        Assert.False(await QueryAsync(fixture, db => db.Set<AssetExpenseAccountDescription>().AnyAsync(item =>
+            item.Description == "Tolls" && db.Set<AssetExpenseAccount>().Any(entry =>
+                entry.Id == item.AssetExpenseAccountId && assets.Contains(entry.AssetId)))));
         var kept = await StoredAsync(client, unrelated.Id);
         Assert.Equal(firstId, Assert.Single(kept.IncomeAccounts).AccountId);
         Assert.Equal(lastId, Assert.Single(kept.ExpenseAccounts).AccountId);

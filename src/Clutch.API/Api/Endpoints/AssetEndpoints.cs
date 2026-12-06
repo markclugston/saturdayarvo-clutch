@@ -205,7 +205,13 @@ public static class AssetEndpoints
                             : new IncomeAccountCandidate(
                                 item.Text("accountId"),
                                 item.TextList("descriptions") ?? [])) ?? [],
-                    body.List("expenseAccounts", item => item?.Text("accountId")) ?? [])
+                    body.List(
+                        "expenseAccounts",
+                        item => item is null
+                            ? null
+                            : new ExpenseAccountCandidate(
+                                item.Text("accountId"),
+                                item.TextList("descriptions") ?? [])) ?? [])
                 : null);
         var editId = body.Text("editId");
         body.ThrowIfWrongTypes();
@@ -225,7 +231,7 @@ public static class AssetEndpoints
 
     private sealed record IncomeAccountRequest(string? AccountId, List<string?>? Descriptions);
 
-    private sealed record ExpenseAccountRequest(string? AccountId);
+    private sealed record ExpenseAccountRequest(string? AccountId, List<string?>? Descriptions);
 
     private sealed record ValuationRequest(string? Id, decimal? Value, string? ValuationDate);
 }

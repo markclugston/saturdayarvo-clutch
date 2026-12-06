@@ -104,24 +104,47 @@ public sealed class AssetAuditTextTests
         var second = Guid.NewGuid();
 
         var text = AssetAuditText.Updated(
-            AssetId, Rules(expense: [first]), Rules(expense: [second, first]), [], []);
-        var cleared = AssetAuditText.Updated(AssetId, Rules(expense: [first]), Rules(), [], []);
+            AssetId, Rules(expense: [new(first, [])]), Rules(expense: [new(second, []), new(first, [])]), [], []);
+        var cleared = AssetAuditText.Updated(AssetId, Rules(expense: [new(first, [])]), Rules(), [], []);
 
         Assert.Equal($"Asset {AssetId} was updated. Expense accounts changed from {first} to {second}, {first}.", text);
         Assert.Equal($"Asset {AssetId} was updated. Expense accounts changed from {first} to (none).", cleared);
     }
 
     [Fact]
+    public void Updated_lists_changed_expense_descriptions_per_account()
+    {
+        var kept = Guid.NewGuid();
+        var removed = Guid.NewGuid();
+        var added = Guid.NewGuid();
+
+        var text = AssetAuditText.Updated(
+            AssetId,
+            Rules(expense: [new(kept, ["Fuel", "Tolls"]), new(removed, ["Parking"])]),
+            Rules(expense: [new(added, ["Fuel"]), new(kept, ["FUEL", "Service"])]),
+            [],
+            []);
+
+        Assert.Equal(
+            $"Asset {AssetId} was updated. Expense accounts changed from {kept}, {removed} to {added}, {kept}. "
+            + $"Expense descriptions added for account {added}: Fuel. "
+            + $"Expense descriptions added for account {kept}: Service. "
+            + $"Expense descriptions removed for account {kept}: Tolls. "
+            + $"Expense descriptions removed for account {removed}: Parking.",
+            text);
+    }
+
+    [Fact]
     public void Updated_leaves_out_unchanged_rules()
     {
-        var details = Rules([new(Guid.NewGuid(), ["Rent"])], [Guid.NewGuid()]);
+        var details = Rules([new(Guid.NewGuid(), ["Rent"])], [new(Guid.NewGuid(), ["Fuel"])]);
 
         Assert.Equal($"Asset {AssetId} was updated.", AssetAuditText.Updated(AssetId, details, details, [], []));
     }
 
     private static AssetAuditDetails Rules(
-        AssetAuditIncomeAccount[]? income = null,
-        Guid[]? expense = null) =>
+        AssetAuditAccount[]? income = null,
+        AssetAuditAccount[]? expense = null) =>
         new("House", null, "AUD", income, expense);
 
     [Fact]

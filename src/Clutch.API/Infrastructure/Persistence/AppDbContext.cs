@@ -140,10 +140,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasKey(description => description.Id);
             entity.Property(description => description.Id).ValueGeneratedNever();
             entity.Property(description => description.Description)
-                .HasMaxLength(AssetIncomeAccountDescription.MaximumLength)
+                .HasMaxLength(Asset.MaximumAccountDescriptionLength)
                 .IsRequired();
             entity.Property(description => description.DescriptionKey)
-                .HasMaxLength(AssetIncomeAccountDescription.MaximumLength)
+                .HasMaxLength(Asset.MaximumAccountDescriptionLength)
                 .UseCollation("Latin1_General_100_BIN2")
                 .IsRequired();
             entity.HasIndex(description => new { description.AssetIncomeAccountId, description.DescriptionKey })
@@ -164,6 +164,30 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(entry => new { entry.AssetId, entry.AccountId })
                 .IsUnique();
             entity.HasIndex(entry => new { entry.AssetId, entry.Position })
+                .IsUnique();
+            entity.HasMany(entry => entry.Descriptions)
+                .WithOne()
+                .HasForeignKey(description => description.AssetExpenseAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(entry => entry.Descriptions)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        builder.Entity<AssetExpenseAccountDescription>(entity =>
+        {
+            entity.ToTable("AssetExpenseAccountDescriptions");
+            entity.HasKey(description => description.Id);
+            entity.Property(description => description.Id).ValueGeneratedNever();
+            entity.Property(description => description.Description)
+                .HasMaxLength(Asset.MaximumAccountDescriptionLength)
+                .IsRequired();
+            entity.Property(description => description.DescriptionKey)
+                .HasMaxLength(Asset.MaximumAccountDescriptionLength)
+                .UseCollation("Latin1_General_100_BIN2")
+                .IsRequired();
+            entity.HasIndex(description => new { description.AssetExpenseAccountId, description.DescriptionKey })
+                .IsUnique();
+            entity.HasIndex(description => new { description.AssetExpenseAccountId, description.Position })
                 .IsUnique();
         });
 

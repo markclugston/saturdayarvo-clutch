@@ -14,7 +14,7 @@ type Asset = {
   currencyCode: string
   valuations: Valuation[]
   incomeAccounts: Array<{ accountId: string; descriptions: string[] }>
-  expenseAccounts: Array<{ accountId: string }>
+  expenseAccounts: Array<{ accountId: string; descriptions: string[] }>
 }
 type Input = Omit<Asset, 'id' | 'valuations'> & {
   valuations: Array<{ id?: string; value: number; valuationDate: string }>
@@ -403,6 +403,15 @@ const description = (page: Page, n: number) =>
   incomeEntry(page, n).getByRole('textbox', { name: 'Income Description(s)' })
 const chips = (page: Page, n: number) => incomeEntry(page, n).getByRole('button', { name: /^Remove (?!Income Account)/ })
 const note = (page: Page) => page.getByText('All repayments or transfers to these accounts')
+const expenseEntry = (page: Page, n: number) => page.getByRole('group', { name: `Expense Entry ${n}` })
+const expenseDescription = (page: Page, n: number) =>
+  expenseEntry(page, n).getByRole('textbox', { name: 'Expense Description(s)' })
+const expenseChips = (page: Page, n: number) =>
+  expenseEntry(page, n).getByRole('button', { name: /^Remove (?!Expense Account)/ })
+const addExpenseDescription = async (page: Page, n: number, text: string) => {
+  await expenseDescription(page, n).fill(text)
+  await expenseDescription(page, n).press('Enter')
+}
 const addAccount = async (page: Page, kind: 'Income' | 'Expense', n: number, label?: string) => {
   await button(page, `Add ${kind} Account`).click()
   await expect(field(page, `${kind} Account ${n}`)).toBeFocused()
@@ -483,7 +492,85 @@ test('expense accounts keep their order, and an account is offered once per list
   await expect(field(page, 'Expense Account 1')).toHaveValue(accounts[0]!.id)
   await expect(field(page, 'Expense Account 2')).toHaveValue(accounts[2]!.id)
   await expect(field(page, 'Expense Account 3')).toHaveCount(0)
-  expect(register.assets[0]!.expenseAccounts).toEqual([{ accountId: accounts[0]!.id }, { accountId: accounts[2]!.id }])
+  expect(register.assets[0]!.expenseAccounts).toEqual([
+    { accountId: accounts[0]!.id, descriptions: [] },
+    { accountId: accounts[2]!.id, descriptions: [] },
+  ])
+})
+
+// 057 quickstart.md "Browser" scenarios 1 to 7.
+test('each expense account keeps its own descriptions, and removals are gone on reopening', async ({ page }) => {
+  const register = await mockApi(page, flat())
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+
+  await addAccount(page, 'Expense', 1, 'home loan (USD)')
+  await addAccount(page, 'Expense', 2, 'Strata (AUD)')
+  await addExpenseDescription(page, 1, 'Repayment')
+  await addExpenseDescription(page, 1, 'Interest')
+  await addExpenseDescription(page, 2, 'Levy')
+  await save(page)
+
+  await openEdit(page, 'Flat')
+  await expect(expenseChips(page, 1)).toHaveCount(2)
+  await expect(expenseChips(page, 2)).toHaveCount(1)
+  expect(register.assets[0]!.expenseAccounts).toEqual([
+    { accountId: accounts[1]!.id, descriptions: ['Repayment', 'Interest'] },
+    { accountId: accounts[2]!.id, descriptions: ['Levy'] },
+  ])
+
+  await expenseEntry(page, 1).getByRole('button', { name: 'Remove Interest' }).click()
+  await button(page, 'Remove Expense Account 2').click()
+  await save(page)
+  await openEdit(page, 'Flat')
+  await expect(expenseChips(page, 1)).toHaveCount(1)
+  await expect(field(page, 'Expense Account 2')).toHaveCount(0)
+  expect(register.assets[0]!.expenseAccounts).toEqual([
+    { accountId: accounts[1]!.id, descriptions: ['Repayment'] },
+  ])
+})
+
+test('expenses stop at five descriptions an account, with the income message', async ({ page }) => {
+  await mockApi(page, flat())
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+  await addAccount(page, 'Expense', 1)
+
+  for (const text of ['a', 'b', 'c', 'd', 'e', 'f']) await addExpenseDescription(page, 1, text)
+
+  await expect(page.getByText('Add up to 5 descriptions per account')).toBeVisible()
+  await expect(expenseChips(page, 1)).toHaveCount(5)
+})
+
+test('changing an expense account keeps its descriptions, and the note explains matching', async ({ page }) => {
+  await mockApi(page, flat())
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+  await addAccount(page, 'Expense', 1, 'home loan (USD)')
+  await addExpenseDescription(page, 1, 'Repayment')
+
+  await field(page, 'Expense Account 1').selectOption({ label: 'Strata (AUD)' })
+
+  await expect(expenseChips(page, 1)).toHaveCount(1)
+  await expect(page.getByText(
+    'except if a description is provided. Then only matching transactions will be treated as expenses.',
+  )).toBeVisible()
+})
+
+test('Cancel discards expense descriptions', async ({ page }) => {
+  const register = await mockApi(page, flat())
+  const stored = [{ accountId: accounts[1]!.id, descriptions: ['Repayment'] }]
+  register.assets[0]!.expenseAccounts = stored
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+
+  await addExpenseDescription(page, 1, 'Interest')
+  await button(page, 'Cancel').click()
+  await discardDialog(page).getByRole('button', { name: 'Discard Changes' }).click()
+  await openEdit(page, 'Flat')
+
+  await expect(expenseChips(page, 1)).toHaveCount(1)
+  expect(register.assets[0]!.expenseAccounts).toEqual(stored)
 })
 
 test('Cancel discards entry changes', async ({ page }) => {
@@ -526,6 +613,8 @@ test('the cash flow panels stack on a narrow screen and every control is reached
     button(page, 'Add Income Account'),
     field(page, 'Expense Account 1'),
     button(page, 'Remove Expense Account 1'),
+    button(page, 'About Expense Description(s)'),
+    expenseDescription(page, 1),
     button(page, 'Add Expense Account'),
   ]) {
     await page.keyboard.press('Tab')

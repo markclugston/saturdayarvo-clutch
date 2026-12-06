@@ -195,19 +195,31 @@ describe('asset draft', () => {
     id: 'a', name: 'House', description: null, currencyCode: 'AUD',
     valuations: [{ id: 'v', value: 1, valuationDate: '2026-01-01' }],
     incomeAccounts: [{ accountId: 'in', descriptions: ['Rent'] }, { accountId: 'gone', descriptions: [] }],
-    expenseAccounts: [{ accountId: 'out' }, { accountId: 'in' }],
+    expenseAccounts: [{ accountId: 'out', descriptions: ['Fuel'] }, { accountId: 'in', descriptions: [] }],
+  })
+
+  it('detects a change to an expense description and sends it', () => {
+    const value = withRules()
+    const changed = {
+      ...value,
+      expenseAccounts: value.expenseAccounts.map((entry, index) =>
+        (index === 0 ? { ...entry, descriptions: [...entry.descriptions, 'Tolls'] } : entry)),
+    }
+
+    expect(draftRules(changed).expenseAccounts[0]).toEqual({ accountId: 'out', descriptions: ['Fuel', 'Tolls'] })
+    expect(draftRules(value).expenseAccounts[0]).toEqual({ accountId: 'out', descriptions: ['Fuel'] })
   })
 
   it('carries both lists in order, blanking an account the loaded list lacks', () => {
     const value = withRules()
     const unchanged = {
       incomeAccounts: [{ accountId: 'in', descriptions: ['Rent'] }, { accountId: 'gone', descriptions: [] }],
-      expenseAccounts: [{ accountId: 'out' }, { accountId: 'in' }],
+      expenseAccounts: [{ accountId: 'out', descriptions: ['Fuel'] }, { accountId: 'in', descriptions: [] }],
     }
 
     expect(draftRules(value, [{ id: 'in' }])).toEqual({
       incomeAccounts: [{ accountId: 'in', descriptions: ['Rent'] }, { accountId: '', descriptions: [] }],
-      expenseAccounts: [{ accountId: '' }, { accountId: 'in' }],
+      expenseAccounts: [{ accountId: '', descriptions: ['Fuel'] }, { accountId: 'in', descriptions: [] }],
     })
     expect(draftRules(value)).toEqual(unchanged)
     expect(draftRules(value, [])).toEqual(unchanged)

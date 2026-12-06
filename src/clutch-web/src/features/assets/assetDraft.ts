@@ -20,9 +20,7 @@ export type ValuationDraft = {
 }
 
 /** `key` identifies the entry on screen; `accountId` is '' until one is chosen. */
-export type ExpenseAccountDraft = { key: string; accountId: string }
-
-export type IncomeAccountDraft = ExpenseAccountDraft & { descriptions: string[] }
+export type AccountDraft = { key: string; accountId: string; descriptions: string[] }
 
 export type AssetDraft = {
   name: string
@@ -31,8 +29,8 @@ export type AssetDraft = {
   currencyCode: string
   valuations: ValuationDraft[]
   /** The cash flow rules. Only a change of a stored asset sends them. */
-  incomeAccounts: IncomeAccountDraft[]
-  expenseAccounts: ExpenseAccountDraft[]
+  incomeAccounts: AccountDraft[]
+  expenseAccounts: AccountDraft[]
 }
 
 /** Messages keyed `name`, `description`, `currencyCode`, `valuations`, `{rowKey}.value`, `{rowKey}.date`, and by the server's names for the cash flow rule fields. */
@@ -47,13 +45,11 @@ function nextKey(prefix = 'valuation'): string {
   return `${prefix}-${rowCounter}`
 }
 
-export function newExpenseAccount(accountId = ''): ExpenseAccountDraft {
-  return { key: nextKey('account'), accountId }
+export function newExpenseAccount(accountId = '', descriptions: string[] = []): AccountDraft {
+  return { key: nextKey('account'), accountId, descriptions }
 }
 
-export function newIncomeAccount(accountId = '', descriptions: string[] = []): IncomeAccountDraft {
-  return { ...newExpenseAccount(accountId), descriptions }
-}
+export const newIncomeAccount = newExpenseAccount
 
 export function emptyAssetDraft(): AssetDraft {
   return {
@@ -74,7 +70,7 @@ export function assetToDraft(asset: AssetDetail): AssetDraft {
       date: valuation.valuationDate,
     })),
     incomeAccounts: asset.incomeAccounts.map((entry) => newIncomeAccount(entry.accountId, entry.descriptions)),
-    expenseAccounts: asset.expenseAccounts.map((entry) => newExpenseAccount(entry.accountId)),
+    expenseAccounts: asset.expenseAccounts.map((entry) => newExpenseAccount(entry.accountId, entry.descriptions)),
   }
 }
 
@@ -239,7 +235,9 @@ export function draftRules(draft: AssetDraft, accounts?: readonly { id: string }
     incomeAccounts: draft.incomeAccounts.map(({ accountId, descriptions }) => ({
       accountId: link(accountId), descriptions,
     })),
-    expenseAccounts: draft.expenseAccounts.map(({ accountId }) => ({ accountId: link(accountId) })),
+    expenseAccounts: draft.expenseAccounts.map(({ accountId, descriptions }) => ({
+      accountId: link(accountId), descriptions,
+    })),
   }
 }
 
