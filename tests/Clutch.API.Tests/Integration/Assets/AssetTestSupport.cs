@@ -49,9 +49,12 @@ internal static class AssetTestSupport
         string? Description,
         string CurrencyCode,
         List<ValuationDto> Valuations,
-        Guid? IncomeAccountId,
-        Guid? ExpenseAccountId,
-        List<string> IncomeDescriptions);
+        List<IncomeDto> IncomeAccounts,
+        List<ExpenseDto> ExpenseAccounts);
+
+    public sealed record IncomeDto(Guid AccountId, List<string> Descriptions);
+
+    public sealed record ExpenseDto(Guid AccountId);
 
     public sealed record LeaseDto(
         Guid EditId,
@@ -122,35 +125,36 @@ internal static class AssetTestSupport
             ["editId"] = editId,
         };
 
+    public static object Income(object? accountId, params string[] descriptions) =>
+        new { accountId, descriptions };
+
+    public static object Expense(object? accountId) => new { accountId };
+
     // A change that also sends the cash flow rules, keeping the asset as it is.
     public static object RulesBody(
         DetailDto asset,
         Guid editId,
-        object? incomeAccountId = null,
-        object? expenseAccountId = null,
-        params string[] incomeDescriptions) =>
+        object?[]? income = null,
+        object?[]? expense = null) =>
         new Dictionary<string, object?>
         {
             ["name"] = asset.Name,
             ["currencyCode"] = asset.CurrencyCode,
             ["valuations"] = asset.Valuations.Select(Valuation).ToArray(),
             ["editId"] = editId,
-            ["incomeAccountId"] = incomeAccountId,
-            ["expenseAccountId"] = expenseAccountId,
-            ["incomeDescriptions"] = incomeDescriptions,
+            ["incomeAccounts"] = income ?? [],
+            ["expenseAccounts"] = expense ?? [],
         };
 
     // Leases the asset, saves the rules and returns the saved detail.
     public static async Task<DetailDto> SaveRulesAsync(
         HttpClient client,
         DetailDto asset,
-        Guid? incomeAccountId = null,
-        Guid? expenseAccountId = null,
-        params string[] incomeDescriptions)
+        object?[]? income = null,
+        object?[]? expense = null)
     {
         var lease = await LeaseAsync(client, asset.Id);
-        using var response = await SaveAsync(client, asset.Id, RulesBody(
-            asset, lease.EditId, incomeAccountId, expenseAccountId, incomeDescriptions));
+        using var response = await SaveAsync(client, asset.Id, RulesBody(asset, lease.EditId, income, expense));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<DetailDto>())!;
     }

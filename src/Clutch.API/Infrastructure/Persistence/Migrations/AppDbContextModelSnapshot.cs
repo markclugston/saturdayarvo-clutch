@@ -115,12 +115,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<Guid?>("ExpenseAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("IncomeAccountId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -138,10 +132,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("ExpenseAccountId");
-
-                    b.HasIndex("IncomeAccountId");
 
                     b.HasIndex("OwnerUserId", "NameKey")
                         .IsUnique();
@@ -197,12 +187,66 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetIncomeDescription", b =>
+            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetExpenseAccount", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("AssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("AssetId", "AccountId")
+                        .IsUnique();
+
+                    b.HasIndex("AssetId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("AssetExpenseAccounts", (string)null);
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetIncomeAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("AssetId", "AccountId")
+                        .IsUnique();
+
+                    b.HasIndex("AssetId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("AssetIncomeAccounts", (string)null);
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetIncomeAccountDescription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssetIncomeAccountId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Description")
@@ -221,13 +265,13 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AssetId", "DescriptionKey")
+                    b.HasIndex("AssetIncomeAccountId", "DescriptionKey")
                         .IsUnique();
 
-                    b.HasIndex("AssetId", "Position")
+                    b.HasIndex("AssetIncomeAccountId", "Position")
                         .IsUnique();
 
-                    b.ToTable("AssetIncomeDescriptions", (string)null);
+                    b.ToTable("AssetIncomeAccountDescriptions", (string)null);
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Assets.AssetValuation", b =>
@@ -1026,16 +1070,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Clutch.API.Domain.Assets.Asset", b =>
                 {
-                    b.HasOne("Clutch.API.Domain.Accounts.Account", null)
-                        .WithMany()
-                        .HasForeignKey("ExpenseAccountId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.HasOne("Clutch.API.Domain.Accounts.Account", null)
-                        .WithMany()
-                        .HasForeignKey("IncomeAccountId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
                     b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -1052,11 +1086,41 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetIncomeDescription", b =>
+            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetExpenseAccount", b =>
                 {
+                    b.HasOne("Clutch.API.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Clutch.API.Domain.Assets.Asset", null)
-                        .WithMany("IncomeDescriptions")
+                        .WithMany("ExpenseAccounts")
                         .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetIncomeAccount", b =>
+                {
+                    b.HasOne("Clutch.API.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Clutch.API.Domain.Assets.Asset", null)
+                        .WithMany("IncomeAccounts")
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetIncomeAccountDescription", b =>
+                {
+                    b.HasOne("Clutch.API.Domain.Assets.AssetIncomeAccount", null)
+                        .WithMany("Descriptions")
+                        .HasForeignKey("AssetIncomeAccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1231,9 +1295,16 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Clutch.API.Domain.Assets.Asset", b =>
                 {
-                    b.Navigation("IncomeDescriptions");
+                    b.Navigation("ExpenseAccounts");
+
+                    b.Navigation("IncomeAccounts");
 
                     b.Navigation("Valuations");
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Assets.AssetIncomeAccount", b =>
+                {
+                    b.Navigation("Descriptions");
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Imports.ImportReview", b =>

@@ -62,7 +62,8 @@ public sealed class AssetLoggingTests(SqlServerFixture fixture)
             builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(provider)));
         using var client = await SignedInClientAsync(factory);
         var created = await CreateAsync(client, Body());
-        var saved = await SaveRulesAsync(client, created, incomeDescriptions: "Wombat rent");
+        var accountId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client);
+        var saved = await SaveRulesAsync(client, created, [Income(accountId, "Wombat rent")], [Expense(accountId)]);
         var lease = await LeaseAsync(client, created.Id);
         var outcomes = new ConcurrentQueue<string>();
         using var listener = new MeterListener();
@@ -78,9 +79,9 @@ public sealed class AssetLoggingTests(SqlServerFixture fixture)
         listener.Start();
 
         using var invalid = await SaveAsync(client, created.Id, RulesBody(
-            saved, lease.EditId, incomeDescriptions: ["Numbat", "NUMBAT"]));
+            saved, lease.EditId, [Income(accountId, "Numbat", "NUMBAT")]));
         using var unknown = await SaveAsync(client, created.Id, RulesBody(
-            saved, lease.EditId, Guid.NewGuid(), null, "Quokka"));
+            saved, lease.EditId, [Income(Guid.NewGuid(), "Quokka")]));
 
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);

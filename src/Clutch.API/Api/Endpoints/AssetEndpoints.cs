@@ -198,9 +198,14 @@ public static class AssetEndpoints
             // A new asset has no cash flow rules, so a create does not read them.
             withRules
                 ? new CashFlowRulesCandidate(
-                    body.Text("incomeAccountId"),
-                    body.Text("expenseAccountId"),
-                    body.TextList("incomeDescriptions") ?? [])
+                    body.List(
+                        "incomeAccounts",
+                        item => item is null
+                            ? null
+                            : new IncomeAccountCandidate(
+                                item.Text("accountId"),
+                                item.TextList("descriptions") ?? [])) ?? [],
+                    body.List("expenseAccounts", item => item?.Text("accountId")) ?? [])
                 : null);
         var editId = body.Text("editId");
         body.ThrowIfWrongTypes();
@@ -215,9 +220,12 @@ public static class AssetEndpoints
         List<ValuationRequest?>? Valuations,
         string? EditId,
         // Read on PUT only.
-        string? IncomeAccountId,
-        string? ExpenseAccountId,
-        List<string?>? IncomeDescriptions);
+        List<IncomeAccountRequest?>? IncomeAccounts,
+        List<ExpenseAccountRequest?>? ExpenseAccounts);
+
+    private sealed record IncomeAccountRequest(string? AccountId, List<string?>? Descriptions);
+
+    private sealed record ExpenseAccountRequest(string? AccountId);
 
     private sealed record ValuationRequest(string? Id, decimal? Value, string? ValuationDate);
 }

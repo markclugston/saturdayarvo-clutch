@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAccounts } from '@/features/accounts/api'
 import type { Account } from '@/lib/api/schemas'
-import { assetToDraft, draftRules, type AssetDraft, type AssetDraftErrors } from './assetDraft'
+import {
+  assetToDraft, draftRules, newExpenseAccount, newIncomeAccount, type AssetDraft, type AssetDraftErrors,
+} from './assetDraft'
 import { ACCOUNTS_FAILED_MESSAGE, CashFlowRules, EXPENSE_NOTE, MATCHING_HELP, useLinkableAccounts } from './CashFlowRules'
 import { detail, renderAssets } from './testSupport'
 
@@ -16,6 +18,7 @@ const accounts: Account[] = [
   { id: id(2), description: 'Home Loan', currencyCode: 'USD' },
   { id: id(3), description: 'Savings', currencyCode: 'JPY' },
 ]
+const everyOption = ['Choose Account', 'Home Loan (USD)', 'rental income (AUD)', 'Savings (JPY)']
 
 let latest: AssetDraft
 let sent: () => ReturnType<typeof draftRules>
@@ -42,11 +45,26 @@ function Host({ initial, disabled = false, errors = {} }: {
 }
 
 const stored = (rules: Partial<AssetDraft> = {}): AssetDraft => ({ ...assetToDraft(detail), ...rules })
+const income = (...entries: Array<[string, string[]?]>) =>
+  entries.map(([accountId, descriptions]) => newIncomeAccount(accountId, descriptions))
+const expense = (...ids: string[]) => ids.map((accountId) => newExpenseAccount(accountId))
+
+const button = (name: string) => screen.getByRole('button', { name })
 const select = (name: string) => screen.getByRole('combobox', { name })
-const entry = () => screen.getByRole('textbox', { name: 'Income Description(s)' })
-const chips = () => screen.queryAllByRole('button', { name: /^Remove / }).map((button) => button.getAttribute('aria-label'))
+const group = (n: number) => within(screen.getByRole('group', { name: `Income Entry ${n}` }))
+const entry = (n = 1) => group(n).getByRole('textbox', { name: 'Income Description(s)' })
+const chips = (n = 1) => group(n)
+  .queryAllByRole('button', { name: /^Remove (?!Income Account)/ })
+  .map((chip) => chip.getAttribute('aria-label'))
 const options = (name: string) => within(select(name)).getAllByRole('option').map((option) => option.textContent)
-const loaded = () => waitFor(() => expect(select('Income Account')).toBeEnabled())
+const loaded = () => waitFor(() => expect(button('Add Income Account')).toBeEnabled())
+
+async function show(rules: Partial<AssetDraft> = {}, errors?: AssetDraftErrors) {
+  const user = userEvent.setup()
+  renderAssets(<Host errors={errors} initial={stored(rules)} />)
+  await waitFor(() => expect(getAccounts).toHaveBeenCalled())
+  return user
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -54,61 +72,74 @@ beforeEach(() => {
 })
 
 describe('CashFlowRules', () => {
-  it('shows the headings and helper text, with no account and no descriptions', async () => {
-    renderAssets(<Host initial={stored()} />)
+  it('shows the headings and only the Add controls when there are no rules', async () => {
+    await show()
     await loaded()
 
     for (const name of ['Cash Flow Rules', 'Income', 'Expenses']) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     }
     expect(screen.getByText(
-      'Configure how income and expenses for this asset are identified from your accounts.')).toBeInTheDocument()
-    expect(screen.getByText(
       'Select the account that receives income and add description(s) to identify income transactions.')).toBeInTheDocument()
     expect(screen.getByText(
       'Select the account used for expenses and loan repayments for this asset.')).toBeInTheDocument()
-    expect(entry()).toHaveAccessibleDescription(
-      'Transactions containing any of these descriptions will be considered income for this asset.')
-    expect(entry()).toHaveAttribute('placeholder', 'Add description...')
-    expect(select('Income Account')).toHaveValue('')
-    expect(select('Expense Account')).toHaveValue('')
-    expect(chips()).toEqual([])
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(button('Add Expense Account')).toBeEnabled()
     expect(screen.queryByText(EXPENSE_NOTE)).not.toBeInTheDocument()
   })
 
-  it.each(['Income Account', 'Expense Account'])(
-    'offers every account once in %s, by name ignoring case, with its currency',
-    async (name) => {
-      renderAssets(<Host initial={stored()} />)
-      await loaded()
-
-      expect(options(name)).toEqual(['None', 'Home Loan (USD)', 'rental income (AUD)', 'Savings (JPY)'])
-    },
-  )
-
-  it('shows stored rules and the information control', async () => {
-    const user = userEvent.setup()
-    renderAssets(<Host initial={stored({ incomeAccountId: id(1), incomeDescriptions: ['Rent', 'Bond'] })} />)
+  it('adds an income account entry with no account and no descriptions, focusing its select', async () => {
+    const user = await show({ incomeAccounts: income([id(1), ['Rent']]) })
     await loaded()
 
-    expect(select('Income Account')).toHaveValue(id(1))
-    expect(chips()).toEqual(['Remove Rent', 'Remove Bond'])
-    const about = screen.getByRole('button', { name: 'About Income Description(s)' })
-    expect(about).toHaveAccessibleDescription(MATCHING_HELP)
+    await user.click(button('Add Income Account'))
+
+    expect(select('Income Account 2')).toHaveFocus()
+    expect(select('Income Account 2')).toHaveValue('')
+    expect(chips(2)).toEqual([])
+    expect(entry(2)).toHaveAccessibleDescription(
+      'Transactions containing any of these descriptions will be considered income for this asset.')
+    expect(entry(2)).toHaveAttribute('placeholder', 'Add description...')
+    expect(group(2).getByRole('button', { name: 'About Income Description(s)' }))
+      .toHaveAccessibleDescription(MATCHING_HELP)
   })
 
-  it('adds trimmed descriptions with Enter and removes them', async () => {
-    const user = userEvent.setup()
-    renderAssets(<Host initial={stored()} />)
+  it('keeps each account\'s descriptions to itself, allowing the same one under two', async () => {
+    const user = await show({ incomeAccounts: income([id(1)], [id(2)]) })
     await loaded()
 
-    await user.type(entry(), '  Rent  {Enter}')
-    await user.type(entry(), 'Bond{Enter}')
-    expect(entry()).toHaveValue('')
-    await user.click(screen.getByRole('button', { name: 'Remove Rent' }))
+    await user.type(entry(1), '  Rent  {Enter}')
+    await user.type(entry(1), 'Bond{Enter}')
+    await user.type(entry(2), 'rent{Enter}')
 
-    expect(latest.incomeDescriptions).toEqual(['Bond'])
-    expect(entry()).toHaveFocus()
+    expect(chips(1)).toEqual(['Remove Rent', 'Remove Bond'])
+    expect(chips(2)).toEqual(['Remove rent'])
+    expect(sent().incomeAccounts).toEqual([
+      { accountId: id(1), descriptions: ['Rent', 'Bond'] },
+      { accountId: id(2), descriptions: ['rent'] },
+    ])
+  })
+
+  it('keeps the descriptions when the account changes', async () => {
+    const user = await show({ incomeAccounts: income([id(1), ['Rent']]) })
+    await loaded()
+
+    await user.selectOptions(select('Income Account 1'), id(2))
+
+    expect(sent().incomeAccounts).toEqual([{ accountId: id(2), descriptions: ['Rent'] }])
+  })
+
+  it('removes an entry with its descriptions, moving focus to the one before, then to Add', async () => {
+    const user = await show({ incomeAccounts: income([id(1), ['Rent']], [id(2), ['Bond']]) })
+    await loaded()
+
+    await user.click(button('Remove Income Account 2'))
+    expect(select('Income Account 1')).toHaveFocus()
+    expect(sent().incomeAccounts).toEqual([{ accountId: id(1), descriptions: ['Rent'] }])
+
+    await user.click(button('Remove Income Account 1'))
+    expect(button('Add Income Account')).toHaveFocus()
+    expect(latest.incomeAccounts).toEqual([])
   })
 
   it.each([
@@ -116,95 +147,136 @@ describe('CashFlowRules', () => {
     ['RENT', 'This description is already in the list'],
     ['x'.repeat(101), 'Enter a description of up to 100 characters'],
     ['Card 4111 1111 1111 1111', 'Remove account and card numbers from the description'],
-  ])('refuses %j with an announced message', async (text, message) => {
-    const user = userEvent.setup()
-    renderAssets(<Host initial={stored({ incomeDescriptions: ['Rent'] })} />)
+  ])('refuses %j under that account with an announced message', async (text, message) => {
+    const user = await show({ incomeAccounts: income([id(1), ['Rent']], [id(2)]) })
     await loaded()
 
-    await user.type(entry(), `${text}{Enter}`)
+    await user.type(entry(1), `${text}{Enter}`)
 
-    expect(screen.getByRole('alert')).toHaveTextContent(message)
-    expect(entry().getAttribute('aria-describedby')).toContain('asset-income-description-error')
-    expect(entry()).toHaveAttribute('aria-invalid', 'true')
-    expect(entry()).toHaveValue(text)
-    expect(latest.incomeDescriptions).toEqual(['Rent'])
+    expect(group(1).getByRole('alert')).toHaveTextContent(message)
+    expect(entry(1).getAttribute('aria-describedby')).toContain('asset-income-description-0-error')
+    expect(entry(1)).toHaveAttribute('aria-invalid', 'true')
+    expect(entry(1)).toHaveValue(text)
+    expect(entry(2)).not.toHaveAttribute('aria-invalid')
+    expect(latest.incomeAccounts[0]!.descriptions).toEqual(['Rent'])
   })
 
-  it('refuses a 21st description', async () => {
-    const user = userEvent.setup()
-    renderAssets(<Host initial={stored({ incomeDescriptions: Array.from({ length: 20 }, (_, n) => `T${n}`) })} />)
+  it('refuses a sixth description', async () => {
+    const user = await show({ incomeAccounts: income([id(1), ['a', 'b', 'c', 'd', 'e']]) })
     await loaded()
 
-    await user.type(entry(), 'One more{Enter}')
+    await user.type(entry(), 'f{Enter}')
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Add up to 20 descriptions')
-    expect(latest.incomeDescriptions).toHaveLength(20)
+    expect(screen.getByRole('alert')).toHaveTextContent('Add up to 5 descriptions per account')
+    expect(latest.incomeAccounts[0]!.descriptions).toHaveLength(5)
   })
 
-  it('shows the note while an expense account is selected, and None clears it', async () => {
-    const user = userEvent.setup()
-    renderAssets(<Host initial={stored()} />)
+  it.each([
+    ['Add Income Account', 'You can link up to 5 income accounts.'],
+    ['Add Expense Account', 'You can link up to 5 expense accounts.'],
+  ])('disables %s at five entries and says why', async (name, note) => {
+    await show({ incomeAccounts: income(...Array(5).fill([''])), expenseAccounts: expense('', '', '', '', '') })
+    await waitFor(() => expect(select('Income Account 1')).toBeEnabled())
+
+    expect(button(name)).toBeDisabled()
+    expect(button(name)).toHaveAccessibleDescription(note)
+  })
+
+  it('offers each account by name ignoring case, without those chosen elsewhere in the same list', async () => {
+    await show({ incomeAccounts: income([id(1)], ['']), expenseAccounts: expense('') })
     await loaded()
 
-    await user.selectOptions(select('Expense Account'), id(2))
-    expect(screen.getByText(EXPENSE_NOTE)).toBeInTheDocument()
-    await user.selectOptions(select('Expense Account'), '')
+    expect(options('Income Account 1')).toEqual(everyOption)
+    expect(options('Income Account 2')).toEqual(['Choose Account', 'Home Loan (USD)', 'Savings (JPY)'])
+    expect(options('Expense Account 1')).toEqual(everyOption)
+  })
 
+  it('adds and removes expense accounts, with one note while any is selected', async () => {
+    const user = await show()
+    await loaded()
+
+    await user.click(button('Add Expense Account'))
+    expect(select('Expense Account 1')).toHaveFocus()
     expect(screen.queryByText(EXPENSE_NOTE)).not.toBeInTheDocument()
-    expect(sent().expenseAccountId).toBeNull()
+    await user.selectOptions(select('Expense Account 1'), id(2))
+    await user.click(button('Add Expense Account'))
+    await user.selectOptions(select('Expense Account 2'), id(3))
+
+    expect(screen.getAllByText(EXPENSE_NOTE)).toHaveLength(1)
+    expect(EXPENSE_NOTE).toContain('these accounts')
+    expect(sent().expenseAccounts).toEqual([{ accountId: id(2) }, { accountId: id(3) }])
+    await user.click(button('Remove Expense Account 1'))
+    expect(sent().expenseAccounts).toEqual([{ accountId: id(3) }])
+  })
+
+  it('shows errors at the list, the select, the tag box and the chip', async () => {
+    await show({ incomeAccounts: income([id(1), ['Rent']]), expenseAccounts: expense(id(2)) }, {
+      incomeAccounts: 'Income list refused',
+      'incomeAccounts[0].accountId': 'Income refused',
+      'incomeAccounts[0].descriptions': 'Descriptions refused',
+      'incomeAccounts[0].descriptions[0]': 'Entry refused',
+      'expenseAccounts[0].accountId': 'Expense refused',
+    })
+    await loaded()
+
+    expect(button('Add Income Account')).toHaveAccessibleDescription('Income list refused')
+    expect(select('Income Account 1')).toHaveAccessibleDescription('Income refused')
+    expect(select('Expense Account 1')).toHaveAccessibleDescription('Expense refused')
+    expect(screen.getByText('Descriptions refused')).toBeInTheDocument()
+    expect(screen.getByText('Rent: Entry refused')).toBeInTheDocument()
   })
 
   it('stacks the panels below the small breakpoint', async () => {
-    renderAssets(<Host initial={stored()} />)
+    await show()
     await loaded()
 
-    expect(screen.getByRole('group')).toHaveClass('grid', 'sm:grid-cols-2')
-    expect(screen.getByRole('group')).not.toHaveClass('grid-cols-2')
+    const fieldset = button('Add Income Account').closest('fieldset')
+    expect(fieldset).toHaveClass('grid', 'sm:grid-cols-2')
+    expect(fieldset).not.toHaveClass('grid-cols-2')
   })
 
-  it('disables the selects while accounts load, sending stored ids unchanged', () => {
-    vi.mocked(getAccounts).mockReturnValue(new Promise(() => {}))
+  it.each([
+    ['accounts load', () => vi.mocked(getAccounts).mockReturnValue(new Promise(() => {}))],
+    ['there are no accounts', () => vi.mocked(getAccounts).mockResolvedValue([])],
+  ])('disables Add and the selects while %s, sending stored ids unchanged', async (_, arrange) => {
+    arrange()
 
-    renderAssets(<Host initial={stored({ incomeAccountId: id(1), expenseAccountId: id(2) })} />)
+    await show({ incomeAccounts: income([id(1)]), expenseAccounts: expense(id(2)) })
 
-    expect(select('Income Account')).toBeDisabled()
-    expect(select('Expense Account')).toBeDisabled()
-    expect(sent()).toMatchObject({ incomeAccountId: id(1), expenseAccountId: id(2) })
+    expect(select('Income Account 1')).toBeDisabled()
+    expect(select('Expense Account 1')).toBeDisabled()
+    expect(button('Add Income Account')).toBeDisabled()
+    expect(sent()).toEqual({
+      incomeAccounts: [{ accountId: id(1), descriptions: [] }], expenseAccounts: [{ accountId: id(2) }],
+    })
   })
 
   it('shows a failure in the card and keeps stored ids', async () => {
     vi.mocked(getAccounts).mockRejectedValue(new Error('offline'))
 
-    renderAssets(<Host initial={stored({ incomeAccountId: id(1) })} />)
+    await show({ incomeAccounts: income([id(1)]) })
 
     expect(await screen.findByText(ACCOUNTS_FAILED_MESSAGE, undefined, { timeout: 5000 })).toBeInTheDocument()
-    expect(select('Income Account')).toBeDisabled()
-    expect(sent().incomeAccountId).toBe(id(1))
+    expect(select('Income Account 1')).toBeDisabled()
+    expect(sent().incomeAccounts[0]!.accountId).toBe(id(1))
   })
 
-  it('offers only None when there are no accounts', async () => {
-    vi.mocked(getAccounts).mockResolvedValue([])
-
-    renderAssets(<Host initial={stored()} />)
+  it('shows a stored account that is no longer listed as not chosen', async () => {
+    await show({ incomeAccounts: income([id(99)]) })
     await loaded()
 
-    expect(options('Income Account')).toEqual(['None'])
-  })
-
-  it('shows a stored account that is no longer listed as None and sends none', async () => {
-    renderAssets(<Host initial={stored({ incomeAccountId: id(99) })} />)
-    await loaded()
-
-    expect(select('Income Account')).toHaveValue('')
-    expect(sent().incomeAccountId).toBeNull()
+    expect(select('Income Account 1')).toHaveValue('')
+    expect(sent().incomeAccounts[0]!.accountId).toBe('')
   })
 
   it('disables every control while saving', async () => {
-    renderAssets(<Host disabled initial={stored({ incomeDescriptions: ['Rent'] })} />)
+    renderAssets(<Host disabled initial={stored({ incomeAccounts: income([id(1), ['Rent']]) })} />)
 
-    await waitFor(() => expect(options('Income Account')).toHaveLength(4))
-    expect(select('Income Account')).toBeDisabled()
+    await waitFor(() => expect(options('Income Account 1')).toHaveLength(4))
+    expect(select('Income Account 1')).toBeDisabled()
     expect(entry()).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Remove Rent' })).toBeDisabled()
+    for (const name of ['Remove Rent', 'Remove Income Account 1', 'Add Income Account', 'Add Expense Account']) {
+      expect(button(name)).toBeDisabled()
+    }
   })
 })

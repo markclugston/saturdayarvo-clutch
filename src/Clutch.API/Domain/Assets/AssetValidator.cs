@@ -6,10 +6,12 @@ namespace Clutch.API.Domain.Assets;
 
 public sealed record ValuationCandidate(string? Id, decimal? Value, string? ValuationDate);
 
+// A null entry is one the body sent as null.
 public sealed record CashFlowRulesCandidate(
-    string? IncomeAccountId,
-    string? ExpenseAccountId,
-    IReadOnlyList<string?> IncomeDescriptions);
+    IReadOnlyList<IncomeAccountCandidate?> IncomeAccounts,
+    IReadOnlyList<string?> ExpenseAccountIds);
+
+public sealed record IncomeAccountCandidate(string? AccountId, IReadOnlyList<string?> Descriptions);
 
 // The cash flow rules are null on create, which does not read them.
 public sealed record AssetCandidate(
@@ -22,9 +24,10 @@ public sealed record AssetCandidate(
 public sealed record ValidValuation(Guid? Id, decimal Value, DateOnly ValuationDate);
 
 public sealed record ValidCashFlowRules(
-    Guid? IncomeAccountId,
-    Guid? ExpenseAccountId,
-    IReadOnlyList<string> IncomeDescriptions);
+    IReadOnlyList<ValidIncomeAccount> IncomeAccounts,
+    IReadOnlyList<Guid> ExpenseAccountIds);
+
+public sealed record ValidIncomeAccount(Guid AccountId, IReadOnlyList<string> Descriptions);
 
 public sealed record ValidAsset(
     string Name,
@@ -49,6 +52,8 @@ public static class AssetValidator
     private const string DateFormat = "yyyy-MM-dd";
 
     public const string AccountMessage = "Choose one of your accounts";
+    private const string MissingAccountMessage = "Choose an account or remove this entry";
+    private const string RepeatedAccountMessage = "This account is already in the list";
 
     // The most decimal places any value may have; the column is decimal(18,2).
     private const int MaximumMinorUnits = 2;
@@ -115,53 +120,117 @@ public static class AssetValidator
         return trimmed;
     }
 
-    // Whether the caller owns each account is checked by AssetService.
+    // Whether the caller owns each account is checked by AssetService. A list over its limit is
+    // refused whole, without checking each of an unbounded number of entries.
     private static ValidCashFlowRules ValidateCashFlowRules(
         CashFlowRulesCandidate candidate,
         Dictionary<string, string> errors) =>
         new(
-            ValidateAccountId(candidate.IncomeAccountId, "incomeAccountId", errors),
-            ValidateAccountId(candidate.ExpenseAccountId, "expenseAccountId", errors),
-            ValidateIncomeDescriptions(candidate.IncomeDescriptions, errors));
+            ValidateIncomeAccounts(candidate.IncomeAccounts, errors),
+            ValidateExpenseAccounts(candidate.ExpenseAccountIds, errors));
 
-    private static Guid? ValidateAccountId(string? value, string key, Dictionary<string, string> errors)
+    private static List<ValidIncomeAccount> ValidateIncomeAccounts(
+        IReadOnlyList<IncomeAccountCandidate?> entries,
+        Dictionary<string, string> errors)
+    {
+        var valid = new List<ValidIncomeAccount>();
+        if (entries.Count > Asset.MaximumIncomeAccounts)
+        {
+            errors["incomeAccounts"] = "Add up to 5 income accounts";
+            return valid;
+        }
+
+        var seen = new HashSet<Guid>();
+        for (var index = 0; index < entries.Count; index++)
+        {
+            var prefix = $"incomeAccounts[{index}]";
+            var accountId = ValidateAccountId(entries[index]?.AccountId, $"{prefix}.accountId", seen, errors);
+            var descriptions = ValidateDescriptions(
+                entries[index]?.Descriptions ?? [], $"{prefix}.descriptions", errors);
+            if (accountId is { } id)
+            {
+                valid.Add(new ValidIncomeAccount(id, descriptions));
+            }
+        }
+
+        return valid;
+    }
+
+    private static List<Guid> ValidateExpenseAccounts(
+        IReadOnlyList<string?> accountIds,
+        Dictionary<string, string> errors)
+    {
+        var valid = new List<Guid>();
+        if (accountIds.Count > Asset.MaximumExpenseAccounts)
+        {
+            errors["expenseAccounts"] = "Add up to 5 expense accounts";
+            return valid;
+        }
+
+        var seen = new HashSet<Guid>();
+        for (var index = 0; index < accountIds.Count; index++)
+        {
+            if (ValidateAccountId(accountIds[index], $"expenseAccounts[{index}].accountId", seen, errors) is { } id)
+            {
+                valid.Add(id);
+            }
+        }
+
+        return valid;
+    }
+
+    private static Guid? ValidateAccountId(
+        string? value,
+        string key,
+        HashSet<Guid> seen,
+        Dictionary<string, string> errors)
     {
         if (string.IsNullOrEmpty(value))
         {
-            return null;
+            errors[key] = MissingAccountMessage;
         }
-
-        if (Guid.TryParse(value, out var id) && id != Guid.Empty)
+        // Parsing alone accepts padding and "+" or "0x" inside a group, which the browser rule
+        // refuses, so the text must also be the id as written.
+        else if (!Guid.TryParseExact(value, "D", out var id)
+            || id == Guid.Empty
+            || !string.Equals(value, id.ToString("D"), StringComparison.OrdinalIgnoreCase))
+        {
+            errors[key] = AccountMessage;
+        }
+        else if (!seen.Add(id))
+        {
+            errors[key] = RepeatedAccountMessage;
+        }
+        else
         {
             return id;
         }
 
-        errors[key] = AccountMessage;
         return null;
     }
 
-    private static List<string> ValidateIncomeDescriptions(
+    private static List<string> ValidateDescriptions(
         IReadOnlyList<string?> values,
+        string listKey,
         Dictionary<string, string> errors)
     {
         var valid = new List<string>();
-        // Refused whole, without checking each of an unbounded number of entries.
-        if (values.Count > Asset.MaximumIncomeDescriptions)
+        if (values.Count > AssetIncomeAccount.MaximumDescriptions)
         {
-            errors["incomeDescriptions"] = "Add up to 20 descriptions";
+            errors[listKey] = "Add up to 5 descriptions per account";
             return valid;
         }
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < values.Count; index++)
         {
-            var key = $"incomeDescriptions[{index}]";
+            var key = $"{listKey}[{index}]";
             var trimmed = values[index]?.Trim();
             if (string.IsNullOrEmpty(trimmed))
             {
                 errors[key] = "Enter a description";
             }
-            else if (trimmed.Length > AssetIncomeDescription.MaximumLength)
+            else if (trimmed.Length > AssetIncomeAccountDescription.MaximumLength)
             {
                 errors[key] = "Enter a description of up to 100 characters";
             }

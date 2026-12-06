@@ -19,8 +19,8 @@ public sealed class AssetService(
     ILogger<AssetService> logger)
 {
     private const string NameIndexName = "IX_Assets_OwnerUserId_NameKey";
-    private const string IncomeAccountKeyName = "FK_Assets_Accounts_IncomeAccountId";
-    private const string ExpenseAccountKeyName = "FK_Assets_Accounts_ExpenseAccountId";
+    private const string IncomeAccountKeyName = "FK_AssetIncomeAccounts_Accounts_AccountId";
+    private const string ExpenseAccountKeyName = "FK_AssetExpenseAccounts_Accounts_AccountId";
 
     public async Task<AssetListResponse> ListAsync(
         string ownerUserId,
@@ -132,7 +132,9 @@ public sealed class AssetService(
         var asset = await dbContext.Assets
             .AsNoTracking()
             .Include(item => item.Valuations)
-            .Include(item => item.IncomeDescriptions)
+            .Include(item => item.IncomeAccounts)
+            .ThenInclude(entry => entry.Descriptions)
+            .Include(item => item.ExpenseAccounts)
             .AsSplitQuery()
             .SingleOrDefaultAsync(
                 item => item.Id == assetId && item.OwnerUserId == ownerUserId,
@@ -263,7 +265,9 @@ public sealed class AssetService(
                 outcome = "failure";
                 var asset = await dbContext.Assets
                     .Include(item => item.Valuations)
-                    .Include(item => item.IncomeDescriptions)
+                    .Include(item => item.IncomeAccounts)
+                    .ThenInclude(entry => entry.Descriptions)
+                    .Include(item => item.ExpenseAccounts)
                     .AsSplitQuery()
                     .SingleAsync(item => item.Id == assetId, cancellationToken);
                 var diff = AssetValuationDiff.Compare(asset.Valuations, valid.Valuations);
@@ -312,9 +316,17 @@ public sealed class AssetService(
                     outcome = "invalid";
                     throw DuplicateName();
                 }
-                catch (DbUpdateException exception) when (DeletedAccountErrors(exception, valid) is { Count: > 0 } gone)
+                catch (DbUpdateException exception) when (IsDeletedAccount(exception))
                 {
-                    // A linked account was deleted after the check.
+                    // A linked account was deleted after the check: look again to name its entries.
+                    // EF rolled the failed save back to its savepoint, so the transaction can read.
+                    var gone = new Dictionary<string, string>();
+                    await CheckAccountsAsync(ownerUserId, valid.CashFlowRules, gone, cancellationToken);
+                    if (gone.Count == 0)
+                    {
+                        throw;
+                    }
+
                     outcome = "invalid";
                     throw AssetProblems.Invalid(gone);
                 }
@@ -434,50 +446,50 @@ public sealed class AssetService(
         }
     }
 
+    // One query for every submitted account, whichever list and position it is in.
     private async Task CheckAccountsAsync(
         string ownerUserId,
         ValidCashFlowRules? rules,
         Dictionary<string, string> errors,
         CancellationToken cancellationToken)
     {
-        if (rules?.IncomeAccountId is { } income
-            && await accountService.GetOwnedAsync(ownerUserId, income, cancellationToken) is null)
+        if (rules is null)
         {
-            errors["incomeAccountId"] = AssetValidator.AccountMessage;
+            return;
         }
 
-        if (rules?.ExpenseAccountId is { } expense
-            && await accountService.GetOwnedAsync(ownerUserId, expense, cancellationToken) is null)
+        var incomeIds = rules.IncomeAccounts.Select(entry => entry.AccountId).ToList();
+        var submitted = incomeIds.Concat(rules.ExpenseAccountIds).Distinct().ToList();
+        if (submitted.Count == 0)
         {
-            errors["expenseAccountId"] = AssetValidator.AccountMessage;
+            return;
         }
+
+        var owned = await accountService.GetOwnedIdsAsync(ownerUserId, submitted, cancellationToken);
+        AddUnowned("incomeAccounts", incomeIds, owned, errors);
+        AddUnowned("expenseAccounts", rules.ExpenseAccountIds, owned, errors);
     }
 
-    // The fields whose account the foreign key found missing (SQL error 547).
-    private static Dictionary<string, string> DeletedAccountErrors(DbUpdateException exception, ValidAsset values)
+    private static void AddUnowned(
+        string list,
+        IReadOnlyList<Guid> accountIds,
+        IReadOnlySet<Guid> owned,
+        Dictionary<string, string> errors)
     {
-        var errors = new Dictionary<string, string>();
-        if (exception.InnerException is not SqlException { Number: 547 } sql || values.CashFlowRules is not { } rules)
+        for (var index = 0; index < accountIds.Count; index++)
         {
-            return errors;
+            if (!owned.Contains(accountIds[index]))
+            {
+                errors[$"{list}[{index}].accountId"] = AssetValidator.AccountMessage;
+            }
         }
-
-        var income = sql.Message.Contains(IncomeAccountKeyName, StringComparison.Ordinal);
-        var expense = sql.Message.Contains(ExpenseAccountKeyName, StringComparison.Ordinal);
-        // The database reports one key, though one account may fill both fields.
-        var both = (income || expense) && rules.IncomeAccountId == rules.ExpenseAccountId;
-        if (income || both)
-        {
-            errors["incomeAccountId"] = AssetValidator.AccountMessage;
-        }
-
-        if (expense || both)
-        {
-            errors["expenseAccountId"] = AssetValidator.AccountMessage;
-        }
-
-        return errors;
     }
+
+    // A foreign key found a linked account missing (SQL error 547).
+    private static bool IsDeletedAccount(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 547 } sql
+        && (sql.Message.Contains(IncomeAccountKeyName, StringComparison.Ordinal)
+            || sql.Message.Contains(ExpenseAccountKeyName, StringComparison.Ordinal));
 
     private static bool IsNameViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 } sql
@@ -523,9 +535,10 @@ public sealed class AssetService(
             asset.Name,
             asset.Description,
             asset.CurrencyCode,
-            asset.IncomeAccountId,
-            asset.ExpenseAccountId,
-            asset.OrderedIncomeDescriptions());
+            asset.OrderedIncomeAccounts()
+                .Select(entry => new AssetAuditIncomeAccount(entry.AccountId, entry.OrderedDescriptions()))
+                .ToList(),
+            asset.OrderedExpenseAccounts().Select(entry => entry.AccountId).ToList());
 
     private static List<AssetAuditValuation> AuditValuations(IEnumerable<AssetValuation> valuations) =>
         valuations

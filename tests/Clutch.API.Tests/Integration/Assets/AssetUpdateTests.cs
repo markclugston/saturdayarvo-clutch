@@ -162,81 +162,153 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
     public async Task Cash_flow_rules_are_stored_returned_in_order_and_audited()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        var income = await Accounts(client, "Rent in");
-        var expense = await Accounts(client, "Loan out");
+        var first = await Accounts(client, "Rent in");
+        var second = await Accounts(client, "Parking in");
+        var third = await Accounts(client, "Storage in");
+        var loan = await Accounts(client, "Loan out");
+        var costs = await Accounts(client, "Costs out");
         var created = await CreateAsync(client, Body("Flat"));
-        Assert.Equal((null, null), (created.IncomeAccountId, created.ExpenseAccountId));
-        Assert.Empty(created.IncomeDescriptions);
+        Assert.Empty(created.IncomeAccounts);
+        Assert.Empty(created.ExpenseAccounts);
 
-        var saved = await SaveRulesAsync(client, created, income, expense, "Rent", " Parking ", "Bond", "Storage");
+        // The same description under two accounts, and one account in both lists.
+        var saved = await SaveRulesAsync(
+            client,
+            created,
+            [Income(first, "Rent", " Bond "), Income(second, "Rent", "Parking"), Income(third, "Z", "A")],
+            [Expense(loan), Expense(first)]);
 
-        string[] expected = ["Rent", "Parking", "Bond", "Storage"];
-        Assert.Equal(expected, saved.IncomeDescriptions);
+        AssertIncome(saved, (first, ["Rent", "Bond"]), (second, ["Rent", "Parking"]), (third, ["Z", "A"]));
         var stored = await StoredAsync(client, created.Id);
-        Assert.Equal((income, expense), (stored.IncomeAccountId!.Value, stored.ExpenseAccountId!.Value));
-        Assert.Equal(expected, stored.IncomeDescriptions);
+        AssertIncome(stored, (first, ["Rent", "Bond"]), (second, ["Rent", "Parking"]), (third, ["Z", "A"]));
+        Assert.Equal([loan, first], stored.ExpenseAccounts.Select(entry => entry.AccountId));
         var audit = Assert.Single(await AuditsAsync(fixture, created.Id), row => row.EventCode == "AssetUpdate");
-        Assert.Contains($"Income account changed from (none) to {income}.", audit.Description, StringComparison.Ordinal);
-        Assert.Contains($"Expense account changed from (none) to {expense}.", audit.Description, StringComparison.Ordinal);
-        Assert.Contains("Income descriptions added: Rent; Parking; Bond; Storage.", audit.Description, StringComparison.Ordinal);
+        Assert.Contains($"Income accounts changed from (none) to {first}, {second}, {third}.", audit.Description, StringComparison.Ordinal);
+        Assert.Contains($"Expense accounts changed from (none) to {loan}, {first}.", audit.Description, StringComparison.Ordinal);
+        Assert.Contains($"Income descriptions added for account {first}: Rent; Bond.", audit.Description, StringComparison.Ordinal);
+        Assert.Contains($"Income descriptions added for account {second}: Rent; Parking.", audit.Description, StringComparison.Ordinal);
 
-        // Removing, reordering and clearing; one account may serve both.
-        var changed = await SaveRulesAsync(client, saved, expense, expense, "Storage", "rent");
-        Assert.Equal(["Storage", "rent"], (await StoredAsync(client, created.Id)).IncomeDescriptions);
-        Assert.Equal(expense, changed.IncomeAccountId);
+        // Removing an entry, reordering, and a changed account that keeps its entry's descriptions.
+        var changed = await SaveRulesAsync(
+            client,
+            saved,
+            [Income(third, "A", "z"), Income(costs, "Rent", "Bond")],
+            [Expense(first), Expense(costs), Expense(loan)]);
+        AssertIncome(await StoredAsync(client, created.Id), (third, ["A", "z"]), (costs, ["Rent", "Bond"]));
+        Assert.Equal([first, costs, loan], changed.ExpenseAccounts.Select(entry => entry.AccountId));
+        Assert.Equal(
+            2,
+            await QueryAsync(fixture, db => db.Set<AssetIncomeAccount>().CountAsync(entry => entry.AssetId == created.Id)));
 
         await SaveRulesAsync(client, changed);
         var cleared = await StoredAsync(client, created.Id);
-        Assert.Equal((null, null), (cleared.IncomeAccountId, cleared.ExpenseAccountId));
-        Assert.Empty(cleared.IncomeDescriptions);
+        Assert.Empty(cleared.IncomeAccounts);
+        Assert.Empty(cleared.ExpenseAccounts);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Five_accounts_in_each_list_with_five_descriptions_each_are_saved()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var ids = new List<Guid>();
+        for (var index = 0; index < 5; index++)
+        {
+            ids.Add(await Accounts(client, $"Account {index}"));
+        }
+
+        var descriptions = Enumerable.Range(0, 5).Select(index => $"{index}{new string('d', 99)}").ToArray();
+        var created = await CreateAsync(client, Body("Flat"));
+
+        await SaveRulesAsync(
+            client,
+            created,
+            ids.Select(id => Income(id, descriptions)).ToArray(),
+            ids.Select(id => Expense(id)).ToArray());
+
+        var stored = await StoredAsync(client, created.Id);
+        Assert.Equal(ids, stored.IncomeAccounts.Select(entry => entry.AccountId));
+        Assert.All(stored.IncomeAccounts, entry => Assert.Equal(descriptions, entry.Descriptions));
+        Assert.Equal(ids, stored.ExpenseAccounts.Select(entry => entry.AccountId));
     }
 
     [Theory]
-    [InlineData("incomeAccountId", true)]
-    [InlineData("incomeAccountId", false)]
-    [InlineData("expenseAccountId", true)]
-    [InlineData("expenseAccountId", false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
     [Trait("Category", "SqlServer")]
-    public async Task Another_users_or_an_unknown_account_is_refused_on_its_field(string field, bool anothersAccount)
+    public async Task Another_users_or_an_unknown_account_is_refused_on_its_entry(bool income, bool anothersAccount)
     {
         using var other = await SignedInClientAsync(fixture.Factory);
         var accountId = anothersAccount ? await Accounts(other, "Theirs") : Guid.NewGuid();
         using var client = await SignedInClientAsync(fixture.Factory);
+        var mine = await Accounts(client, "Mine");
         var created = await CreateAsync(client, Body("Flat"));
         var lease = await LeaseAsync(client, created.Id);
 
-        using var response = await SaveAsync(client, created.Id, field == "incomeAccountId"
-            ? RulesBody(created, lease.EditId, incomeAccountId: accountId)
-            : RulesBody(created, lease.EditId, expenseAccountId: accountId));
+        using var response = await SaveAsync(client, created.Id, income
+            ? RulesBody(created, lease.EditId, income: [Income(mine), Income(accountId)])
+            : RulesBody(created, lease.EditId, expense: [Expense(mine), Expense(accountId)]));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var errors = (await ProblemAsync(response)).Errors!;
+        var field = $"{(income ? "income" : "expense")}Accounts[1].accountId";
         Assert.Equal([field], errors.Keys);
         Assert.Equal(["Choose one of your accounts"], errors[field]);
         Assert.Equal(AssetEditState.Active, (await EditAsync(fixture, lease.EditId)).State);
         Assert.Single(await AuditsAsync(fixture, created.Id));
     }
 
-    [Theory]
-    [InlineData("incomeDescriptions", 21, "Tenant")]
-    [InlineData("incomeDescriptions[0]", 1, "Card 4111 1111 1111 1111")]
-    [InlineData("incomeDescriptions[0]", 1, " ")]
-    [InlineData("incomeDescriptions[1]", 2, "same")]
-    [Trait("Category", "SqlServer")]
-    public async Task An_invalid_income_description_is_refused_on_its_field(string field, int count, string text)
+    public static TheoryData<string, string, object?[], object?[]> InvalidRules
     {
-        var descriptions = Enumerable.Range(0, count)
-            .Select(index => count > 2 ? $"{text} {index}" : index == 0 ? text : text.ToUpperInvariant())
-            .ToArray();
+        get
+        {
+            var account = Guid.NewGuid();
+            object?[] six = Enumerable.Range(0, 6).Select(_ => (object?)Income(Guid.NewGuid())).ToArray();
+            object?[] sixExpense = Enumerable.Range(0, 6).Select(_ => (object?)Expense(Guid.NewGuid())).ToArray();
+            return new()
+            {
+                { "incomeAccounts", "Add up to 5 income accounts", six, [] },
+                { "expenseAccounts", "Add up to 5 expense accounts", [], sixExpense },
+                { "incomeAccounts[0].accountId", "Choose an account or remove this entry", [null], [] },
+                { "expenseAccounts[0].accountId", "Choose an account or remove this entry", [], [Expense(null)] },
+                { "incomeAccounts[1].accountId", "This account is already in the list", [Income(account), Income(account)], [] },
+                { "expenseAccounts[1].accountId", "This account is already in the list", [], [Expense(account), Expense(account)] },
+                { "incomeAccounts[0].descriptions", "Add up to 5 descriptions per account", [Income(account, "a", "b", "c", "d", "e", "f")], [] },
+                { "incomeAccounts[0].descriptions[0]", "Remove account and card numbers from the description", [Income(account, "Card 4111 1111 1111 1111")], [] },
+                { "incomeAccounts[0].descriptions[1]", "This description is already in the list", [Income(account, "same", "SAME")], [] },
+            };
+        }
+    }
 
-        await AssertRejectedAsync(field, (asset, editId) => RulesBody(asset, editId, null, null, descriptions));
+    [Theory]
+    [MemberData(nameof(InvalidRules), DisableDiscoveryEnumeration = true)]
+    [Trait("Category", "SqlServer")]
+    public async Task Invalid_cash_flow_rules_are_refused_on_their_field(
+        string field,
+        string message,
+        object?[] income,
+        object?[] expense)
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var created = await CreateAsync(client, Body("Flat"));
+        var lease = await LeaseAsync(client, created.Id);
+
+        using var response = await SaveAsync(client, created.Id, RulesBody(created, lease.EditId, income, expense));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal([message], (await ProblemAsync(response)).Errors![field]);
+        Assert.Equal(AssetEditState.Active, (await EditAsync(fixture, lease.EditId)).State);
+        Assert.Single(await AuditsAsync(fixture, created.Id));
     }
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task An_account_deleted_after_the_ownership_check_is_refused_on_both_fields_it_filled()
+    public async Task An_account_deleted_after_the_ownership_check_is_refused_on_each_entry_it_filled()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
+        var keptId = await Accounts(client, "Staying");
         var accountId = await Accounts(client, "Going");
         var created = await CreateAsync(client, Body("Flat"));
         var lease = await LeaseAsync(client, created.Id);
@@ -264,32 +336,54 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
                 null,
                 "AUD",
                 [new ValuationCandidate(valuation.Id.ToString(), valuation.Value, valuation.ValuationDate)],
-                new CashFlowRulesCandidate(accountId.ToString(), accountId.ToString(), [])),
+                new CashFlowRulesCandidate(
+                    [new IncomeAccountCandidate(keptId.ToString(), []), new IncomeAccountCandidate(accountId.ToString(), ["Rent"])],
+                    [accountId.ToString()])),
             CancellationToken.None));
 
         Assert.Equal(400, exception.StatusCode);
-        Assert.Equal(["expenseAccountId", "incomeAccountId"], exception.Errors!.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["expenseAccounts[0].accountId", "incomeAccounts[1].accountId"],
+            exception.Errors!.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(AssetEditState.Active, (await EditAsync(fixture, lease.EditId)).State);
     }
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task The_database_refuses_two_descriptions_with_one_key()
+    public async Task The_database_refuses_two_descriptions_with_one_key_or_one_account_twice_in_a_list()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
+        var accountId = await Accounts(client, "Rent in");
         var created = await CreateAsync(client, Body("Flat"));
 
-        var exception = await Assert.ThrowsAsync<DbUpdateException>(() => QueryAsync(fixture, async db =>
+        var descriptions = await Assert.ThrowsAsync<DbUpdateException>(() => QueryAsync(fixture, async db =>
         {
-            db.Add(new AssetIncomeDescription(created.Id, "Rent", 0));
-            db.Add(new AssetIncomeDescription(created.Id, "RENT", 1));
+            db.Add(new AssetIncomeAccount(created.Id, accountId, 0, ["Rent", "RENT"]));
+            return await db.SaveChangesAsync();
+        }));
+        var accounts = await Assert.ThrowsAsync<DbUpdateException>(() => QueryAsync(fixture, async db =>
+        {
+            db.Add(new AssetExpenseAccount(created.Id, accountId, 0));
+            db.Add(new AssetExpenseAccount(created.Id, accountId, 1));
             return await db.SaveChangesAsync();
         }));
 
         Assert.Contains(
-            "IX_AssetIncomeDescriptions_AssetId_DescriptionKey",
-            exception.InnerException!.Message,
+            "IX_AssetIncomeAccountDescriptions_AssetIncomeAccountId_DescriptionKey",
+            descriptions.InnerException!.Message,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "IX_AssetExpenseAccounts_AssetId_AccountId",
+            accounts.InnerException!.Message,
+            StringComparison.Ordinal);
+    }
+
+    private static void AssertIncome(DetailDto asset, params (Guid AccountId, string[] Descriptions)[] expected)
+    {
+        Assert.Equal(expected.Select(entry => entry.AccountId), asset.IncomeAccounts.Select(entry => entry.AccountId));
+        Assert.All(
+            expected.Zip(asset.IncomeAccounts),
+            pair => Assert.Equal(pair.First.Descriptions, pair.Second.Descriptions));
     }
 
     private sealed class DeleteBeforeSave(string connectionString, Guid accountId) : SaveChangesInterceptor
@@ -300,7 +394,7 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
             CancellationToken cancellationToken = default)
         {
             // The edit claim saves first; only the save that writes the links is interfered with.
-            if (eventData.Context!.ChangeTracker.Entries<Asset>().Any(entry => entry.State == EntityState.Modified))
+            if (eventData.Context!.ChangeTracker.Entries<AssetExpenseAccount>().Any(entry => entry.State == EntityState.Added))
             {
                 await using var connection = new SqlConnection(connectionString);
                 await connection.OpenAsync(cancellationToken);

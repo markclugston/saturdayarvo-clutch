@@ -50,7 +50,7 @@ describe('asset draft', () => {
     const value = assetToDraft({
       id: 'a', name: 'House', description: null, currencyCode: 'AUD',
       valuations: [{ id: 'v', value: 999999999999.99, valuationDate: '2026-01-01' }],
-      incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
+      incomeAccounts: [], expenseAccounts: [],
     })
 
     expect(value).toMatchObject({
@@ -171,7 +171,7 @@ describe('asset draft', () => {
       assetToDraft({
         id: 'a', name: 'House', description: null, currencyCode: 'AUD',
         valuations: [{ id: 'v', value: 10, valuationDate: '2026-01-01' }],
-        incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
+        incomeAccounts: [], expenseAccounts: [],
       }),
       '20.5',
       '2026-02-01',
@@ -191,21 +191,46 @@ describe('asset draft', () => {
     expect(rowKeys).toEqual(value.valuations.map((row) => row.key))
   })
 
-  it('carries the cash flow rules, dropping an account the loaded list lacks', () => {
-    const value = assetToDraft({
-      id: 'a', name: 'House', description: null, currencyCode: 'AUD', valuations: [],
-      incomeAccountId: 'in', expenseAccountId: 'out', incomeDescriptions: ['Rent'],
-    })
+  const withRules = () => assetToDraft({
+    id: 'a', name: 'House', description: null, currencyCode: 'AUD',
+    valuations: [{ id: 'v', value: 1, valuationDate: '2026-01-01' }],
+    incomeAccounts: [{ accountId: 'in', descriptions: ['Rent'] }, { accountId: 'gone', descriptions: [] }],
+    expenseAccounts: [{ accountId: 'out' }, { accountId: 'in' }],
+  })
+
+  it('carries both lists in order, blanking an account the loaded list lacks', () => {
+    const value = withRules()
+    const unchanged = {
+      incomeAccounts: [{ accountId: 'in', descriptions: ['Rent'] }, { accountId: 'gone', descriptions: [] }],
+      expenseAccounts: [{ accountId: 'out' }, { accountId: 'in' }],
+    }
 
     expect(draftRules(value, [{ id: 'in' }])).toEqual({
-      incomeAccountId: 'in', expenseAccountId: null, incomeDescriptions: ['Rent'],
+      incomeAccounts: [{ accountId: 'in', descriptions: ['Rent'] }, { accountId: '', descriptions: [] }],
+      expenseAccounts: [{ accountId: '' }, { accountId: 'in' }],
     })
-    expect(draftRules(value)).toEqual({
-      incomeAccountId: 'in', expenseAccountId: 'out', incomeDescriptions: ['Rent'],
-    })
-    expect(draftsEqual(value, { ...value, incomeDescriptions: ['Rent'] })).toBe(true)
-    expect(draftsEqual(value, { ...value, incomeDescriptions: [] })).toBe(false)
-    expect(draftsEqual(value, { ...value, expenseAccountId: '' })).toBe(false)
+    expect(draftRules(value)).toEqual(unchanged)
+    expect(draftRules(value, [])).toEqual(unchanged)
+  })
+
+  it('sees a change of either list, and ignores the screen keys', () => {
+    const value = withRules()
+    const [first, second] = value.incomeAccounts
+
+    expect(draftsEqual(value, withRules())).toBe(true)
+    expect(draftsEqual(value, { ...value, incomeAccounts: [second!, first!] })).toBe(false)
+    expect(draftsEqual(value, { ...value, incomeAccounts: [{ ...first!, descriptions: [] }, second!] })).toBe(false)
+    expect(draftsEqual(value, { ...value, expenseAccounts: value.expenseAccounts.slice(1) })).toBe(false)
+  })
+
+  it('judges the rules as they would be sent', () => {
+    const errors = validateAssetDraft(withRules(), [{ code: 'AUD', minorUnits: 2 }], '2026-12-01', [], [])
+
+    // No account list: stored ids are sent, and these are not ids.
+    expect(errors['incomeAccounts[0].accountId']).toBe('Choose one of your accounts')
+    const loaded = validateAssetDraft(
+      withRules(), [{ code: 'AUD', minorUnits: 2 }], '2026-12-01', [], [{ id: 'other' }])
+    expect(loaded['incomeAccounts[0].accountId']).toBe('Choose an account or remove this entry')
   })
 
   it('maps server errors back to the row they name', () => {

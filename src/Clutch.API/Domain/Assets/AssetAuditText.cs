@@ -8,9 +8,10 @@ public sealed record AssetAuditDetails(
     string Name,
     string? Description,
     string CurrencyCode,
-    Guid? IncomeAccountId = null,
-    Guid? ExpenseAccountId = null,
-    IReadOnlyList<string>? IncomeDescriptions = null);
+    IReadOnlyList<AssetAuditIncomeAccount>? IncomeAccounts = null,
+    IReadOnlyList<Guid>? ExpenseAccountIds = null);
+
+public sealed record AssetAuditIncomeAccount(Guid AccountId, IReadOnlyList<string> Descriptions);
 
 public sealed record AssetAuditValuation(decimal Value, DateOnly ValuationDate);
 
@@ -41,12 +42,35 @@ public static class AssetAuditText
         AppendChange(text, "Description", before.Description, after.Description);
         AppendValuations(text, "Valuations added", added, after.CurrencyCode);
         AppendValuations(text, "Valuations removed", removed, before.CurrencyCode);
-        AppendChange(text, "Income account", before.IncomeAccountId?.ToString(), after.IncomeAccountId?.ToString());
-        AppendChange(text, "Expense account", before.ExpenseAccountId?.ToString(), after.ExpenseAccountId?.ToString());
-        var old = before.IncomeDescriptions ?? [];
-        var current = after.IncomeDescriptions ?? [];
-        AppendDescriptions(text, "Income descriptions added", Missing(current, old));
-        AppendDescriptions(text, "Income descriptions removed", Missing(old, current));
+        var oldIncome = before.IncomeAccounts ?? [];
+        var currentIncome = after.IncomeAccounts ?? [];
+        AppendChange(
+            text,
+            "Income accounts",
+            AccountList(oldIncome.Select(entry => entry.AccountId)),
+            AccountList(currentIncome.Select(entry => entry.AccountId)));
+        AppendChange(
+            text,
+            "Expense accounts",
+            AccountList(before.ExpenseAccountIds ?? []),
+            AccountList(after.ExpenseAccountIds ?? []));
+        // Descriptions are compared per account id: an account is at most once in a list.
+        foreach (var entry in currentIncome)
+        {
+            AppendDescriptions(
+                text,
+                $"Income descriptions added for account {entry.AccountId}",
+                Missing(entry.Descriptions, DescriptionsOf(oldIncome, entry.AccountId)));
+        }
+
+        foreach (var entry in oldIncome)
+        {
+            AppendDescriptions(
+                text,
+                $"Income descriptions removed for account {entry.AccountId}",
+                Missing(entry.Descriptions, DescriptionsOf(currentIncome, entry.AccountId)));
+        }
+
         return text.ToString();
     }
 
@@ -83,6 +107,17 @@ public static class AssetAuditText
                 $" {label} changed from {before ?? "(none)"} to {after ?? "(none)"}.");
         }
     }
+
+    private static string? AccountList(IEnumerable<Guid> accountIds)
+    {
+        var list = string.Join(", ", accountIds);
+        return list.Length == 0 ? null : list;
+    }
+
+    private static IReadOnlyList<string> DescriptionsOf(
+        IReadOnlyList<AssetAuditIncomeAccount> entries,
+        Guid accountId) =>
+        entries.FirstOrDefault(entry => entry.AccountId == accountId)?.Descriptions ?? [];
 
     // Compared by NameKey, as uniqueness is: a change of letter case alone changes no rule.
     private static List<string> Missing(IReadOnlyList<string> from, IReadOnlyList<string> other)

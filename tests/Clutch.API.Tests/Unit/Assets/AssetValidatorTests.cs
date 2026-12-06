@@ -197,14 +197,21 @@ public sealed class AssetValidatorTests
         IReadOnlyList<ValuationCandidate>? valuations = null) =>
         new(name, description, currencyCode, valuations ?? [new(null, 100m, "2026-01-01")]);
 
-    private sealed record DescriptionSample(string[] Descriptions, Dictionary<string, string> Errors);
+    private sealed record RuleSample(
+        IncomeAccountCandidate[] IncomeAccounts,
+        ExpenseSample[] ExpenseAccounts,
+        Dictionary<string, string> Errors);
+
+    private sealed record ExpenseSample(string AccountId);
 
     [Fact]
-    public void Income_descriptions_follow_the_samples_shared_with_the_browser()
+    public void Cash_flow_rules_follow_the_samples_shared_with_the_browser()
     {
-        foreach (var sample in ParitySamples.Read<DescriptionSample[]>("assetIncomeDescriptionSamples.json"))
+        foreach (var sample in ParitySamples.Read<RuleSample[]>("assetCashFlowRuleSamples.json"))
         {
-            var result = Validate(Rules(descriptions: sample.Descriptions));
+            var result = Validate(Rules(
+                sample.IncomeAccounts,
+                sample.ExpenseAccounts.Select(entry => (string?)entry.AccountId).ToArray()));
 
             Assert.Equal(sample.Errors, result.Errors);
         }
@@ -213,50 +220,43 @@ public sealed class AssetValidatorTests
     [Fact]
     public void Valid_rules_are_trimmed_typed_and_kept_in_order()
     {
-        var income = Guid.NewGuid();
-        var expense = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
 
-        var result = Validate(Rules(income.ToString(), expense.ToString(), "  Rent ", "Bond"));
+        var result = Validate(Rules(
+            [new(first.ToString(), ["  Rent ", "Bond"]), new(second.ToString(), ["rent"])],
+            [second.ToString(), first.ToString()]));
 
         Assert.Empty(result.Errors);
-        Assert.Equal(income, result.Value!.CashFlowRules!.IncomeAccountId);
-        Assert.Equal(expense, result.Value.CashFlowRules.ExpenseAccountId);
-        Assert.Equal(["Rent", "Bond"], result.Value.CashFlowRules.IncomeDescriptions);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public void A_missing_account_is_no_link(string? accountId)
-    {
-        var rules = Validate(Rules(accountId, accountId)).Value!.CashFlowRules!;
-
-        Assert.Null(rules.IncomeAccountId);
-        Assert.Null(rules.ExpenseAccountId);
-    }
-
-    [Theory]
-    [InlineData("abc")]
-    [InlineData("   ")]
-    [InlineData("00000000-0000-0000-0000-000000000000")]
-    public void An_account_that_is_not_an_id_is_refused_on_its_field(string accountId)
-    {
-        AssertError(Rules(income: accountId), "incomeAccountId", "Choose one of your accounts");
-        AssertError(Rules(expense: accountId), "expenseAccountId", "Choose one of your accounts");
+        var rules = result.Value!.CashFlowRules!;
+        Assert.Equal([first, second], rules.IncomeAccounts.Select(entry => entry.AccountId));
+        Assert.Equal(["Rent", "Bond"], rules.IncomeAccounts[0].Descriptions);
+        Assert.Equal(["rent"], rules.IncomeAccounts[1].Descriptions);
+        Assert.Equal([second, first], rules.ExpenseAccountIds);
     }
 
     [Fact]
+    public void A_null_entry_is_a_missing_account() =>
+        AssertError(Rules([null]), "incomeAccounts[0].accountId", "Choose an account or remove this entry");
+
+    [Fact]
+    public void A_null_expense_account_is_missing() =>
+        AssertError(Rules([], [null]), "expenseAccounts[0].accountId", "Choose an account or remove this entry");
+
+    [Fact]
     public void A_null_description_is_blank() =>
-        AssertError(Rules(descriptions: [null]), "incomeDescriptions[0]", "Enter a description");
+        AssertError(
+            Rules([new(Guid.NewGuid().ToString(), [null])]),
+            "incomeAccounts[0].descriptions[0]",
+            "Enter a description");
 
     [Fact]
     public void A_create_has_no_rules() => Assert.Null(Validate(Candidate()).Value!.CashFlowRules);
 
     private static AssetCandidate Rules(
-        string? income = null,
-        string? expense = null,
-        params string?[] descriptions) =>
-        Candidate() with { CashFlowRules = new CashFlowRulesCandidate(income, expense, descriptions) };
+        IReadOnlyList<IncomeAccountCandidate?> income,
+        IReadOnlyList<string?>? expense = null) =>
+        Candidate() with { CashFlowRules = new CashFlowRulesCandidate(income, expense ?? []) };
 
     private static AssetValidationResult Validate(AssetCandidate candidate) =>
         AssetValidator.Validate(candidate, Clock);

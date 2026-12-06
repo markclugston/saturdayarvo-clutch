@@ -74,7 +74,8 @@ const assetDetail = {
     { id: '550e8400-e29b-41d4-a716-446655440311', value: 850000, valuationDate: '2026-01-01' },
     { id: '550e8400-e29b-41d4-a716-446655440312', value: 790000.5, valuationDate: '2025-01-01' },
   ],
-  incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [] as string[],
+  incomeAccounts: [] as Array<{ accountId: string; descriptions: string[] }>,
+  expenseAccounts: [] as Array<{ accountId: string }>,
 }
 const transactions = Array.from({ length: 8 }, (_, index) => ({
   id: `550e8400-e29b-41d4-a716-4466554401${String(index).padStart(2, '0')}`,
@@ -1508,20 +1509,40 @@ const states: StateDef[] = [
     },
   },
   {
-    // 053: chips, a refused description, a selected expense account and its note.
+    // 056: several entries, chips, a refused description, the expense note and both lists' errors.
     name: 'asset-cash-flow-rules', mock: signedIn,
     reach: async (page) => {
       await openAsset(page)
-      const expense = page.getByLabel('Expense Account')
-      await expect(expense).toBeEnabled()
-      await expense.selectOption(otherAccountId)
-      await page.getByLabel('Income Account').selectOption(accountId)
-      const entry = page.getByRole('textbox', { name: 'Income Description(s)' })
+      const add = page.getByRole('button', { name: 'Add Expense Account' })
+      await expect(add).toBeEnabled()
+      await add.click()
+      await page.getByLabel('Expense Account 1', { exact: true }).selectOption(otherAccountId)
+      await add.click()
+      await page.getByRole('button', { name: 'Add Income Account' }).click()
+      await page.getByLabel('Income Account 1', { exact: true }).selectOption(accountId)
+      await page.getByRole('button', { name: 'Add Income Account' }).click()
+      const entry = page.getByRole('textbox', { name: 'Income Description(s)' }).first()
       for (const text of ['Rent', 'Rental', longAssetName, 'rent']) {
         await entry.fill(text)
         await entry.press('Enter')
       }
       await expect(page.getByText('This description is already in the list')).toBeVisible()
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(page.getByText('Choose an account or remove this entry')).toHaveCount(2)
+    },
+  },
+  {
+    // 056: both lists at five entries, with their disabled Add buttons and limit notes.
+    name: 'asset-cash-flow-rules-limit', mock: signedIn,
+    reach: async (page) => {
+      await openAsset(page)
+      for (const kind of ['Income', 'Expense']) {
+        const add = page.getByRole('button', { name: `Add ${kind} Account` })
+        await expect(add).toBeEnabled()
+        for (let n = 0; n < 5; n += 1) await add.click()
+        await expect(add).toBeDisabled()
+      }
+      await expect(page.getByText('You can link up to 5 expense accounts.')).toBeVisible()
     },
   },
   {

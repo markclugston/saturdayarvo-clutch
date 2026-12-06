@@ -144,25 +144,35 @@ function useAssetDraft(initial: AssetDraft, currencies: Currency[], otherNames?:
     errors: { ...errors, ...valueErrors },
     setErrors,
     change(next: AssetDraft) {
-      setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => {
-        if (key.startsWith('incomeDescriptions')) {
-          return next.incomeDescriptions === draft.incomeDescriptions
+      setErrors((current) => Object.fromEntries(Object.entries(current).flatMap(([key, message]) => {
+        const accounts = /^(incomeAccounts|expenseAccounts)(?:\[(\d+)\](.*))?$/.exec(key)
+        if (accounts) {
+          const list = accounts[1] as 'incomeAccounts' | 'expenseAccounts'
+          if (next[list] === draft[list]) {
+            return [[key, message]]
+          }
+          // A changed or removed entry loses its errors; an untouched one keeps them where it now is.
+          const index = accounts[2] === undefined
+            ? -1
+            : (next[list] as readonly unknown[]).indexOf(draft[list][Number(accounts[2])])
+          return index < 0 ? [] : [[`${list}[${index}]${accounts[3]}`, message]]
         }
-        if (key === 'name' || key === 'description' || key === 'currencyCode'
-          || key === 'incomeAccountId' || key === 'expenseAccountId') {
-          return next[key] === draft[key]
+        let keep: boolean
+        if (key === 'name' || key === 'description' || key === 'currencyCode') {
+          keep = next[key] === draft[key]
+        } else if (next.currencyCode !== draft.currencyCode && key.endsWith('.value')) {
+          keep = false
+        } else {
+          keep = next.valuations === draft.valuations
+            || (key !== 'valuations' && next.valuations.some((row) => key.startsWith(`${row.key}.`)))
         }
-        if (next.currencyCode !== draft.currencyCode && key.endsWith('.value')) {
-          return false
-        }
-        return next.valuations === draft.valuations
-          || (key !== 'valuations' && next.valuations.some((row) => key.startsWith(`${row.key}.`)))
+        return keep ? [[key, message]] : []
       })))
       setDraft(next)
     },
     /** The request to send; null when the draft is invalid, with the errors shown. */
-    request() {
-      const found = validateAssetDraft(draft, currencies, localToday(), otherNames)
+    request(accounts?: readonly { id: string }[]) {
+      const found = validateAssetDraft(draft, currencies, localToday(), otherNames, accounts)
       setErrors(found)
       return Object.keys(found).length > 0 ? null : draftToInput(draft)
     },
@@ -542,7 +552,7 @@ function OpenAsset({
   }, [kind])
 
   function save() {
-    const request = form.request()
+    const request = form.request(linkable.accounts)
     if (!request) {
       return
     }
@@ -560,7 +570,7 @@ function OpenAsset({
         } else if (fieldErrors) {
           form.setErrors(mapServerErrors(fieldErrors, request.rowKeys))
           // A refused account may have been deleted: the lists are fetched again.
-          if (fieldErrors.incomeAccountId || fieldErrors.expenseAccountId) {
+          if (Object.keys(fieldErrors).some((key) => key.endsWith('.accountId'))) {
             linkable.refetch()
           }
         } else if (code === 'AssetEditEnded') {

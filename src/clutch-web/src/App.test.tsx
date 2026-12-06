@@ -908,7 +908,7 @@ describe('session loading', () => {
         asset: {
           id: assetId, name: 'House', description: null, currencyCode: 'AUD',
           valuations: [{ id: editId, value: 100, valuationDate: '2026-01-01' }],
-          incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
+          incomeAccounts: [], expenseAccounts: [],
         },
       })
       vi.mocked(getEditStatus).mockResolvedValue({

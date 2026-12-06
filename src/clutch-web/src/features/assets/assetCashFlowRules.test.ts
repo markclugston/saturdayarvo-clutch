@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import samples from '@/test/assetIncomeDescriptionSamples.json'
-import { incomeDescriptionErrors, newDescriptionError } from './assetCashFlowRules'
+import samples from '@/test/assetCashFlowRuleSamples.json'
+import { cashFlowRuleErrors, newDescriptionError } from './assetCashFlowRules'
 
-describe('income description rules', () => {
+describe('cash flow rules', () => {
   // The server runs the same samples (AssetValidatorTests).
-  it.each(samples)('gives $errors for $descriptions', ({ descriptions, errors }) => {
-    expect(incomeDescriptionErrors(descriptions)).toEqual(errors)
-  })
+  it.each(samples)('gives $errors for $incomeAccounts and $expenseAccounts',
+    ({ incomeAccounts, expenseAccounts, errors }) => {
+      expect(cashFlowRuleErrors({ incomeAccounts, expenseAccounts })).toEqual(errors)
+    })
 
-  it('judges a new entry against the list', () => {
+  it('judges a new description against its account\'s list', () => {
     expect(newDescriptionError('Bond', ['Rent'])).toBeUndefined()
     expect(newDescriptionError(' RENT ', ['Rent'])).toBe('This description is already in the list')
-    expect(newDescriptionError('One more', Array.from({ length: 20 }, (_, index) => `T${index}`)))
-      .toBe('Add up to 20 descriptions')
+    expect(newDescriptionError('Sixth', ['a', 'b', 'c', 'd', 'e'])).toBe('Add up to 5 descriptions per account')
   })
 })

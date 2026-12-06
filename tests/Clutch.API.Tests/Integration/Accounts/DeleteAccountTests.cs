@@ -1,3 +1,4 @@
+using Clutch.API.Domain.Assets;
 using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Diagnostics.Metrics;
@@ -331,22 +332,28 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public async Task Delete_clears_asset_links_to_the_account_and_keeps_everything_else(bool asIncome, bool asExpense)
+    public async Task Delete_removes_the_account_from_asset_lists_and_keeps_everything_else(bool asIncome, bool asExpense)
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var accountId = await Shared.CreateAccountAsync(client, "Linked to assets");
-        var otherId = await Shared.CreateAccountAsync(client, "Other linked");
+        var firstId = await Shared.CreateAccountAsync(client, "Before");
+        var lastId = await Shared.CreateAccountAsync(client, "After");
+        object?[] income = asIncome
+            ? [Income(firstId, "Rent"), Income(accountId, "Bond"), Income(lastId, "Storage")]
+            : [Income(firstId, "Rent"), Income(lastId, "Storage")];
+        object?[] expense = asExpense
+            ? [Expense(firstId), Expense(accountId), Expense(lastId)]
+            : [Expense(firstId), Expense(lastId)];
         var assets = new List<Guid>();
         foreach (var name in new[] { "First", "Second" })
         {
             var asset = await CreateAsync(client, Body(name));
-            await SaveRulesAsync(
-                client, asset, asIncome ? accountId : otherId, asExpense ? accountId : otherId, "Rent");
+            await SaveRulesAsync(client, asset, income, expense);
             assets.Add(asset.Id);
         }
 
         var unrelated = await CreateAsync(client, Body("Unrelated"));
-        await SaveRulesAsync(client, unrelated, otherId, otherId);
+        await SaveRulesAsync(client, unrelated, [Income(firstId)], [Expense(lastId)]);
 
         using var response = await DeleteAsync(client, accountId);
 
@@ -354,16 +361,22 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
         foreach (var assetId in assets)
         {
             var stored = await StoredAsync(client, assetId);
-            Assert.Equal(asIncome ? null : otherId, stored.IncomeAccountId);
-            Assert.Equal(asExpense ? null : otherId, stored.ExpenseAccountId);
-            Assert.Equal(["Rent"], stored.IncomeDescriptions);
+            Assert.Equal([firstId, lastId], stored.IncomeAccounts.Select(entry => entry.AccountId));
+            Assert.Equal(["Rent", "Storage"], stored.IncomeAccounts.SelectMany(entry => entry.Descriptions));
+            Assert.Equal([firstId, lastId], stored.ExpenseAccounts.Select(entry => entry.AccountId));
         }
 
+        // The removed entry's descriptions went with it.
+        Assert.False(await QueryAsync(fixture, db => db.Set<AssetIncomeAccountDescription>().AnyAsync(item =>
+            item.Description == "Bond" && db.Set<AssetIncomeAccount>().Any(entry =>
+                entry.Id == item.AssetIncomeAccountId && assets.Contains(entry.AssetId)))));
         var kept = await StoredAsync(client, unrelated.Id);
-        Assert.Equal((otherId, otherId), (kept.IncomeAccountId!.Value, kept.ExpenseAccountId!.Value));
+        Assert.Equal(firstId, Assert.Single(kept.IncomeAccounts).AccountId);
+        Assert.Equal(lastId, Assert.Single(kept.ExpenseAccounts).AccountId);
         var audit = Assert.Single(
             await AuditsAsync(accountId),
             row => row.EventCode == "AccountDelete");
+        // Each asset once, even when the account was in both of its lists.
         Assert.EndsWith($" Assets unlinked: {string.Join(", ", assets.Order())}.", audit.Description);
     }
 

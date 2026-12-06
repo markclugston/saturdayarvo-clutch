@@ -10,6 +10,7 @@ namespace Clutch.API.Tests.Integration.Persistence;
 public sealed class AssetCashFlowRulesMigrationTests(SqlServerFixture fixture)
 {
     private const string PrecedingMigration = "20261205005550_RemoveImportNumberFormat";
+    private const string RulesMigration = "20261205224322_AssetCashFlowRules";
 
     [Fact]
     [Trait("Category", "SqlServer")]
@@ -27,7 +28,7 @@ public sealed class AssetCashFlowRulesMigrationTests(SqlServerFixture fixture)
                 .Options);
             await dbContext.Database.MigrateAsync(PrecedingMigration);
 
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(RulesMigration);
             await AssertSchemaAsync(dbContext);
 
             await dbContext.Database.MigrateAsync(PrecedingMigration);
@@ -38,7 +39,7 @@ public sealed class AssetCashFlowRulesMigrationTests(SqlServerFixture fixture)
             Assert.Equal(0, await CountAsync(dbContext,
                 $"SELECT COUNT(*) AS [Value] FROM sys.tables WHERE [name] = 'AssetIncomeDescriptions'"));
 
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(RulesMigration);
             await AssertSchemaAsync(dbContext);
         }
         finally

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Info, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowDown, ArrowUp, Info, Plus, Trash2, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
@@ -11,13 +11,16 @@ import { getAccounts } from '@/features/accounts/api'
 import type { Account } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import { trimLikeServer } from '@/lib/serverText'
-import { newDescriptionError } from './assetCashFlowRules'
-import type { AssetDraft, AssetDraftErrors } from './assetDraft'
+import { MAX_ACCOUNTS, newDescriptionError } from './assetCashFlowRules'
+import {
+  newExpenseAccount, newIncomeAccount,
+  type AssetDraft, type AssetDraftErrors, type ExpenseAccountDraft, type IncomeAccountDraft,
+} from './assetDraft'
 
 export const ACCOUNTS_FAILED_MESSAGE = 'Your accounts could not be loaded. Stored account links are unchanged.'
 export const MATCHING_HELP = 'A transaction matches when its description contains any entry, ignoring letter case.'
 export const EXPENSE_NOTE =
-  'All repayments or transfers to this account will automatically be treated as expenses for this asset.'
+  'All repayments or transfers to these accounts will automatically be treated as expenses for this asset.'
 
 /**
  * The user's accounts in the order the lists offer them. Undefined until fetched by this page: a
@@ -43,40 +46,101 @@ type CashFlowRulesProps = {
 }
 
 export function CashFlowRules({ draft, errors, accounts, accountsFailed, disabled, onChange }: CashFlowRulesProps) {
-  const [entryError, setEntryError] = useState<string>()
-  const listed = (id: string) => (accounts?.some((account) => account.id === id) ? id : '')
-  const listError = entryError ?? errors.incomeDescriptions
-  const entryKeys = draft.incomeDescriptions.map((_, index) => `incomeDescriptions[${index}]`)
-  const entryMessages = entryKeys.flatMap((key, index) => (errors[key] ? [{ index, message: errors[key] }] : []))
-  const messageId = (index: number) => `asset-income-description-${index}-error`
-
-  function add(text: string) {
-    const message = newDescriptionError(text, draft.incomeDescriptions)
-    setEntryError(message)
-    if (message) {
-      return false
+  // The element to focus once an added or removed entry has rendered.
+  const focusId = useRef<string>(undefined)
+  useEffect(() => {
+    if (focusId.current) {
+      document.getElementById(focusId.current)?.focus()
+      focusId.current = undefined
     }
-    onChange({ ...draft, incomeDescriptions: [...draft.incomeDescriptions, trimLikeServer(text)] })
-    return true
-  }
+  })
 
-  const accountSelect = (field: 'incomeAccountId' | 'expenseAccountId', id: string, label: string) => (
-    <FloatingField
-      as="select"
-      dimWhenDisabled
-      disabled={disabled || !accounts}
-      error={errors[field]}
-      id={id}
-      label={label}
-      onChange={(event) => onChange({ ...draft, [field]: event.currentTarget.value })}
-      value={listed(draft[field])}
-    >
-      <option value="">None</option>
-      {accounts?.map((account) => (
-        <option key={account.id} value={account.id}>{account.description} ({account.currencyCode})</option>
-      ))}
-    </FloatingField>
-  )
+  const linkable = Boolean(accounts?.length)
+  const listed = (id: string) => (accounts?.some((account) => account.id === id) ? id : '')
+
+  // The controls both panels share: the entries' selects, Remove, Add and the limit note.
+  function panel<Entry extends ExpenseAccountDraft>({
+    kind, label, list, entries, create, change, children,
+  }: PanelOptions<Entry>) {
+    const full = entries.length >= MAX_ACCOUNTS
+    const listName = `${label.toLowerCase()}s`
+    const listKey = kind === 'income' ? 'incomeAccounts' : 'expenseAccounts'
+    const selectId = (index: number) => `asset-${kind}-account-${index}`
+    const addId = `asset-${kind}-account-add`
+    const limitId = `asset-${kind}-account-limit`
+    const listErrorId = `asset-${kind}-accounts-error`
+    const replace = (index: number, entry: Entry) =>
+      change(entries.map((current, other) => (other === index ? entry : current)))
+
+    function add() {
+      focusId.current = selectId(entries.length)
+      change([...entries, create()])
+    }
+
+    function remove(index: number) {
+      focusId.current = entries.length > 1 ? selectId(Math.max(index - 1, 0)) : addId
+      change(entries.filter((_, other) => other !== index))
+    }
+
+    return (
+      <>
+        {entries.map((entry, index) => {
+          const name = `${label} ${index + 1}`
+          const chosenElsewhere = new Set(
+            entries.filter((_, other) => other !== index).map((other) => other.accountId))
+          return (
+            <div aria-label={`${kind === 'income' ? 'Income' : 'Expense'} Entry ${index + 1}`} className={cn('space-y-3', index > 0 && 'hairline-t pt-3')} key={entry.key} role="group">
+              <div className="flex items-start gap-2">
+                <FloatingField
+                  as="select"
+                  className="flex-1"
+                  dimWhenDisabled
+                  disabled={disabled || !linkable}
+                  error={errors[`${listKey}[${index}].accountId`]}
+                  id={selectId(index)}
+                  label={name}
+                  onChange={(event) => replace(index, { ...entry, accountId: event.currentTarget.value })}
+                  value={listed(entry.accountId)}
+                >
+                  <option value="">Choose Account</option>
+                  {accounts
+                    ?.filter((account) => account.id === entry.accountId || !chosenElsewhere.has(account.id))
+                    .map((account) => (
+                      <option key={account.id} value={account.id}>{account.description} ({account.currencyCode})</option>
+                    ))}
+                </FloatingField>
+                <Button aria-label={`Remove ${name}`} onClick={() => remove(index)} size="icon" type="button" variant="tertiary">
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </div>
+              {children?.(entry, index, (next) => replace(index, next))}
+            </div>
+          )
+        })}
+        {kind === 'expense' && entries.some((entry) => listed(entry.accountId)) && (
+          <p className="flex items-start gap-3 rounded-control bg-info-bg p-3 text-sm text-fg">
+            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
+            <span>{EXPENSE_NOTE}</span>
+          </p>
+        )}
+        <Button
+          aria-describedby={cn(full && limitId, errors[list] && listErrorId) || undefined}
+          disabled={disabled || !linkable || full}
+          id={addId}
+          onClick={add}
+          type="button"
+          variant="secondary"
+        >
+          <Plus aria-hidden="true" />
+          Add {label}
+        </Button>
+        {full && (
+          <p className="text-xs text-fg-secondary" id={limitId}>You can link up to {MAX_ACCOUNTS} {listName}.</p>
+        )}
+        {errors[list] && <ErrorMessage className="text-xs" id={listErrorId}>{errors[list]}</ErrorMessage>}
+      </>
+    )
+  }
 
   return (
     <Card aria-labelledby="cash-flow-rules-heading" as="section" className="max-w-5xl space-y-4">
@@ -95,44 +159,17 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
             title="Income"
             tone="success"
           />
-          {accountSelect('incomeAccountId', 'asset-income-account', 'Income Account')}
-          <div className="space-y-1">
-            <div className="flex items-center gap-1">
-              <label className="text-sm font-medium" htmlFor="asset-income-description">Income Description(s)</label>
-              <Tooltip content={MATCHING_HELP}>
-                <Button aria-label="About Income Description(s)" size="icon" type="button" variant="tertiary">
-                  <Info aria-hidden="true" />
-                </Button>
-              </Tooltip>
-            </div>
-            <TagField
-              describedBy={cn('asset-income-description-help', listError && 'asset-income-description-error')}
-              id="asset-income-description"
-              invalid={Boolean(listError)}
-              messageId={(index) => (errors[entryKeys[index]!] ? messageId(index) : undefined)}
-              onAdd={add}
-              onRemove={(removed) => {
-                setEntryError(undefined)
-                onChange({
-                  ...draft,
-                  incomeDescriptions: draft.incomeDescriptions.filter((_, index) => index !== removed),
-                })
-              }}
-              placeholder="Add description..."
-              values={draft.incomeDescriptions}
-            />
-            {listError && (
-              <ErrorMessage className="text-xs" id="asset-income-description-error">{listError}</ErrorMessage>
-            )}
-            {entryMessages.map(({ index, message }) => (
-              <ErrorMessage className="wrap-anywhere text-xs" id={messageId(index)} key={index}>
-                {draft.incomeDescriptions[index]}: {message}
-              </ErrorMessage>
-            ))}
-            <p className="text-xs text-fg-secondary" id="asset-income-description-help">
-              Transactions containing any of these descriptions will be considered income for this asset.
-            </p>
-          </div>
+          {panel<IncomeAccountDraft>({
+            kind: 'income',
+            label: 'Income Account',
+            list: 'incomeAccounts',
+            entries: draft.incomeAccounts,
+            create: newIncomeAccount,
+            change: (incomeAccounts) => onChange({ ...draft, incomeAccounts }),
+            children: (entry, index, change) => (
+              <IncomeDescriptions entry={entry} errors={errors} index={index} onChange={change} />
+            ),
+          })}
         </div>
         <div className="min-w-0 space-y-3 sm:hairline-l sm:pl-5">
           <PanelHeader
@@ -141,16 +178,89 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
             title="Expenses"
             tone="danger"
           />
-          {accountSelect('expenseAccountId', 'asset-expense-account', 'Expense Account')}
-          {listed(draft.expenseAccountId) && (
-            <p className="flex items-start gap-3 rounded-control bg-info-bg p-3 text-sm text-fg">
-              <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
-              <span>{EXPENSE_NOTE}</span>
-            </p>
-          )}
+          {panel<ExpenseAccountDraft>({
+            kind: 'expense',
+            label: 'Expense Account',
+            list: 'expenseAccounts',
+            entries: draft.expenseAccounts,
+            create: newExpenseAccount,
+            change: (expenseAccounts) => onChange({ ...draft, expenseAccounts }),
+          })}
         </div>
       </fieldset>
     </Card>
+  )
+}
+
+type PanelOptions<Entry> = {
+  kind: 'income' | 'expense'
+  label: 'Income Account' | 'Expense Account'
+  list: 'incomeAccounts' | 'expenseAccounts'
+  entries: Entry[]
+  create: () => Entry
+  change: (entries: Entry[]) => void
+  /** What an entry shows below its account. */
+  children?: (entry: Entry, index: number, change: (entry: Entry) => void) => ReactNode
+}
+
+/** One income account's descriptions. */
+function IncomeDescriptions({ entry, index, errors, onChange }: {
+  entry: IncomeAccountDraft
+  index: number
+  errors: AssetDraftErrors
+  onChange: (entry: IncomeAccountDraft) => void
+}) {
+  const [entryError, setEntryError] = useState<string>()
+  const id = `asset-income-description-${index}`
+  const key = `incomeAccounts[${index}].descriptions`
+  const listError = entryError ?? errors[key]
+  const entryMessages = entry.descriptions.flatMap((_, item) =>
+    (errors[`${key}[${item}]`] ? [{ item, message: errors[`${key}[${item}]`] }] : []))
+  const messageId = (item: number) => `${id}-${item}-error`
+
+  function add(text: string) {
+    const message = newDescriptionError(text, entry.descriptions)
+    setEntryError(message)
+    if (message) {
+      return false
+    }
+    onChange({ ...entry, descriptions: [...entry.descriptions, trimLikeServer(text)] })
+    return true
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1">
+        <label className="text-sm font-medium" htmlFor={id}>Income Description(s)</label>
+        <Tooltip content={MATCHING_HELP}>
+          <Button aria-label="About Income Description(s)" size="icon" type="button" variant="tertiary">
+            <Info aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      </div>
+      <TagField
+        describedBy={cn(`${id}-help`, listError && `${id}-error`)}
+        id={id}
+        invalid={Boolean(listError)}
+        messageId={(item) => (errors[`${key}[${item}]`] ? messageId(item) : undefined)}
+        onAdd={add}
+        onRemove={(removed) => {
+          setEntryError(undefined)
+          onChange({ ...entry, descriptions: entry.descriptions.filter((_, item) => item !== removed) })
+        }}
+        placeholder="Add description..."
+        values={entry.descriptions}
+      />
+      {listError && <ErrorMessage className="text-xs" id={`${id}-error`}>{listError}</ErrorMessage>}
+      {entryMessages.map(({ item, message }) => (
+        <ErrorMessage className="wrap-anywhere text-xs" id={messageId(item)} key={item}>
+          {entry.descriptions[item]}: {message}
+        </ErrorMessage>
+      ))}
+      <p className="text-xs text-fg-secondary" id={`${id}-help`}>
+        Transactions containing any of these descriptions will be considered income for this asset.
+      </p>
+    </div>
   )
 }
 

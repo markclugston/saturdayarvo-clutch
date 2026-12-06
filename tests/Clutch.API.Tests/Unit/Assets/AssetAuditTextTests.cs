@@ -75,32 +75,54 @@ public sealed class AssetAuditTextTests
     }
 
     [Fact]
-    public void Updated_lists_changed_accounts_and_added_and_removed_income_descriptions()
+    public void Updated_lists_changed_income_accounts_and_descriptions_per_account()
     {
-        var income = Guid.NewGuid();
-        var expense = Guid.NewGuid();
+        var kept = Guid.NewGuid();
+        var removed = Guid.NewGuid();
+        var added = Guid.NewGuid();
 
         var text = AssetAuditText.Updated(
             AssetId,
-            new AssetAuditDetails("House", null, "AUD", null, expense, ["Rent", "Bond"]),
-            new AssetAuditDetails("House", null, "AUD", income, null, ["RENT", "Parking", "Storage"]),
+            Rules([new(kept, ["Rent", "Bond"]), new(removed, ["Storage"])]),
+            Rules([new(added, ["Rent"]), new(kept, ["RENT", "Parking"])]),
             [],
             []);
 
         Assert.Equal(
-            $"Asset {AssetId} was updated. Income account changed from (none) to {income}. "
-            + $"Expense account changed from {expense} to (none). "
-            + "Income descriptions added: Parking; Storage. Income descriptions removed: Bond.",
+            $"Asset {AssetId} was updated. Income accounts changed from {kept}, {removed} to {added}, {kept}. "
+            + $"Income descriptions added for account {added}: Rent. "
+            + $"Income descriptions added for account {kept}: Parking. "
+            + $"Income descriptions removed for account {kept}: Bond. "
+            + $"Income descriptions removed for account {removed}: Storage.",
             text);
+    }
+
+    [Fact]
+    public void Updated_lists_the_expense_accounts_in_order()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+
+        var text = AssetAuditText.Updated(
+            AssetId, Rules(expense: [first]), Rules(expense: [second, first]), [], []);
+        var cleared = AssetAuditText.Updated(AssetId, Rules(expense: [first]), Rules(), [], []);
+
+        Assert.Equal($"Asset {AssetId} was updated. Expense accounts changed from {first} to {second}, {first}.", text);
+        Assert.Equal($"Asset {AssetId} was updated. Expense accounts changed from {first} to (none).", cleared);
     }
 
     [Fact]
     public void Updated_leaves_out_unchanged_rules()
     {
-        var details = new AssetAuditDetails("House", null, "AUD", Guid.NewGuid(), Guid.NewGuid(), ["Rent"]);
+        var details = Rules([new(Guid.NewGuid(), ["Rent"])], [Guid.NewGuid()]);
 
         Assert.Equal($"Asset {AssetId} was updated.", AssetAuditText.Updated(AssetId, details, details, [], []));
     }
+
+    private static AssetAuditDetails Rules(
+        AssetAuditIncomeAccount[]? income = null,
+        Guid[]? expense = null) =>
+        new("House", null, "AUD", income, expense);
 
     [Fact]
     public void Deleted_lists_the_currency_and_every_removed_valuation()

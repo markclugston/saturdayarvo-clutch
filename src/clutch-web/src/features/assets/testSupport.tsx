@@ -35,9 +35,8 @@ export const detail: AssetDetail = {
     { id: '550e8400-e29b-41d4-a716-446655440010', value: 12000, valuationDate: '2026-01-01' },
     { id: '550e8400-e29b-41d4-a716-446655440011', value: 10000.5, valuationDate: '2025-01-01' },
   ],
-  incomeAccountId: null,
-  expenseAccountId: null,
-  incomeDescriptions: [],
+  incomeAccounts: [],
+  expenseAccounts: [],
 }
 
 export const savingsRow: AssetList['assets'][number] = {

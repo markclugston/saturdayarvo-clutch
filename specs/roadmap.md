@@ -34,4 +34,4 @@
 - File upload: POST /api/accounts/{accountId}/import-reviews reads the form by hand and has no Accepts, so its request body won't appear.
 - Health checks: /health/live and /health/ready aren't normally included.
 [] on the accounts screen show the cash at bank value for each account.  that is balance + available balance.
-[] support multiple accounts for income and expenses in assets.
+[x] support multiple accounts for income and expenses in assets.

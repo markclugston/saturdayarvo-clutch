@@ -23,9 +23,8 @@ const detail = {
   description: null,
   currencyCode: 'AUD',
   valuations: [{ id: editId, value: 100, valuationDate: '2026-01-01' }],
-  incomeAccountId: null,
-  expenseAccountId: null,
-  incomeDescriptions: [],
+  incomeAccounts: [],
+  expenseAccounts: [],
 }
 const input = {
   name: 'House',
@@ -33,7 +32,7 @@ const input = {
   currencyCode: 'AUD',
   valuations: [{ value: 100, valuationDate: '2026-01-01' }],
 }
-const update = { ...input, incomeAccountId: editId, expenseAccountId: null, incomeDescriptions: ['Rent'] }
+const update = { ...input, incomeAccounts: [{ accountId: editId, descriptions: ['Rent'] }], expenseAccounts: [] }
 const expiresAtUtc = '2026-11-27T12:05:00+00:00'
 
 afterEach(() => {

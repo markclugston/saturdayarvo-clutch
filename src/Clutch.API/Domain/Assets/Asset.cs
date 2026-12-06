@@ -6,10 +6,12 @@ public sealed class Asset
     public const int MaximumDescriptionLength = 500;
     public const string CurrencyFixedMessage = "The currency cannot be changed";
 
-    public const int MaximumIncomeDescriptions = 20;
+    public const int MaximumIncomeAccounts = 5;
+    public const int MaximumExpenseAccounts = 5;
 
     private readonly List<AssetValuation> valuations = [];
-    private readonly List<AssetIncomeDescription> incomeDescriptions = [];
+    private readonly List<AssetIncomeAccount> incomeAccounts = [];
+    private readonly List<AssetExpenseAccount> expenseAccounts = [];
 
     private Asset()
     {
@@ -35,12 +37,11 @@ public sealed class Asset
 
     public IReadOnlyList<AssetValuation> Valuations => valuations;
 
-    public Guid? IncomeAccountId { get; private set; }
+    /// <summary>In no particular order: <see cref="OrderedIncomeAccounts"/> sorts them.</summary>
+    public IReadOnlyList<AssetIncomeAccount> IncomeAccounts => incomeAccounts;
 
-    public Guid? ExpenseAccountId { get; private set; }
-
-    /// <summary>In no particular order: <see cref="OrderedIncomeDescriptions"/> sorts them.</summary>
-    public IReadOnlyList<AssetIncomeDescription> IncomeDescriptions => incomeDescriptions;
+    /// <summary>In no particular order: <see cref="OrderedExpenseAccounts"/> sorts them.</summary>
+    public IReadOnlyList<AssetExpenseAccount> ExpenseAccounts => expenseAccounts;
 
     // Builds an asset from values already checked by AssetValidator.
     public static Asset Create(string ownerUserId, ValidAsset values, DateTimeOffset createdAtUtc)
@@ -69,23 +70,37 @@ public sealed class Asset
         Description = values.Description;
     }
 
-    // Replaces all three rules. An unchanged list of descriptions keeps its rows.
+    // Replaces both lists. An unchanged list keeps its rows.
     public void SetCashFlowRules(ValidCashFlowRules rules)
     {
-        IncomeAccountId = rules.IncomeAccountId;
-        ExpenseAccountId = rules.ExpenseAccountId;
-        if (OrderedIncomeDescriptions().SequenceEqual(rules.IncomeDescriptions, StringComparer.Ordinal))
+        if (!SameIncomeAccounts(rules.IncomeAccounts))
         {
-            return;
+            incomeAccounts.Clear();
+            incomeAccounts.AddRange(rules.IncomeAccounts.Select(
+                (entry, position) => new AssetIncomeAccount(Id, entry.AccountId, position, entry.Descriptions)));
         }
 
-        incomeDescriptions.Clear();
-        incomeDescriptions.AddRange(rules.IncomeDescriptions.Select(
-            (description, position) => new AssetIncomeDescription(Id, description, position)));
+        if (!OrderedExpenseAccounts().Select(entry => entry.AccountId).SequenceEqual(rules.ExpenseAccountIds))
+        {
+            expenseAccounts.Clear();
+            expenseAccounts.AddRange(rules.ExpenseAccountIds.Select(
+                (accountId, position) => new AssetExpenseAccount(Id, accountId, position)));
+        }
     }
 
-    public IReadOnlyList<string> OrderedIncomeDescriptions() =>
-        incomeDescriptions.OrderBy(item => item.Position).Select(item => item.Description).ToList();
+    public IReadOnlyList<AssetIncomeAccount> OrderedIncomeAccounts() =>
+        incomeAccounts.OrderBy(entry => entry.Position).ToList();
+
+    public IReadOnlyList<AssetExpenseAccount> OrderedExpenseAccounts() =>
+        expenseAccounts.OrderBy(entry => entry.Position).ToList();
+
+    private bool SameIncomeAccounts(IReadOnlyList<ValidIncomeAccount> entries)
+    {
+        var stored = OrderedIncomeAccounts();
+        return stored.Count == entries.Count
+            && stored.Zip(entries).All(pair => pair.First.AccountId == pair.Second.AccountId
+                && pair.First.OrderedDescriptions().SequenceEqual(pair.Second.Descriptions, StringComparer.Ordinal));
+    }
 
     public AssetValuation AddValuation(decimal value, DateOnly valuationDate)
     {

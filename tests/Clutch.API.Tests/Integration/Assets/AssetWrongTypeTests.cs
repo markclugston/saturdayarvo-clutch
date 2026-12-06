@@ -35,10 +35,14 @@ public sealed class AssetWrongTypeTests(SqlServerFixture fixture)
     // The rule fields are read on a change only (053).
     [Theory]
     [Trait("Category", "SqlServer")]
-    [InlineData("""{"incomeAccountId":5}""", "incomeAccountId", Text)]
-    [InlineData("""{"expenseAccountId":{}}""", "expenseAccountId", Text)]
-    [InlineData("""{"incomeDescriptions":"rent"}""", "incomeDescriptions", List)]
-    [InlineData("""{"incomeDescriptions":["a",7]}""", "incomeDescriptions[1]", Text)]
+    [InlineData("""{"incomeAccounts":"a"}""", "incomeAccounts", List)]
+    [InlineData("""{"incomeAccounts":[7]}""", "incomeAccounts[0]", Item)]
+    [InlineData("""{"incomeAccounts":[{"accountId":5}]}""", "incomeAccounts[0].accountId", Text)]
+    [InlineData("""{"incomeAccounts":[{"descriptions":"rent"}]}""", "incomeAccounts[0].descriptions", List)]
+    [InlineData("""{"incomeAccounts":[{"descriptions":["a",7]}]}""", "incomeAccounts[0].descriptions[1]", Text)]
+    [InlineData("""{"expenseAccounts":{}}""", "expenseAccounts", List)]
+    [InlineData("""{"expenseAccounts":["a"]}""", "expenseAccounts[0]", Item)]
+    [InlineData("""{"expenseAccounts":[{"accountId":{}}]}""", "expenseAccounts[0].accountId", Text)]
     public async Task A_wrong_typed_cash_flow_rule_is_named_on_change_and_not_read_on_add(
         string json,
         string field,

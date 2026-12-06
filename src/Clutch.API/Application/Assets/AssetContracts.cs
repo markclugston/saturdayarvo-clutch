@@ -26,15 +26,18 @@ public sealed record AssetListResponse(
     IReadOnlyList<AssetListItemResponse> Assets,
     IReadOnlyList<CurrencyTotalResponse> Totals);
 
+public sealed record IncomeAccountResponse(Guid AccountId, IReadOnlyList<string> Descriptions);
+
+public sealed record ExpenseAccountResponse(Guid AccountId);
+
 public sealed record AssetDetailResponse(
     Guid Id,
     string Name,
     string? Description,
     string CurrencyCode,
     IReadOnlyList<ValuationResponse> Valuations,
-    Guid? IncomeAccountId,
-    Guid? ExpenseAccountId,
-    IReadOnlyList<string> IncomeDescriptions)
+    IReadOnlyList<IncomeAccountResponse> IncomeAccounts,
+    IReadOnlyList<ExpenseAccountResponse> ExpenseAccounts)
 {
     public static AssetDetailResponse From(Asset asset) =>
         new(
@@ -49,9 +52,12 @@ public sealed record AssetDetailResponse(
                     valuation.Value,
                     AssetDates.Format(valuation.ValuationDate)))
                 .ToList(),
-            asset.IncomeAccountId,
-            asset.ExpenseAccountId,
-            asset.OrderedIncomeDescriptions());
+            asset.OrderedIncomeAccounts()
+                .Select(entry => new IncomeAccountResponse(entry.AccountId, entry.OrderedDescriptions()))
+                .ToList(),
+            asset.OrderedExpenseAccounts()
+                .Select(entry => new ExpenseAccountResponse(entry.AccountId))
+                .ToList());
 }
 
 public sealed record EditLeaseResponse(

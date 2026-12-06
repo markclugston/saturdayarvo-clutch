@@ -1,6 +1,7 @@
 using System.Data;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Domain.Accounts;
+using Clutch.API.Domain.Assets;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Shared;
@@ -64,6 +65,17 @@ public sealed class AccountService(
         OwnedAccounts(ownerUserId)
             .AsNoTracking()
             .SingleOrDefaultAsync(account => account.Id == accountId, cancellationToken);
+
+    // Which of these accounts the caller owns, in one query.
+    public async Task<IReadOnlySet<Guid>> GetOwnedIdsAsync(
+        string ownerUserId,
+        IReadOnlyCollection<Guid> accountIds,
+        CancellationToken cancellationToken) =>
+        (await OwnedAccounts(ownerUserId)
+            .Where(account => accountIds.Contains(account.Id))
+            .Select(account => account.Id)
+            .ToListAsync(cancellationToken))
+        .ToHashSet();
 
     public async Task<Account> UpdateDescriptionAsync(
         string ownerUserId,
@@ -149,9 +161,14 @@ public sealed class AccountService(
                 var mortgageIds = await linked.Select(mortgage => mortgage.Id).ToListAsync(cancellationToken);
                 var unlinked = mortgageIds.Count == 0 ? "none" : string.Join(", ", mortgageIds.Order());
 
-                var linkedAssets = dbContext.Assets.Where(asset =>
-                    asset.IncomeAccountId == accountId || asset.ExpenseAccountId == accountId);
-                var assetIds = await linkedAssets.Select(asset => asset.Id).ToListAsync(cancellationToken);
+                // Read for the audit text only. Union leaves each asset once.
+                var assetIds = await dbContext.Set<AssetIncomeAccount>()
+                    .Where(entry => entry.AccountId == accountId)
+                    .Select(entry => entry.AssetId)
+                    .Union(dbContext.Set<AssetExpenseAccount>()
+                        .Where(entry => entry.AccountId == accountId)
+                        .Select(entry => entry.AssetId))
+                    .ToListAsync(cancellationToken);
                 var unlinkedAssets = assetIds.Count == 0 ? "none" : string.Join(", ", assetIds.Order());
 
                 // Review rows go with their review through the database cascade.
@@ -169,17 +186,8 @@ public sealed class AccountService(
                         .SetProperty(mortgage => mortgage.Version, mortgage => mortgage.Version + 1),
                     cancellationToken);
 
-                // The asset keys do not cascade (specs/055-asset-account-links/research.md R1).
-                await linkedAssets.ExecuteUpdateAsync(
-                    setters => setters
-                        .SetProperty(
-                            asset => asset.IncomeAccountId,
-                            asset => asset.IncomeAccountId == accountId ? null : asset.IncomeAccountId)
-                        .SetProperty(
-                            asset => asset.ExpenseAccountId,
-                            asset => asset.ExpenseAccountId == accountId ? null : asset.ExpenseAccountId),
-                    cancellationToken);
-
+                // Asset links, and an income link's descriptions, go with the account through the
+                // database cascade (specs/056-asset-multiple-accounts/research.md R1).
                 dbContext.Audits.Add(new Audit(
                     ownerUserId,
                     timeProvider.GetUtcNow(),

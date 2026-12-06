@@ -1,4 +1,5 @@
 import { focusManager, onlineManager } from '@tanstack/react-query'
+import type { AssetDetail } from '@/lib/api/schemas'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
@@ -427,7 +428,7 @@ describe('editing an asset', () => {
     expect(saveAsset).toHaveBeenCalledWith(assetId, editId, {
       name: 'House updated', description: 'Family home', currencyCode: 'AUD',
       valuations: [{ id: detail.valuations[0]!.id, value: 12000, valuationDate: '2026-01-01' }],
-      incomeAccountId: null, expenseAccountId: null, incomeDescriptions: [],
+      incomeAccounts: [], expenseAccounts: [],
     })
     expect(await screen.findByText('House updated was saved.')).toBeInTheDocument()
     expect(releaseEdit).not.toHaveBeenCalled()
@@ -774,13 +775,18 @@ describe('a blocked asset', () => {
 describe('cash flow rules on the page', () => {
   const accountId = '550e8400-e29b-41d4-a716-446655440100'
   const heading = () => screen.queryByRole('heading', { name: 'Cash Flow Rules' })
+  const otherId = '550e8400-e29b-41d4-a716-446655440101'
   const entry = () => screen.getByRole('textbox', { name: 'Income Description(s)' })
 
-  async function openRules() {
-    vi.mocked(getAccounts).mockResolvedValue([{ id: accountId, description: 'Everyday', currencyCode: 'AUD' }])
-    vi.mocked(acquireEdit).mockResolvedValue(lease())
+  async function openRules(rules: Partial<AssetDetail> = {}) {
+    vi.mocked(getAccounts).mockResolvedValue([
+      { id: accountId, description: 'Everyday', currencyCode: 'AUD' },
+      { id: otherId, description: 'Holiday', currencyCode: 'AUD' },
+    ])
+    const opened = lease()
+    vi.mocked(acquireEdit).mockResolvedValue({ ...opened, asset: { ...opened.asset, ...rules } })
     renderAssets(<Host id={assetId} />)
-    await waitFor(() => expect(field('Income Account')).toBeEnabled())
+    await waitFor(() => expect(button('Add Income Account')).toBeEnabled())
   }
 
   it('shows the card on Edit Asset between the details and Valuations, not on Add Asset', async () => {
@@ -803,23 +809,27 @@ describe('cash flow rules on the page', () => {
     const user = setup()
     await openRules()
 
-    await user.selectOptions(field('Income Account'), accountId)
+    await user.click(button('Add Income Account'))
+    await user.selectOptions(field('Income Account 1'), accountId)
     await user.type(entry(), 'Rent{Enter}')
+    await user.click(button('Add Expense Account'))
+    await user.selectOptions(field('Expense Account 1'), otherId)
     expect(saveAsset).not.toHaveBeenCalled()
     expect(dirty()).toBe('true')
     await user.click(save())
 
     expect(await onList()).toBeInTheDocument()
     expect(saveAsset).toHaveBeenCalledWith(assetId, editId, expect.objectContaining({
-      incomeAccountId: accountId, expenseAccountId: null, incomeDescriptions: ['Rent'],
+      incomeAccounts: [{ accountId, descriptions: ['Rent'] }], expenseAccounts: [{ accountId: otherId }],
     }))
   })
 
-  it('discards rule changes on Cancel, after the usual prompt', async () => {
+  it('discards entry changes on Cancel, after the usual prompt', async () => {
     const user = setup()
-    await openRules()
+    await openRules({ incomeAccounts: [{ accountId, descriptions: ['Rent'] }] })
+    expect(dirty()).toBe('false')
 
-    await user.type(entry(), 'Rent{Enter}')
+    await user.click(button('Remove Income Account 1'))
     await user.click(button('Cancel'))
     await user.click(await screen.findByRole('button', { name: 'Discard Changes' }))
 
@@ -827,27 +837,58 @@ describe('cash flow rules on the page', () => {
     expect(saveAsset).not.toHaveBeenCalled()
   })
 
-  it('shows server field errors at the selects, the tag box and the chip', async () => {
-    vi.mocked(saveAsset).mockRejectedValue(refusal(400, undefined, {
-      errors: {
-        incomeAccountId: ['Income refused'],
-        expenseAccountId: ['Expense refused'],
-        incomeDescriptions: ['List refused'],
-        'incomeDescriptions[0]': ['Entry refused'],
-      },
-    }))
+  it('asks for an account on an entry without one, sending nothing', async () => {
     const user = setup()
     await openRules()
-    await user.type(entry(), 'Rent{Enter}')
+    await user.click(button('Add Expense Account'))
 
     await user.click(save())
 
-    await waitFor(() => expect(field('Income Account')).toHaveAccessibleDescription('Income refused'))
-    expect(field('Expense Account')).toHaveAccessibleDescription('Expense refused')
-    expect(entry().getAttribute('aria-describedby')).toContain('asset-income-description-error')
+    expect(field('Expense Account 1')).toHaveAccessibleDescription('Choose an account or remove this entry')
+    expect(saveAsset).not.toHaveBeenCalled()
+  })
+
+  it('shows server errors on their entries, keeping them with an entry that moves', async () => {
+    vi.mocked(saveAsset).mockRejectedValue(refusal(400, undefined, {
+      errors: {
+        incomeAccounts: ['Income list refused'],
+        'incomeAccounts[0].accountId': ['First refused'],
+        'incomeAccounts[1].accountId': ['Second refused'],
+        'incomeAccounts[1].descriptions': ['List refused'],
+        'incomeAccounts[1].descriptions[0]': ['Entry refused'],
+        'expenseAccounts[0].accountId': ['Expense refused'],
+      },
+    }))
+    const user = setup()
+    await openRules({
+      incomeAccounts: [{ accountId, descriptions: [] }, { accountId: otherId, descriptions: ['Rent'] }],
+      expenseAccounts: [{ accountId }],
+    })
+
+    await user.click(save())
+
+    await waitFor(() => expect(field('Income Account 1')).toHaveAccessibleDescription('First refused'))
+    expect(field('Income Account 2')).toHaveAccessibleDescription('Second refused')
+    expect(field('Expense Account 1')).toHaveAccessibleDescription('Expense refused')
+    expect(screen.getByText('Income list refused')).toBeInTheDocument()
     expect(screen.getByText('List refused')).toBeInTheDocument()
     expect(screen.getByText('Rent: Entry refused')).toBeInTheDocument()
     // The refused accounts may be gone, so they are fetched again.
     await waitFor(() => expect(getAccounts).toHaveBeenCalledTimes(2))
+
+    await waitFor(() => expect(button('Remove Income Account 1')).toBeEnabled())
+    await user.click(button('Remove Income Account 1'))
+
+    expect(screen.queryByText('Income list refused')).not.toBeInTheDocument()
+    expect(screen.queryByText('First refused')).not.toBeInTheDocument()
+    expect(field('Income Account 1')).toHaveAccessibleDescription('Second refused')
+    expect(screen.getByText('Rent: Entry refused')).toBeInTheDocument()
+    expect(field('Expense Account 1')).toHaveAccessibleDescription('Expense refused')
+
+    await user.selectOptions(field('Income Account 1'), accountId)
+
+    expect(screen.queryByText('Second refused')).not.toBeInTheDocument()
+    expect(screen.queryByText('Rent: Entry refused')).not.toBeInTheDocument()
+    expect(field('Expense Account 1')).toHaveAccessibleDescription('Expense refused')
   })
 })
