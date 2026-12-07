@@ -1,0 +1,183 @@
+name: CI
+
+# One run per pushed commit, on any branch. No pull_request trigger and no concurrency cancel.
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set Up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set Up Node
+        id: node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Build Solution
+        id: dotnet_build
+        run: dotnet build saturdayarvo-clutch.slnx
+
+      # `!cancelled()` lets a step run after an unrelated failure; the outcome checks stop it
+      # when something it needs did not succeed.
+      - name: Install Web Dependencies
+        id: web_install
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        working-directory: src/clutch-web
+        run: npm ci
+
+      - name: Build Web App
+        id: web_build
+        if: ${{ !cancelled() && steps.web_install.outcome == 'success' }}
+        working-directory: src/clutch-web
+        run: npm run build
+
+      - name: Install Playwright Browsers
+        id: browsers
+        if: ${{ !cancelled() && steps.web_install.outcome == 'success' }}
+        working-directory: src/clutch-web
+        run: npx playwright install --with-deps chromium
+
+      - name: API Tests
+        if: ${{ !cancelled() && steps.dotnet_build.outcome == 'success' }}
+        run: >-
+          dotnet test tests/Clutch.API.Tests --no-build
+          --logger "trx;LogFileName=api.trx"
+          --logger "console;verbosity=normal"
+          --results-directory ci-results
+
+      - name: API Tests Summary
+        if: always()
+        run: node scripts/ci/test-summary.mjs "API Tests" trx ci-results/api.trx >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Web Unit Tests
+        if: ${{ !cancelled() && steps.web_build.outcome == 'success' }}
+        working-directory: src/clutch-web
+        run: >-
+          npm test --
+          --reporter=default --reporter=junit
+          --outputFile.junit="$GITHUB_WORKSPACE/ci-results/web-unit.xml"
+
+      - name: Web Unit Tests Summary
+        if: always()
+        run: node scripts/ci/test-summary.mjs "Web Unit Tests" junit ci-results/web-unit.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Browser Tests
+        if: ${{ !cancelled() && steps.web_build.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        working-directory: src/clutch-web
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ github.workspace }}/ci-results/browser.xml
+        run: npm run test:e2e -- --reporter=list,junit
+
+      - name: Browser Tests Summary
+        if: always()
+        run: node scripts/ci/test-summary.mjs "Browser Tests" junit ci-results/browser.xml >> "$GITHUB_STEP_SUMMARY"
+
+      # The test API script gives `docker run` 60 seconds, too short to also pull the image, and
+      # applies migrations with `dotnet ef`, for which the repository has no tool manifest.
+      - name: Prepare Real API Tests
+        id: real_api_tools
+        if: ${{ !cancelled() && steps.dotnet_build.outcome == 'success' && steps.web_build.outcome == 'success' }}
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.14
+          docker pull mcr.microsoft.com/mssql/server:2022-latest
+
+      - name: Real API Browser Tests
+        if: ${{ !cancelled() && steps.real_api_tools.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        working-directory: src/clutch-web
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ github.workspace }}/ci-results/real-api.xml
+        run: npm run test:e2e:integration -- --reporter=list,junit
+
+      - name: Real API Browser Tests Summary
+        if: always()
+        run: node scripts/ci/test-summary.mjs "Real API Browser Tests" junit ci-results/real-api.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary Script Tests
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: |
+          mkdir -p ci-results
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination=ci-results/summary-script.xml \
+            scripts/ci/test-summary.test.mjs
+
+      - name: Summary Script Tests Summary
+        if: always()
+        run: node scripts/ci/test-summary.mjs "Summary Script Tests" junit ci-results/summary-script.xml >> "$GITHUB_STEP_SUMMARY"
+
+      # Last, after every summary: nothing built or fetched outlives the run.
+      - name: Cleanup
+        if: always()
+        run: |
+          git clean -ffdx
+          rm -rf "$HOME/.nuget/packages" "$(npm config get cache)" "$HOME/.cache/ms-playwright" "$HOME/.dotnet/tools"
+          # The SQL Server image, and the helper image Testcontainers pulls for the API tests.
+          docker image ls -q --filter 'reference=mcr.microsoft.com/mssql/server:2022-latest' --filter 'reference=testcontainers/*' | sort -u | xargs -r docker rmi -f
+
+  # Windows because the screenshot baselines exist only for win32.
+  style-guide:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set Up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set Up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install Web Dependencies
+        working-directory: src/clutch-web
+        run: npm ci
+
+      - name: Install Playwright Browsers
+        working-directory: src/clutch-web
+        run: npx playwright install chromium
+
+      - name: Style Guide Tests
+        working-directory: src/clutch-web
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ github.workspace }}/ci-results/style-guide.xml
+        run: npm run test:e2e:style-guide -- --reporter=list,junit
+
+      - name: Style Guide Tests Summary
+        if: always()
+        run: node scripts/ci/test-summary.mjs "Style Guide Tests" junit ci-results/style-guide.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          git clean -ffdx
+          rm -rf "$HOME/.nuget/packages" "$(npm config get cache)" "$LOCALAPPDATA/ms-playwright" "$HOME/.dotnet/tools"

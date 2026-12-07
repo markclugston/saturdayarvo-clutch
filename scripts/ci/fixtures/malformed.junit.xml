@@ -1,0 +1,4 @@
+<testsuites>
+  <testsuite>
+    <testcase classname="a" name="b">
+      <failure message="cut off

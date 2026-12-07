@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="sample" tests="99" failures="0">
+  <!-- Counts above are deliberately wrong: they must come from the test entries. -->
+  <testsuite name="outer">
+    <testcase classname="src/math.test.ts" name="math &gt; adds" time="0.01" />
+    <testsuite name="nested">
+      <testcase classname="src/math.test.ts" name="math &gt; divides">
+        <failure message="expected 3 to be 2" type="AssertionError"><![CDATA[AssertionError: expected 3 to be 2
+```
+ ❯ src/math.test.ts:12:5 <anonymous> && more]]></failure>
+        <system-out>noise that is not failure detail</system-out>
+      </testcase>
+    </testsuite>
+    <testcase classname="src/text.test.ts" name="shows a|b &lt;i&gt; `c` &amp; d">
+      <error message="TypeError: boom">at text.test.ts:4</error>
+    </testcase>
+    <testcase classname="src/text.test.ts" name="later">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,28 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="00000000-0000-0000-0000-000000000001" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Results>
+    <UnitTestResult testId="t1" testName="Sample.Tests.MathTests.Adds" outcome="Passed" />
+    <UnitTestResult testId="t2" testName="Sample.Tests.MathTests.Divides" outcome="Failed">
+      <Output>
+        <StdOut>noise that is not failure detail</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure&#xD;
+Expected: &lt;2&gt;&#xD;
+Actual:   &lt;3&gt;</Message>
+          <StackTrace>   at Sample.Tests.MathTests.Divides() in /src/MathTests.cs:line 12</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult testId="t3" testName="Sample.Tests.TextTests.Escapes(value: &quot;a|b &lt;i&gt; `c` &amp; d&quot;)" outcome="Passed" />
+    <UnitTestResult testId="t4" testName="Sample.Tests.TextTests.Later" outcome="NotExecuted" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest id="t1"><TestMethod className="Sample.Tests.MathTests" name="Adds" /></UnitTest>
+    <UnitTest id="t2"><TestMethod className="Sample.Tests.MathTests" name="Divides" /></UnitTest>
+    <UnitTest id="t3"><TestMethod className="Sample.Tests.TextTests" name="Escapes" /></UnitTest>
+    <UnitTest id="t4"><TestMethod className="Sample.Tests.TextTests" name="Later" /></UnitTest>
+  </TestDefinitions>
+  <ResultSummary outcome="Failed">
+    <Counters total="99" passed="99" failed="0" />
+  </ResultSummary>
+</TestRun>
