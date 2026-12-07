@@ -436,8 +436,9 @@ test('each income account keeps its own descriptions, and a removed one is gone 
   await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
   await addAccount(page, 'Income', 2, 'Strata (AUD)')
   await addDescription(page, 1, 'Rent')
+  await addDescription(page, 2, 'Levy')
   await expect(chips(page, 1)).toHaveCount(1)
-  await expect(chips(page, 2)).toHaveCount(0)
+  await expect(chips(page, 2)).toHaveCount(1)
   expect(register.writes.filter((write) => write.startsWith('PUT'))).toHaveLength(0)
   await save(page)
 
@@ -445,14 +446,14 @@ test('each income account keeps its own descriptions, and a removed one is gone 
   await expect(field(page, 'Income Account 1')).toHaveValue(accounts[0]!.id)
   await expect(field(page, 'Income Account 2')).toHaveValue(accounts[2]!.id)
   await expect(chips(page, 1)).toHaveCount(1)
-  await expect(chips(page, 2)).toHaveCount(0)
+  await expect(chips(page, 2)).toHaveCount(1)
 
   await button(page, 'Remove Income Account 1').click()
   await save(page)
   await openEdit(page, 'Flat')
   await expect(field(page, 'Income Account 1')).toHaveValue(accounts[2]!.id)
   await expect(field(page, 'Income Account 2')).toHaveCount(0)
-  expect(register.assets[0]!.incomeAccounts).toEqual([{ accountId: accounts[2]!.id, descriptions: [] }])
+  expect(register.assets[0]!.incomeAccounts).toEqual([{ accountId: accounts[2]!.id, descriptions: ['Levy'] }])
 })
 
 test('income stops at five accounts and five descriptions an account', async ({ page }) => {
@@ -474,6 +475,7 @@ test('expense accounts keep their order, and an account is offered once per list
   await openEdit(page, 'Flat')
 
   await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
+  await addDescription(page, 1, 'Rent')
   await addAccount(page, 'Income', 2)
   await expect(field(page, 'Income Account 2').locator('option'))
     .toHaveText(['Choose Account', 'home loan (USD)', 'Strata (AUD)'])
@@ -481,20 +483,20 @@ test('expense accounts keep their order, and an account is offered once per list
   await addAccount(page, 'Expense', 1)
   await expect(field(page, 'Expense Account 1').locator('option'))
     .toHaveText(['Choose Account', 'home loan (USD)', 'Rental Income (AUD)', 'Strata (AUD)'])
-  await field(page, 'Expense Account 1').selectOption(accounts[0]!.id)
+  await field(page, 'Expense Account 1').selectOption(accounts[2]!.id)
   await addAccount(page, 'Expense', 2, 'home loan (USD)')
-  await addAccount(page, 'Expense', 3, 'Strata (AUD)')
+  await addAccount(page, 'Expense', 3, 'Rental Income (AUD)')
   await expect(note(page)).toBeVisible()
-  await button(page, 'Remove Expense Account 2').click()
+  await button(page, 'Remove Expense Account 3').click()
   await save(page)
 
   await openEdit(page, 'Flat')
-  await expect(field(page, 'Expense Account 1')).toHaveValue(accounts[0]!.id)
-  await expect(field(page, 'Expense Account 2')).toHaveValue(accounts[2]!.id)
+  await expect(field(page, 'Expense Account 1')).toHaveValue(accounts[2]!.id)
+  await expect(field(page, 'Expense Account 2')).toHaveValue(accounts[1]!.id)
   await expect(field(page, 'Expense Account 3')).toHaveCount(0)
   expect(register.assets[0]!.expenseAccounts).toEqual([
-    { accountId: accounts[0]!.id, descriptions: [] },
     { accountId: accounts[2]!.id, descriptions: [] },
+    { accountId: accounts[1]!.id, descriptions: [] },
   ])
 })
 
@@ -620,4 +622,39 @@ test('the cash flow panels stack on a narrow screen and every control is reached
     await page.keyboard.press('Tab')
     await expect(control).toBeFocused()
   }
+})
+
+// 058 quickstart.md "Browser" scenarios 3 and 4: the two new save rules, before anything is sent.
+test('an income account without a description is refused on its field, and one with one saves', async ({ page }) => {
+  const register = await mockApi(page, flat())
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+  await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
+
+  await button(page, 'Save').click()
+
+  await expect(page.getByText('Add at least one description')).toBeVisible()
+  expect(register.writes.filter((write) => write.startsWith('PUT'))).toHaveLength(0)
+  await addDescription(page, 1, 'Rent')
+  await save(page)
+  expect(register.assets[0]!.incomeAccounts).toEqual([{ accountId: accounts[0]!.id, descriptions: ['Rent'] }])
+})
+
+test('an account on both sides needs a description on its expense entry', async ({ page }) => {
+  const register = await mockApi(page, flat())
+  await openAssets(page)
+  await openEdit(page, 'Flat')
+  await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
+  await addDescription(page, 1, 'Rent')
+  await addAccount(page, 'Expense', 1, 'Rental Income (AUD)')
+
+  await button(page, 'Save').click()
+
+  await expect(page.getByText('Add a description: this account is also an income account')).toBeVisible()
+  expect(register.writes.filter((write) => write.startsWith('PUT'))).toHaveLength(0)
+  const expenseDescription = page.getByRole('textbox', { name: 'Expense Description(s)' }).first()
+  await expenseDescription.fill('Gympie')
+  await expenseDescription.press('Enter')
+  await save(page)
+  expect(register.assets[0]!.expenseAccounts).toEqual([{ accountId: accounts[0]!.id, descriptions: ['Gympie'] }])
 })

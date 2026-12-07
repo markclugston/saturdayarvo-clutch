@@ -195,3 +195,206 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   await expect(points.nth(27)).toBeInViewport()
   await hoverEach([27, 20])
 })
+
+// 058 quickstart.md "Browser" scenarios 1, 2, 5 and 6 against the real API.
+test('shows each qualifying asset\'s running net position and latest valuation, with a hover panel', async ({ page }) => {
+  const api = page.context().request
+  const credentials = { email: `dashboard-assets-${randomUUID()}@example.test`, password: testPassword }
+  expect((await api.post('/api/security/register', { headers: await csrfHeaders(api), data: credentials })).status()).toBe(201)
+  expect((await api.post('/api/security/login', { headers: await csrfHeaders(api), data: credentials })).status()).toBe(204)
+
+  async function createAccount(description: string) {
+    const response = await api.post('/api/accounts', {
+      headers: await csrfHeaders(api), data: { description, currencyCode: 'AUD' },
+    })
+    expect(response.status()).toBe(201)
+    return (await response.json() as { id: string }).id
+  }
+  const rent = await createAccount('Rent In')
+  const bills = await createAccount('Bills Out')
+
+  async function importRows(account: string, rows: string[], withBalance = false) {
+    await gotoAccounts(page)
+    await page.getByRole('button', { name: account }).click()
+    await page.getByRole('button', { name: 'Import Transactions' }).click()
+    const header = withBalance ? 'Date,Description,Amount,Balance' : 'Date,Description,Amount'
+    await page.locator('#csv-file').setInputFiles({
+      name: 'rows.csv', mimeType: 'text/csv', buffer: Buffer.from([header, ...rows].join('\n')),
+    })
+    await enterSignedConfiguration(page)
+    if (withBalance) {
+      await page.getByLabel('Balance Column (Optional)').selectOption('3')
+    }
+    await saveAndReviewButton(page).click()
+    const confirmed = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && response.url().includes('/confirm'))
+    await page.getByRole('button', { name: 'Confirm Import' }).click()
+    expect((await confirmed).ok()).toBe(true)
+  }
+  // Bills Out has no descriptions, so it is a loan account: payments in are expense, and its latest
+  // balance (-$700.00) is the asset's debt (FR-014).
+  await importRows('Bills Out', [`${monthStart(2)},Plumber,500.00,-1500.00`, `${monthStart(1)},Rates,800.00,-700.00`], true)
+  await importRows('Rent In', [`${monthStart(1)},Weekly rent,2000.00`])
+
+  // The asset links both accounts; its rules are saved under an edit, as the UI does.
+  const created = await api.post('/api/assets', {
+    headers: await csrfHeaders(api),
+    data: {
+      name: 'Rental Unit',
+      currencyCode: 'AUD',
+      valuations: [{ value: 1000, valuationDate: monthStart(2) }, { value: 1200, valuationDate: monthStart(1) }],
+    },
+  })
+  expect(created.status()).toBe(201)
+  const asset = await created.json() as { id: string; valuations: Array<{ id: string; value: number; valuationDate: string }> }
+  const lease = await api.post(`/api/assets/${asset.id}/edits`, { headers: await csrfHeaders(api) })
+  expect(lease.status()).toBe(201)
+  const { editId } = await lease.json() as { editId: string }
+  const saved = await api.put(`/api/assets/${asset.id}`, {
+    headers: await csrfHeaders(api),
+    data: {
+      name: 'Rental Unit',
+      currencyCode: 'AUD',
+      valuations: asset.valuations,
+      editId,
+      incomeAccounts: [{ accountId: rent, descriptions: ['Rent'] }],
+      expenseAccounts: [{ accountId: bills, descriptions: [] }],
+    },
+  })
+  expect(saved.status()).toBe(200)
+
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  const card = page.locator('section section').filter({ has: page.getByRole('heading', { name: 'Rental Unit', exact: true }) })
+  await expect(card).toBeVisible()
+  // The same card shows the latest valuation, the outlay (the newest month's position), the debt and
+  // the net position (valuation + outlay + debt) above the chart.
+  await expect(card.getByTestId('asset-valuation')).toContainText('$1,200.00')
+  await expect(card.getByTestId('asset-outlay')).toContainText('$700.00')
+  await expect(card.getByTestId('asset-outlay')).not.toContainText('-')
+  await expect(card.getByTestId('asset-debt')).toContainText('-$700.00')
+  await expect(card.getByTestId('asset-net-position')).toContainText('$1,200.00')
+  await expect(card.getByTestId('asset-net-position')).toHaveClass(/bg-chart-actual-tint/)
+  const months = card.getByRole('img', { name: /\d{4}: outlay/ })
+  await expect(months).toHaveCount(2)
+  await expect(months.nth(0)).toHaveAccessibleName(/: outlay \+\$700\.00$/)
+  await expect(months.nth(1)).toHaveAccessibleName(/: outlay −\$500\.00$/)
+
+  // Hover and focus show month, outlay, income and expense; leaving closes it.
+  const panel = page.getByRole('tooltip')
+  await months.nth(1).hover()
+  await expect(panel).toBeVisible()
+  await page.mouse.move(0, 0)
+  await expect(panel).toHaveCount(0)
+  // Focus is steadier than a pointer while the plot height settles, so it reads the panel's rows.
+  await months.nth(0).focus()
+  await expect(panel).toContainText('Outlay+$700.00')
+  await expect(panel).toContainText('Income+$2,000.00')
+  await expect(panel).toContainText('Expense+$800.00')
+  await months.nth(0).blur()
+  await expect(panel).toHaveCount(0)
+
+  // Narrow screens keep the tiles above the chart.
+  await page.setViewportSize({ width: 390, height: 800 })
+  const above = (await card.getByTestId('asset-net-position').boundingBox())!
+  const below = (await months.nth(0).boundingBox())!
+  expect(above.y + above.height).toBeLessThanOrEqual(below.y + 0.5)
+  await months.nth(0).focus()
+  await expect(panel).toBeVisible()
+
+  // A newer valuation saved on Edit Asset shows on the card when the user returns to Dashboard (US4/AC4).
+  const rules = {
+    incomeAccounts: [{ accountId: rent, descriptions: ['Rent'] }],
+    expenseAccounts: [{ accountId: bills, descriptions: [] }],
+  }
+  // A save ends its edit, so the new valuation is saved under a new one.
+  const relet = await api.post(`/api/assets/${asset.id}/edits`, { headers: await csrfHeaders(api) })
+  expect(relet.status()).toBe(201)
+  const revalued = await api.put(`/api/assets/${asset.id}`, {
+    headers: await csrfHeaders(api),
+    data: {
+      name: 'Rental Unit',
+      currencyCode: 'AUD',
+      valuations: [...asset.valuations, { value: 1500, valuationDate: monthStart(0) }],
+      editId: (await relet.json() as { editId: string }).editId,
+      ...rules,
+    },
+  })
+  expect(revalued.status()).toBe(200)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await gotoAccounts(page)
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  // As the tile writes it: `1 Sep 2026`.
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const newest = monthStart(0)
+  const longDate = `1 ${monthNames[Number(newest.slice(5, 7)) - 1]} ${newest.slice(0, 4)}`
+  await expect(card.getByTestId('asset-valuation')).toContainText('$1,500.00')
+  await expect(card.getByTestId('asset-valuation')).toContainText(longDate)
+  await expect(card.getByTestId('asset-net-position')).toContainText('$1,500.00')
+})
+
+// 058 quickstart.md "Browser" scenario 3, Dashboard half: an asset missing a side has no card (US3/AC1, AC5).
+test('an asset gets a card only once it has both an income and an expense account', async ({ page }) => {
+  const api = page.context().request
+  const credentials = { email: `dashboard-sides-${randomUUID()}@example.test`, password: testPassword }
+  expect((await api.post('/api/security/register', { headers: await csrfHeaders(api), data: credentials })).status()).toBe(201)
+  expect((await api.post('/api/security/login', { headers: await csrfHeaders(api), data: credentials })).status()).toBe(204)
+
+  async function createAccount(description: string) {
+    const response = await api.post('/api/accounts', {
+      headers: await csrfHeaders(api), data: { description, currencyCode: 'AUD' },
+    })
+    expect(response.status()).toBe(201)
+    return (await response.json() as { id: string }).id
+  }
+  const rent = await createAccount('Rent In')
+  const loan = await createAccount('Loan')
+
+  const created = await api.post('/api/assets', {
+    headers: await csrfHeaders(api),
+    data: { name: 'Half Set Unit', currencyCode: 'AUD', valuations: [{ value: 1000, valuationDate: monthStart(1) }] },
+  })
+  expect(created.status()).toBe(201)
+  const asset = await created.json() as { id: string; valuations: Array<{ id: string; value: number; valuationDate: string }> }
+
+  async function saveRules(
+    incomeAccounts: Array<{ accountId: string; descriptions: string[] }>,
+    expenseAccounts: Array<{ accountId: string; descriptions: string[] }>,
+  ) {
+    const lease = await api.post(`/api/assets/${asset.id}/edits`, { headers: await csrfHeaders(api) })
+    expect(lease.status()).toBe(201)
+    const { editId } = await lease.json() as { editId: string }
+    const saved = await api.put(`/api/assets/${asset.id}`, {
+      headers: await csrfHeaders(api),
+      data: { name: 'Half Set Unit', currencyCode: 'AUD', valuations: asset.valuations, editId, incomeAccounts, expenseAccounts },
+    })
+    expect(saved.status()).toBe(200)
+  }
+
+  async function openDashboard() {
+    await gotoAccounts(page)
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+    // The existing cards show once the dashboard read has arrived.
+    await expect(page.getByRole('heading', { name: 'Net Position', exact: true })).toBeVisible()
+  }
+  const heading = page.getByRole('heading', { name: 'Half Set Unit', exact: true })
+
+  // Income only, then expense only: no card.
+  await saveRules([{ accountId: rent, descriptions: ['Rent'] }], [])
+  await openDashboard()
+  await expect(heading).toHaveCount(0)
+
+  await saveRules([], [{ accountId: loan, descriptions: [] }])
+  await openDashboard()
+  await expect(heading).toHaveCount(0)
+
+  // Both sides: the card appears, with the empty state as nothing matches yet.
+  await saveRules([{ accountId: rent, descriptions: ['Rent'] }], [{ accountId: loan, descriptions: [] }])
+  await openDashboard()
+  await expect(heading).toBeVisible()
+  await expect(page.getByText("No transactions match this asset's income or expense accounts yet.")).toBeVisible()
+
+  // Losing a side again removes it.
+  await saveRules([{ accountId: rent, descriptions: ['Rent'] }], [])
+  await openDashboard()
+  await expect(heading).toHaveCount(0)
+})

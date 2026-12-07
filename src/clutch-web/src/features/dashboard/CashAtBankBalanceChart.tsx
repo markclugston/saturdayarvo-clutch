@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useId, useRef, useState, type CSSProperties } from 'react'
 import type { CashDeltaChart } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { cn } from '@/lib/utils'
 import { amountAxis, LEVEL_ROOM, MIN_MONTH_WIDTH, MONTH_WIDTH_CLASS, PLOT_HEIGHT, signedAmount, tickFormat } from './chartAxis'
+import { ChartHoverPanel, type ShownPoint } from './ChartHoverPanel'
 import { monthText } from './monthText'
 
 /** `$150.00` or `−$30.00`: a total, so only a negative one is signed. */
@@ -10,17 +11,14 @@ function totalText(amount: string, currencyCode: string): string {
   return Number(amount) < 0 ? signedAmount(amount, currencyCode) : formatCurrencyAmount(amount, currencyCode)
 }
 
-type Shown = { index: number, left: number }
-
 /** One point per month at its total, newest on the left; 12 fill the plot and older months scroll to the right. */
 export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { chart: CashDeltaChart, plotHeight?: number }) {
   const { currencyCode } = chart
   const months = [...chart.months].reverse()
   const id = useId()
-  const [shown, setShown] = useState<Shown | null>(null)
+  const [shown, setShown] = useState<ShownPoint | null>(null)
   const frame = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
   const height = plotHeight + 2 * LEVEL_ROOM
   const axis = amountAxis(months.map((month) => Number(month.total)), LEVEL_ROOM, plotHeight)
   const points = months.map((month) => axis.y(Number(month.total)))
@@ -29,33 +27,7 @@ export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { ch
   const active = shown ? months[shown.index] : undefined
   const activeY = shown ? points[shown.index] : undefined
 
-  const open = shown !== null
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setShown(null)
-      }
-    }
-    document.addEventListener('keydown', dismiss)
-    return () => document.removeEventListener('keydown', dismiss)
-  }, [open])
-
-  // Centred over the point, moved inward only as far as keeps it inside the chart.
-  useLayoutEffect(() => {
-    const element = panel.current
-    const box = frame.current
-    if (!element || !box || !shown || activeY === undefined) {
-      return
-    }
-    const column = scroller.current?.querySelectorAll<HTMLElement>('[data-part="month"]')[shown.index]
-    const left = shown.left + (column?.offsetWidth ?? 0) / 2 - element.offsetWidth / 2
-    element.style.left = `${Math.max(0, Math.min(left, box.clientWidth - element.offsetWidth))}px`
-    const top = activeY - element.offsetHeight / 2
-    element.style.top = `${Math.max(0, Math.min(top, box.clientHeight - element.offsetHeight))}px`
-  }, [shown, activeY])
+  const dismiss = useCallback(() => setShown(null), [])
 
   function show(index: number, column: HTMLElement) {
     const box = frame.current?.getBoundingClientRect()
@@ -131,16 +103,11 @@ export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { ch
           })}
         </div>
       </div>
-      {active && (
-        <div
-          className="absolute top-0 left-0 z-10 w-max max-w-full rounded-control bg-raised px-3 py-2 text-xs text-fg shadow-float"
-          id={`${id}panel`}
-          ref={panel}
-          role="tooltip"
-        >
+      {active && shown && activeY !== undefined && (
+        <ChartHoverPanel frame={frame} id={`${id}panel`} onDismiss={dismiss} scroller={scroller} shown={shown} y={activeY}>
           <p className="font-medium">{monthText(active.month)}</p>
           <p className="tabular-nums">{totalText(active.total, currencyCode)}</p>
-        </div>
+        </ChartHoverPanel>
       )}
     </div>
   )

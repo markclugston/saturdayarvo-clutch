@@ -338,22 +338,28 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
         var accountId = await Shared.CreateAccountAsync(client, "Linked to assets");
         var firstId = await Shared.CreateAccountAsync(client, "Before");
         var lastId = await Shared.CreateAccountAsync(client, "After");
-        object?[] income = asIncome
-            ? [Income(firstId, "Rent"), Income(accountId, "Bond"), Income(lastId, "Storage")]
-            : [Income(firstId, "Rent"), Income(lastId, "Storage")];
-        object?[] expense = asExpense
-            ? [Expense(firstId, "Fuel"), Expense(accountId, "Tolls"), Expense(lastId, "Council")]
-            : [Expense(firstId, "Fuel"), Expense(lastId, "Council")];
+        var costFirstId = await Shared.CreateAccountAsync(client, "Cost before");
+        var costLastId = await Shared.CreateAccountAsync(client, "Cost after");
         var assets = new List<Guid>();
+        // One account cannot be income and expense on one asset, so with both the first asset links it as
+        // income and the second as expense.
         foreach (var name in new[] { "First", "Second" })
         {
+            var linkIncome = asIncome && (name == "First" || !asExpense);
+            var linkExpense = asExpense && (name == "Second" || !asIncome);
+            object?[] income = linkIncome
+                ? [Income(firstId, "Rent"), Income(accountId, "Bond"), Income(lastId, "Storage")]
+                : [Income(firstId, "Rent"), Income(lastId, "Storage")];
+            object?[] expense = linkExpense
+                ? [Expense(costFirstId, "Fuel"), Expense(accountId, "Tolls"), Expense(costLastId, "Council")]
+                : [Expense(costFirstId, "Fuel"), Expense(costLastId, "Council")];
             var asset = await CreateAsync(client, Body(name));
             await SaveRulesAsync(client, asset, income, expense);
             assets.Add(asset.Id);
         }
 
         var unrelated = await CreateAsync(client, Body("Unrelated"));
-        await SaveRulesAsync(client, unrelated, [Income(firstId)], [Expense(lastId)]);
+        await SaveRulesAsync(client, unrelated, [Income(firstId, "Rent")], [Expense(lastId)]);
 
         using var response = await DeleteAsync(client, accountId);
 
@@ -363,7 +369,7 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
             var stored = await StoredAsync(client, assetId);
             Assert.Equal([firstId, lastId], stored.IncomeAccounts.Select(entry => entry.AccountId));
             Assert.Equal(["Rent", "Storage"], stored.IncomeAccounts.SelectMany(entry => entry.Descriptions));
-            Assert.Equal([firstId, lastId], stored.ExpenseAccounts.Select(entry => entry.AccountId));
+            Assert.Equal([costFirstId, costLastId], stored.ExpenseAccounts.Select(entry => entry.AccountId));
             Assert.Equal(["Fuel", "Council"], stored.ExpenseAccounts.SelectMany(entry => entry.Descriptions));
         }
 

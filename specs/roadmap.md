@@ -35,3 +35,4 @@
 - Health checks: /health/live and /health/ready aren't normally included.
 [] on the accounts screen show the cash at bank value for each account.  that is balance + available balance.
 [x] support multiple accounts for income and expenses in assets.
+[] on the account transactions screen.  remove the "load more" button when scrolling the transactions list.  when we get to the bottom, automatically load more.

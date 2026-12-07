@@ -21,6 +21,15 @@ public sealed class CashAtBankDeltaLoggingTests(SqlServerFixture fixture)
         using var client = await SignedInClientAsync(factory);
         var accountId = await CreateAccountAsync(client, "Distinctive Dashboard Name");
         await SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 1, 10), 7654321.09m);
+        var income = await CreateAccountAsync(client, "Distinctive Income Name");
+        await SeedTransactionAsync(
+            fixture, income, new DateOnly(2026, 1, 11), null, "Distinctive Rent Text", 8765432.10m);
+        var asset = await Assets.AssetTestSupport.CreateAsync(client, Assets.AssetTestSupport.Body("Distinctive Asset Name"));
+        await Assets.AssetTestSupport.SaveRulesAsync(
+            client,
+            asset,
+            [Assets.AssetTestSupport.Income(income, "Distinctive Rent Text")],
+            [Assets.AssetTestSupport.Expense(accountId)]);
 
         using var read = await client.GetAsync(
             $"/api/dashboard/cash-at-bank-delta?asOf={DateTime.UtcNow:yyyy-MM-dd}");
@@ -31,10 +40,14 @@ public sealed class CashAtBankDeltaLoggingTests(SqlServerFixture fixture)
         var logs = provider.Entries.Where(entry => entry.Category.Contains("CashAtBankDeltaService")).ToList();
         Assert.Equal(2, logs.Count);
         Assert.Contains(logs, entry => entry.Text.Contains("NetPositionCount=1"));
+        Assert.Contains(logs, entry => entry.Text.Contains("AssetChartCount=1"));
         Assert.All(provider.Entries, entry =>
         {
             Assert.DoesNotContain("7654321", entry.Text);
             Assert.DoesNotContain("Distinctive Dashboard Name", entry.Text);
+            Assert.DoesNotContain("8765432", entry.Text);
+            Assert.DoesNotContain("Distinctive Rent Text", entry.Text);
+            Assert.DoesNotContain("Distinctive Asset Name", entry.Text);
         });
     }
 

@@ -372,13 +372,28 @@ export const NetPositionSchema = z.object({
   prior: MonthEndNetPositionSchema.nullable(),
 })
 
+export const AssetNetPositionSchema = z.object({
+  name: z.string().min(1),
+  currencyCode: CurrencyCodeSchema,
+  latestValuation: z.object({ value: SignedAmountSchema, valuationDate: z.iso.date() }).nullable(),
+  months: z.array(z.object({
+    month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
+    position: SignedAmountSchema,
+    income: SignedAmountSchema,
+    expense: SignedAmountSchema,
+  })),
+  debt: SignedAmountSchema,
+})
+
 export const CashAtBankDeltaSchema = z.object({
   charts: z.array(CashDeltaChartSchema),
   netPositions: z.array(NetPositionSchema),
+  assetNetPositions: z.array(AssetNetPositionSchema),
 })
 
 export type CashDeltaChart = z.infer<typeof CashDeltaChartSchema>
 export type NetPosition = z.infer<typeof NetPositionSchema>
+export type AssetNetPosition = z.infer<typeof AssetNetPositionSchema>
 export type AssetList = z.infer<typeof AssetListSchema>
 export type AssetListItem = z.infer<typeof AssetListItemSchema>
 export type AssetDetail = z.infer<typeof AssetDetailSchema>

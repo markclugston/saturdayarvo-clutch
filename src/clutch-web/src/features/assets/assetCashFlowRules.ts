@@ -19,17 +19,44 @@ export function cashFlowRuleErrors({ incomeAccounts, expenseAccounts }: CashFlow
     errors.incomeAccounts = 'Add up to 5 income accounts'
   } else {
     accountErrors(incomeAccounts, 'incomeAccounts', errors)
-    incomeAccounts.forEach((entry, index) =>
-      Object.assign(errors, descriptionErrors(entry.descriptions, `incomeAccounts[${index}].descriptions`)))
+    incomeAccounts.forEach((entry, index) => {
+      // An income account counts only the transactions its descriptions match (058 FR-003).
+      const listed = entry.descriptions.length > 0
+      Object.assign(
+        errors,
+        listed
+          ? descriptionErrors(entry.descriptions, `incomeAccounts[${index}].descriptions`)
+          : { [`incomeAccounts[${index}].descriptions`]: 'Add at least one description' },
+      )
+    })
   }
   if (expenseAccounts.length > MAX_ACCOUNTS) {
     errors.expenseAccounts = 'Add up to 5 expense accounts'
   } else {
     accountErrors(expenseAccounts, 'expenseAccounts', errors)
-    expenseAccounts.forEach((entry, index) =>
-      Object.assign(errors, descriptionErrors(entry.descriptions, `expenseAccounts[${index}].descriptions`)))
+    const income = incomeIds(incomeAccounts, errors)
+    expenseAccounts.forEach((entry, index) => {
+      Object.assign(errors, descriptionErrors(entry.descriptions, `expenseAccounts[${index}].descriptions`))
+      // An account on both sides needs descriptions to pick out its expenses (FR-013).
+      if (
+        entry.descriptions.length === 0
+        && errors[`expenseAccounts[${index}].accountId`] === undefined
+        && income.has(entry.accountId.toLowerCase())
+      ) {
+        errors[`expenseAccounts[${index}].descriptions`] = 'Add a description: this account is also an income account'
+      }
+    })
   }
   return errors
+}
+
+/** The income accounts with no account error: what an expense account must describe to share (FR-013). */
+function incomeIds(entries: readonly { accountId: string }[], errors: Record<string, string>): Set<string> {
+  return new Set(
+    entries
+      .filter((_, index) => errors[`incomeAccounts[${index}].accountId`] === undefined)
+      .map(({ accountId }) => accountId.toLowerCase()),
+  )
 }
 
 function accountErrors(

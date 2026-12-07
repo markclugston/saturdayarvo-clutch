@@ -11,7 +11,17 @@ namespace Clutch.API.Tests.Integration.Dashboard;
 [Collection(SqlServerCollection.Name)]
 public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
 {
-    private sealed record Response(List<Chart> Charts, List<Position> NetPositions);
+    private sealed record Response(List<Chart> Charts, List<Position> NetPositions, List<AssetChart> AssetNetPositions);
+
+    private sealed record AssetChart(string Name, string CurrencyCode, Latest? LatestValuation, List<AssetMonth> Months, string Debt);
+
+    private sealed record Latest(string Value, string ValuationDate);
+
+    private sealed record AssetMonth(
+        [property: JsonPropertyName("month")] string Name,
+        string Position,
+        string Income,
+        string Expense);
 
     private sealed record Position(string CurrencyCode, Totals Latest, Totals? Prior);
 
@@ -135,7 +145,7 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
 
         using var body = JsonDocument.Parse(await client.GetStringAsync(Url(Today)));
 
-        Assert.Equal(["charts", "netPositions"], body.RootElement.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(["charts", "netPositions", "assetNetPositions"], body.RootElement.EnumerateObject().Select(property => property.Name));
         var position = Assert.Single(body.RootElement.GetProperty("netPositions").EnumerateArray());
         Assert.Equal(["currencyCode", "latest", "prior"], position.EnumerateObject().Select(property => property.Name));
         foreach (var name in new[] { "latest", "prior" })
@@ -258,5 +268,181 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
         using var response = await anonymous.GetAsync(Url(Today));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    // An asset with one income and one expense account, saved through the API.
+    private static async Task<AssetTestSupport.DetailDto> CreateQualifyingAssetAsync(
+        HttpClient client,
+        string name,
+        Guid income,
+        Guid expense,
+        params (decimal Value, DateOnly Date)[] valuations)
+    {
+        var created = await AssetTestSupport.CreateAsync(client, AssetTestSupport.Body(
+            name: name,
+            valuations: valuations.Length == 0
+                ? [AssetTestSupport.Valuation(1m, MonthsAgo(3).ToString("yyyy-MM-dd"))]
+                : valuations.Select(item => AssetTestSupport.Valuation(item.Value, item.Date.ToString("yyyy-MM-dd"))).ToArray()));
+        return await AssetTestSupport.SaveRulesAsync(
+            client,
+            created,
+            [AssetTestSupport.Income(income, "Rent")],
+            [AssetTestSupport.Expense(expense)]);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Asset_net_positions_accumulate_matching_transactions_and_order_by_name()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(client, "Rent in");
+        var bills = await CreateAccountAsync(client, "Bills out");
+        await SeedTransactionAsync(fixture, bills, MonthsAgo(2), null, "Plumber", 500m);
+        await SeedTransactionAsync(fixture, rent, MonthsAgo(1), null, "Weekly rent", 2000m);
+        await SeedTransactionAsync(fixture, rent, MonthsAgo(1), null, "Bond", 99m);
+        await SeedTransactionAsync(fixture, bills, MonthsAgo(1), null, "Rates", 800m);
+        await SeedTransactionAsync(fixture, bills, MonthsAgo(0), null, "Not ended", 7m);
+        await CreateQualifyingAssetAsync(client, "Zebra Unit", rent, bills);
+        await CreateQualifyingAssetAsync(client, "Apartment", rent, bills);
+
+        var charts = (await ReadAsync(client)).AssetNetPositions;
+
+        Assert.Equal(["Apartment", "Zebra Unit"], charts.Select(chart => chart.Name));
+        Assert.Equal(
+            [
+                new AssetMonth(MonthsAgo(2).ToString("yyyy-MM"), "-500.00", "0.00", "500.00"),
+                new AssetMonth(MonthsAgo(1).ToString("yyyy-MM"), "700.00", "2000.00", "800.00"),
+            ],
+            charts[0].Months);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Debt_is_the_negative_latest_balance_of_an_expense_account_without_descriptions()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(client, "Rent in");
+        var loan = await CreateAccountAsync(client, "Loan");
+        await SeedTransactionAsync(fixture, loan, MonthsAgo(2), -200m, "Draw", 200m);
+        await SeedTransactionAsync(fixture, loan, MonthsAgo(1), -150m, "Repay", 50m);
+        await CreateQualifyingAssetAsync(client, "Flat", rent, loan);
+
+        var charts = (await ReadAsync(client)).AssetNetPositions;
+
+        Assert.Equal("-150.00", Assert.Single(charts).Debt);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_positive_balance_is_no_debt()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(client, "Rent in");
+        var loan = await CreateAccountAsync(client, "Loan");
+        await SeedTransactionAsync(fixture, loan, MonthsAgo(1), 75m, "Credit", 75m);
+        await CreateQualifyingAssetAsync(client, "Flat", rent, loan);
+
+        var charts = (await ReadAsync(client)).AssetNetPositions;
+
+        Assert.Equal("0.00", Assert.Single(charts).Debt);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Asset_net_positions_carry_only_the_contract_fields()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(client, "Rent in");
+        var bills = await CreateAccountAsync(client, "Bills out");
+        await SeedTransactionAsync(fixture, bills, MonthsAgo(1), null, "Plumber", 5m);
+        await CreateQualifyingAssetAsync(client, "Flat", rent, bills);
+
+        using var body = JsonDocument.Parse(await client.GetStringAsync(Url(Today)));
+
+        var asset = Assert.Single(body.RootElement.GetProperty("assetNetPositions").EnumerateArray());
+        Assert.Equal(
+            ["name", "currencyCode", "latestValuation", "months", "debt"],
+            asset.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(
+            ["value", "valuationDate"],
+            asset.GetProperty("latestValuation").EnumerateObject().Select(property => property.Name));
+        var month = Assert.Single(asset.GetProperty("months").EnumerateArray());
+        Assert.Equal(
+            ["month", "position", "income", "expense"],
+            month.EnumerateObject().Select(property => property.Name));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Only_the_callers_assets_have_a_net_position_chart()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        using var other = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(other, "Rent in");
+        var bills = await CreateAccountAsync(other, "Bills out");
+        await SeedTransactionAsync(fixture, bills, MonthsAgo(1), null, "Plumber", 999m);
+        await CreateQualifyingAssetAsync(other, "Theirs", rent, bills);
+
+        Assert.Empty((await ReadAsync(client)).AssetNetPositions);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Transactions_in_another_currency_account_are_not_counted()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(client, "Rent in");
+        var bills = await CreateAccountAsync(client, "Bills out");
+        var yen = await CreateAccountAsync(client, "Yen out", "JPY");
+        await SeedTransactionAsync(fixture, bills, MonthsAgo(1), null, "Plumber", 5m);
+        await SeedTransactionAsync(fixture, yen, MonthsAgo(1), null, "Plumber", 5000m);
+        var created = await CreateQualifyingAssetAsync(client, "Flat", rent, bills);
+        await AssetTestSupport.SaveRulesAsync(
+            client,
+            created,
+            [AssetTestSupport.Income(rent, "Rent")],
+            [AssetTestSupport.Expense(bills), AssetTestSupport.Expense(yen)]);
+
+        var month = Assert.Single(Assert.Single((await ReadAsync(client)).AssetNetPositions).Months);
+
+        Assert.Equal("5.00", month.Expense);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Deleting_an_assets_only_expense_account_removes_its_chart()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(client, "Rent in");
+        var bills = await CreateAccountAsync(client, "Bills out");
+        await SeedTransactionAsync(fixture, bills, MonthsAgo(1), null, "Plumber", 5m);
+        await CreateQualifyingAssetAsync(client, "Flat", rent, bills);
+        Assert.Single((await ReadAsync(client)).AssetNetPositions);
+
+        using var deleted = await SendAsync(client, HttpMethod.Delete, $"/api/accounts/{bills}", null);
+        Assert.True(deleted.IsSuccessStatusCode);
+
+        Assert.Empty((await ReadAsync(client)).AssetNetPositions);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task The_latest_valuation_is_the_latest_by_date_whatever_the_order()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var rent = await CreateAccountAsync(client, "Rent in");
+        var bills = await CreateAccountAsync(client, "Bills out");
+        await CreateQualifyingAssetAsync(
+            client,
+            "Flat",
+            rent,
+            bills,
+            (420_000m, MonthsAgo(2)),
+            (400_000m, MonthsAgo(4)));
+
+        var chart = Assert.Single((await ReadAsync(client)).AssetNetPositions);
+
+        Assert.Equal(new Latest("420000.00", MonthsAgo(2).ToString("yyyy-MM-dd")), chart.LatestValuation);
+        Assert.Empty(chart.Months);
     }
 }

@@ -251,6 +251,7 @@ const cashDelta = {
     })),
   }],
   netPositions: [rise],
+  assetNetPositions: [] as unknown[],
 }
 
 // Large amounts.
@@ -263,7 +264,25 @@ const largeCashDelta = {
       delta: index % 2 === 0 ? '100000.00' : '-1250000.00',    })),
   }],
   netPositions: [largeFall],
+  assetNetPositions: [] as unknown[],
 }
+
+// 058: an asset with 14 months of running net position (above, below and at zero), and one with no valuation or transaction.
+const assetNetPositions = [
+  {
+    name: 'Rental Unit',
+    currencyCode: 'AUD',
+    latestValuation: { value: '420000.00', valuationDate: '2026-09-01' },
+    debt: '-123456.78',
+    months: Array.from({ length: 14 }, (_, index) => ({
+      month: `${2025 + Math.floor((index + 9) / 12)}-${String(((index + 9) % 12) + 1).padStart(2, '0')}`,
+      position: index === 6 ? '0.00' : `${index % 5 === 1 ? '-' : ''}${(index % 4 + 1) * 1500}.00`,
+      income: index % 3 === 0 ? '0.00' : '2000.00',
+      expense: index % 4 === 0 ? '0.00' : '800.00',
+    })),
+  },
+  { name: 'Spare Room', currencyCode: 'AUD', latestValuation: null, months: [], debt: '0.00' },
+]
 
 // 049: the other Net Position states.
 const netPositionMocks = {
@@ -272,6 +291,8 @@ const netPositionMocks = {
   noPrior: { ...cashDelta, netPositions: [{ ...rise, prior: null }] },
   // A second currency with assets only.
   currencies: { ...cashDelta, netPositions: [rise, { ...fall, currencyCode: 'USD' }] },
+  // 058: the asset cards.
+  assets: { ...cashDelta, assetNetPositions },
 }
 
 type Mock = {
@@ -445,7 +466,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.dashboard === 'hang') return new Promise<void>(() => {})
       if (mock.dashboard === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
       if (mock.dashboard === 'large') return route.fulfill({ json: largeCashDelta })
-      if (mock.dashboard === 'empty') return route.fulfill({ json: { charts: [], netPositions: [] } })
+      if (mock.dashboard === 'empty') return route.fulfill({ json: { charts: [], netPositions: [], assetNetPositions: [] } })
       return route.fulfill({ json: mock.dashboard === 'ok' ? cashDelta : netPositionMocks[mock.dashboard] })
     }
     if (path === '/api/currencies') return route.fulfill({ json: [currency, usd] })
@@ -623,6 +644,7 @@ const rateDialog = (page: Page) => page.getByRole('dialog', { name: 'Interest Ra
 
 const timelineGroup = (page: Page) => page.getByRole('region', { name: 'Amortization Schedule' })
 
+const assetPoints = (page: Page) => page.getByRole('img', { name: /\d{4}: outlay/ })
 const timelineTooltip = (page: Page) => page.locator('[data-slot="tooltip-popup"]')
 
 async function openRateDialog(page: Page) {
@@ -994,6 +1016,43 @@ const states: StateDef[] = [
       await showCashLine(page)
       await cashPoints(page).nth(1).hover()
       await expect(page.getByRole('tooltip')).toContainText('$98,765,432.10')
+    },
+  },
+  {
+    name: 'dashboard-assets', mock: { dashboard: 'assets' },
+    reach: async (page) => {
+      await openDashboard(page)
+      await expect(page.getByRole('heading', { name: 'Rental Unit', exact: true })).toBeVisible()
+      // Every asset has a Valuation tile: an amount and date, or the empty message inside the tile (FR-012).
+      const valuations = page.getByTestId('asset-valuation')
+      await expect(valuations).toHaveCount(2)
+      await expect(valuations.first()).toContainText('$420,000.00')
+      await expect(valuations.first()).toContainText('1 Sep 2026')
+      await expect(valuations.nth(1)).toContainText('No valuation yet.')
+      await expect(page.getByText("No transactions match this asset's income or expense accounts yet.")).toBeVisible()
+    },
+  },
+  {
+    name: 'dashboard-assets-hover', mock: { dashboard: 'assets' },
+    reach: async (page) => {
+      await openDashboard(page)
+      const points = assetPoints(page)
+      await points.first().scrollIntoViewIfNeeded()
+      await points.first().hover()
+      await expect(page.getByRole('tooltip')).toContainText('Outlay')
+      await expect(page.getByRole('tooltip')).toContainText('Income')
+      await expect(page.getByRole('tooltip')).toContainText('Expense')
+    },
+  },
+  {
+    name: 'dashboard-assets-focus', mock: { dashboard: 'assets' },
+    reach: async (page) => {
+      await openDashboard(page)
+      const points = assetPoints(page)
+      await points.first().scrollIntoViewIfNeeded()
+      await points.first().focus()
+      await expect(page.getByRole('tooltip')).toBeVisible()
+      await expect(points.first()).toHaveAttribute('aria-describedby', /.+/)
     },
   },
   {

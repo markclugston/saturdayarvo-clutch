@@ -5,15 +5,15 @@ import { apiRequest } from '@/lib/api/client'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
 import { signedAmount } from './chartAxis'
 import { DashboardPage } from './DashboardPage'
-import { chartOf, netPositions } from './testSupport'
+import { assetNetPositionOf, chartOf, netPositions } from './testSupport'
 
 vi.mock('@/lib/api/client', async (importActual) => ({
   ...await importActual<typeof import('@/lib/api/client')>(),
   apiRequest: vi.fn(),
 }))
 
-function respond(charts: unknown[], positions: unknown[] = []) {
-  vi.mocked(apiRequest).mockResolvedValue({ charts, netPositions: positions } as never)
+function respond(charts: unknown[], positions: unknown[] = [], assetNetPositions: unknown[] = []) {
+  vi.mocked(apiRequest).mockResolvedValue({ charts, netPositions: positions, assetNetPositions } as never)
 }
 
 const card = (title: string) => within(screen.getByRole('heading', { level: 2, name: title }).closest('section')!)
@@ -47,7 +47,7 @@ describe('DashboardPage', () => {
 
   it('shows an error with Retry, which loads again', async () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValue({ charts: [chartOf(['50.00'])], netPositions: [] } as never)
+      .mockResolvedValue({ charts: [chartOf(['50.00'])], netPositions: [], assetNetPositions: [] } as never)
     renderWithQueryClient(<DashboardPage />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the dashboard.')
@@ -220,5 +220,39 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     expect(await screen.findByText('There is no month-end data yet.')).toBeInTheDocument()
+  })
+
+  it('shows each asset\'s valuation figures above its net position chart after the existing cards, in response order', async () => {
+    const positions = [
+      assetNetPositionOf([['-500.00', '0.00', '500.00']], { name: 'Rental Unit' }),
+      assetNetPositionOf([['10.00', '10.00', '0.00']], { name: 'Van', latestValuation: null }),
+    ]
+    respond([chartOf(['50.00'])], [netPositions.rise], positions)
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findAllByRole('img', { name: 'Jan 2026: outlay −$500.00' })
+    expect(cardTitles()).toEqual([
+      'Net Position', 'Cash at Bank', 'Cash at Bank Delta',
+      'Rental Unit', 'Van',
+    ])
+    expect(card('Rental Unit').getByText('As of 31 Jan 2026')).toBeInTheDocument()
+    expect(card('Rental Unit').getByTestId('asset-valuation')).toBeInTheDocument()
+    expect(screen.getByText('No valuation yet.')).toBeInTheDocument()
+  })
+
+  it('shows no asset cards when no asset qualifies', async () => {
+    respond([chartOf(['50.00'])], [netPositions.rise], [])
+    renderWithQueryClient(<DashboardPage />)
+
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
+    expect(screen.queryByRole('heading', { name: 'Valuation' })).not.toBeInTheDocument()
+  })
+
+  it('shows an empty asset chart with its valuation', async () => {
+    respond([], [], [assetNetPositionOf([])])
+    renderWithQueryClient(<DashboardPage />)
+
+    expect(await screen.findByText("No transactions match this asset's income or expense accounts yet.")).toBeInTheDocument()
+    expect(screen.getByTestId('asset-valuation')).toHaveTextContent('$420,000.00')
   })
 })

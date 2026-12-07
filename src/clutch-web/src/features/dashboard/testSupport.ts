@@ -1,4 +1,4 @@
-import type { CashDeltaChart, NetPosition } from '@/lib/api/schemas'
+import type { AssetNetPosition, CashDeltaChart, NetPosition } from '@/lib/api/schemas'
 
 type Totals = NetPosition['latest']
 
@@ -33,5 +33,25 @@ export function chartOf(deltas: string[], currencyCode = 'AUD'): CashDeltaChart 
       total: '150.00',
       delta,
     })),
+  }
+}
+
+/** An asset's net position months, oldest first from Jan 2026: each is [position, income, expense]. */
+export function assetNetPositionOf(
+  months: [position: string, income: string, expense: string][],
+  changes: Partial<AssetNetPosition> = {},
+): AssetNetPosition {
+  return {
+    name: 'Rental Unit',
+    currencyCode: 'AUD',
+    latestValuation: { value: '420000.00', valuationDate: '2026-09-01' },
+    debt: '0.00',
+    months: months.map(([position, income, expense], index) => ({
+      month: `2026-${String(index + 1).padStart(2, '0')}`,
+      position,
+      income,
+      expense,
+    })),
+    ...changes,
   }
 }

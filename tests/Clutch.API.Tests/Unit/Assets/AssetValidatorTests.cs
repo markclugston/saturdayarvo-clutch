@@ -224,17 +224,19 @@ public sealed class AssetValidatorTests
     {
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+        var fourth = Guid.NewGuid();
 
         var result = Validate(Rules(
             [new(first.ToString(), ["  Rent ", "Bond"]), new(second.ToString(), ["rent"])],
-            [new(second.ToString(), ["Fuel"]), new(first.ToString(), [])]));
+            [new(third.ToString(), ["Fuel"]), new(fourth.ToString(), [])]));
 
         Assert.Empty(result.Errors);
         var rules = result.Value!.CashFlowRules!;
         Assert.Equal([first, second], rules.IncomeAccounts.Select(entry => entry.AccountId));
         Assert.Equal(["Rent", "Bond"], rules.IncomeAccounts[0].Descriptions);
         Assert.Equal(["rent"], rules.IncomeAccounts[1].Descriptions);
-        Assert.Equal([second, first], rules.ExpenseAccounts.Select(entry => entry.AccountId));
+        Assert.Equal([third, fourth], rules.ExpenseAccounts.Select(entry => entry.AccountId));
         Assert.Equal(["Fuel"], rules.ExpenseAccounts[0].Descriptions);
     }
 
@@ -293,6 +295,42 @@ public sealed class AssetValidatorTests
         var result = Validate(Rules(
             [new(Guid.NewGuid().ToString(), ["Rent"])],
             [new(Guid.NewGuid().ToString(), ["Rent"])]));
+
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public void An_income_account_without_descriptions_is_refused() =>
+        AssertError(
+            Rules([new(Guid.NewGuid().ToString(), [])]),
+            "incomeAccounts[0].descriptions",
+            "Add at least one description");
+
+    [Fact]
+    public void An_expense_account_may_have_no_descriptions()
+    {
+        var result = Validate(Rules([], [new(Guid.NewGuid().ToString(), [])]));
+
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public void An_account_on_both_sides_needs_expense_descriptions()
+    {
+        var account = Guid.NewGuid().ToString();
+
+        AssertError(
+            Rules([new(account, ["Rent"])], [new(account.ToUpperInvariant(), [])]),
+            "expenseAccounts[0].descriptions",
+            "Add a description: this account is also an income account");
+    }
+
+    [Fact]
+    public void An_account_may_be_income_and_expense_when_the_expense_has_descriptions()
+    {
+        var account = Guid.NewGuid().ToString();
+
+        var result = Validate(Rules([new(account, ["Rent"])], [new(account, ["Gympie"])]));
 
         Assert.Empty(result.Errors);
     }

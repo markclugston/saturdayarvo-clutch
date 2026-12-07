@@ -782,6 +782,7 @@ describe('cash flow rules on the page', () => {
     vi.mocked(getAccounts).mockResolvedValue([
       { id: accountId, description: 'Everyday', currencyCode: 'AUD' },
       { id: otherId, description: 'Holiday', currencyCode: 'AUD' },
+      { id: '550e8400-e29b-41d4-a716-446655440102', description: 'Bills', currencyCode: 'AUD' },
     ])
     const opened = lease()
     vi.mocked(acquireEdit).mockResolvedValue({ ...opened, asset: { ...opened.asset, ...rules } })
@@ -876,6 +877,58 @@ describe('cash flow rules on the page', () => {
     expect(screen.queryByText('Fuel: Expense entry refused')).not.toBeInTheDocument()
   })
 
+  it('asks for a description on an income account before saving, sending nothing', async () => {
+    const user = setup()
+    await openRules({ incomeAccounts: [{ accountId, descriptions: [] }] })
+
+    await user.click(save())
+
+    expect(await screen.findByText('Add at least one description')).toBeInTheDocument()
+    expect(saveAsset).not.toHaveBeenCalled()
+  })
+
+  it('asks for a description when an account is both an income and an expense account, sending nothing', async () => {
+    const user = setup()
+    await openRules({
+      incomeAccounts: [{ accountId, descriptions: ['Rent'] }],
+      expenseAccounts: [{ accountId, descriptions: [] }],
+    })
+
+    await user.click(save())
+
+    expect(await screen.findByText('Add a description: this account is also an income account')).toBeInTheDocument()
+    expect(saveAsset).not.toHaveBeenCalled()
+  })
+
+  it('saves an account that is both income and expense when the expense has a description', async () => {
+    vi.mocked(saveAsset).mockResolvedValue(detail)
+    const user = setup()
+    await openRules({
+      incomeAccounts: [{ accountId, descriptions: ['Rent'] }],
+      expenseAccounts: [{ accountId, descriptions: ['Gympie'] }],
+    })
+
+    await user.click(save())
+
+    await waitFor(() => expect(saveAsset).toHaveBeenCalledWith(assetId, editId, expect.objectContaining({
+      incomeAccounts: [{ accountId, descriptions: ['Rent'] }],
+      expenseAccounts: [{ accountId, descriptions: ['Gympie'] }],
+    })))
+  })
+
+  it('saves an expense account with no descriptions beside an income account with one', async () => {
+    vi.mocked(saveAsset).mockResolvedValue(detail)
+    const user = setup()
+    await openRules({
+      incomeAccounts: [{ accountId, descriptions: ['Rent'] }],
+      expenseAccounts: [{ accountId: otherId, descriptions: [] }],
+    })
+
+    await user.click(save())
+
+    await waitFor(() => expect(saveAsset).toHaveBeenCalled())
+  })
+
   it('asks for an account on an entry without one, sending nothing', async () => {
     const user = setup()
     await openRules()
@@ -900,8 +953,8 @@ describe('cash flow rules on the page', () => {
     }))
     const user = setup()
     await openRules({
-      incomeAccounts: [{ accountId, descriptions: [] }, { accountId: otherId, descriptions: ['Rent'] }],
-      expenseAccounts: [{ accountId, descriptions: [] }],
+      incomeAccounts: [{ accountId, descriptions: ['Rent'] }, { accountId: otherId, descriptions: ['Rent'] }],
+      expenseAccounts: [{ accountId: '550e8400-e29b-41d4-a716-446655440102', descriptions: [] }],
     })
 
     await user.click(save())

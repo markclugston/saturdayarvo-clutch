@@ -63,7 +63,8 @@ public sealed class AssetLoggingTests(SqlServerFixture fixture)
         using var client = await SignedInClientAsync(factory);
         var created = await CreateAsync(client, Body());
         var accountId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client);
-        var saved = await SaveRulesAsync(client, created, [Income(accountId, "Wombat rent")], [Expense(accountId, "Bandicoot fuel")]);
+        var costsId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client, "Costs");
+        var saved = await SaveRulesAsync(client, created, [Income(accountId, "Wombat rent")], [Expense(costsId, "Bandicoot fuel")]);
         var lease = await LeaseAsync(client, created.Id);
         var outcomes = new ConcurrentQueue<string>();
         using var listener = new MeterListener();

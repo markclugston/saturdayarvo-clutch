@@ -57,6 +57,8 @@ public static class AssetValidator
 
     public const string AccountMessage = "Choose one of your accounts";
     private const string MissingAccountMessage = "Choose an account or remove this entry";
+    private const string NoDescriptionMessage = "Add at least one description";
+    private const string IncomeAccountMessage = "Add a description: this account is also an income account";
     private const string RepeatedAccountMessage = "This account is already in the list";
 
     // The most decimal places any value may have; the column is decimal(18,2).
@@ -129,9 +131,16 @@ public static class AssetValidator
     private static ValidCashFlowRules ValidateCashFlowRules(
         CashFlowRulesCandidate candidate,
         Dictionary<string, string> errors) =>
-        new(
-            ValidateIncomeAccounts(candidate.IncomeAccounts, errors),
-            ValidateExpenseAccounts(candidate.ExpenseAccounts, errors));
+        ValidateCashFlowAccounts(candidate, errors);
+
+    private static ValidCashFlowRules ValidateCashFlowAccounts(
+        CashFlowRulesCandidate candidate,
+        Dictionary<string, string> errors)
+    {
+        var income = ValidateIncomeAccounts(candidate.IncomeAccounts, errors);
+        var incomeIds = income.Select(entry => entry.AccountId).ToHashSet();
+        return new ValidCashFlowRules(income, ValidateExpenseAccounts(candidate.ExpenseAccounts, incomeIds, errors));
+    }
 
     private static List<ValidIncomeAccount> ValidateIncomeAccounts(
         IReadOnlyList<IncomeAccountCandidate?> entries,
@@ -151,6 +160,12 @@ public static class AssetValidator
             var accountId = ValidateAccountId(entries[index]?.AccountId, $"{prefix}.accountId", seen, errors);
             var descriptions = ValidateDescriptions(
                 entries[index]?.Descriptions ?? [], $"{prefix}.descriptions", errors);
+            // An income account counts only the transactions its descriptions match (058 FR-003).
+            if (entries[index] is { } entry && entry.Descriptions.Count == 0)
+            {
+                errors[$"{prefix}.descriptions"] = NoDescriptionMessage;
+            }
+
             if (accountId is { } id)
             {
                 valid.Add(new ValidIncomeAccount(id, descriptions));
@@ -162,6 +177,7 @@ public static class AssetValidator
 
     private static List<ValidExpenseAccount> ValidateExpenseAccounts(
         IReadOnlyList<ExpenseAccountCandidate?> entries,
+        HashSet<Guid> incomeIds,
         Dictionary<string, string> errors)
     {
         var valid = new List<ValidExpenseAccount>();
@@ -178,9 +194,16 @@ public static class AssetValidator
             var accountId = ValidateAccountId(entries[index]?.AccountId, $"{prefix}.accountId", seen, errors);
             var descriptions = ValidateDescriptions(
                 entries[index]?.Descriptions ?? [], $"{prefix}.descriptions", errors);
-            if (accountId is { } id)
+            // An account may be income and expense on one asset only when the expense entry's descriptions
+            // pick out its expenses; with none it would claim every transaction, income included.
+            if (accountId is { } id && incomeIds.Contains(id) && entries[index]!.Descriptions.Count == 0)
             {
-                valid.Add(new ValidExpenseAccount(id, descriptions));
+                errors[$"{prefix}.descriptions"] = IncomeAccountMessage;
+            }
+
+            if (accountId is { } expenseId)
+            {
+                valid.Add(new ValidExpenseAccount(expenseId, descriptions));
             }
         }
 

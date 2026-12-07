@@ -3,10 +3,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
-import type { CashDeltaChart, NetPosition } from '@/lib/api/schemas'
+import type { AssetNetPosition, CashDeltaChart, NetPosition } from '@/lib/api/schemas'
 import { useCashAtBankDelta } from './api'
+import { AssetNetPositionChart } from './AssetNetPositionChart'
 import { CashAtBankBalanceChart } from './CashAtBankBalanceChart'
 import { CashAtBankDeltaChart } from './CashAtBankDeltaChart'
+import { AssetFigures } from './AssetFigures'
 import { asOfText } from './monthText'
 import { MonthTotals } from './MonthTotals'
 import { NetPositionCard } from './NetPositionCard'
@@ -21,6 +23,7 @@ export function DashboardPage() {
   const content = useRef<HTMLElement>(null)
   // Each charted currency has two plots to share the screen's height.
   const plots = 2 * (query.data?.charts.filter((chart) => chart.months.length > 0).length ?? 0)
+    + (query.data?.assetNetPositions.filter((asset) => asset.months.length > 0).length ?? 0)
   const plotHeight = usePlotHeight(content, plots)
 
   return (
@@ -32,7 +35,12 @@ export function DashboardPage() {
           <Button onClick={() => void query.refetch()} type="button" variant="secondary">Retry</Button>
         </div>
       ) : query.data ? (
-        <Cards charts={query.data.charts} netPositions={query.data.netPositions} plotHeight={plotHeight} />
+        <>
+          <Cards charts={query.data.charts} netPositions={query.data.netPositions} plotHeight={plotHeight} />
+          {query.data.assetNetPositions.map((asset, index) => (
+            <AssetRow asset={asset} key={`${index}:${asset.name}`} plotHeight={plotHeight} />
+          ))}
+        </>
       ) : (
         <p className="text-fg-secondary" role="status">Loading dashboard…</p>
       )}
@@ -89,6 +97,17 @@ function CashCards({ chart, code, plotHeight }: { chart: CashDeltaChart, code: s
         {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
       </ChartCard>
     </>
+  )
+}
+
+/** One card per asset: its valuation, position and net position above its net position chart (058). */
+function AssetRow({ asset, plotHeight }: { asset: AssetNetPosition, plotHeight: number }) {
+  const newest = asset.months.at(-1)
+  return (
+    <ChartCard asOf={newest && asOfText(newest.month)} title={asset.name}>
+      <AssetFigures asset={asset} />
+      <AssetNetPositionChart asset={asset} plotHeight={plotHeight} />
+    </ChartCard>
   )
 }
 
