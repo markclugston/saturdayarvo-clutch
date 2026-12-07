@@ -42,6 +42,67 @@ public sealed class NameKeyTests
         }
     }
 
+    // The pinned table, shared with the browser, is the whole rule: no host casing is consulted, so
+    // every operating system and Unicode version gives the same key.
+    [Fact]
+    public void Name_key_of_any_character_is_its_pinned_capital_or_itself()
+    {
+        var capitals = Capitals().ToDictionary(pair => pair[0], pair => pair[1]);
+
+        for (var code = 0; code <= 0x10FFFF; code++)
+        {
+            if (!Rune.IsValid(code))
+            {
+                continue;
+            }
+
+            var expected = char.ConvertFromUtf32(capitals.GetValueOrDefault(code, code));
+            Assert.True(expected == NameKey.For(char.ConvertFromUtf32(code)), $"U+{code:X4}");
+        }
+    }
+
+    [Fact]
+    public void Pinned_capitals_are_one_ascending_same_length_entry_per_letter()
+    {
+        var capitals = Capitals();
+        var letters = capitals.Select(pair => pair[0]).ToHashSet();
+
+        Assert.NotEmpty(capitals);
+        Assert.All(capitals, pair => Assert.Equal(2, pair.Length));
+        Assert.Equal(capitals.Select(pair => pair[0]).Order(), capitals.Select(pair => pair[0]));
+        Assert.Equal(capitals.Length, letters.Count);
+        Assert.All(capitals, pair =>
+        {
+            Assert.True(Rune.IsValid(pair[0]) && Rune.IsValid(pair[1]), $"U+{pair[0]:X4}");
+            Assert.NotEqual(pair[0], pair[1]);
+            Assert.Equal(new Rune(pair[0]).Utf16SequenceLength, new Rune(pair[1]).Utf16SequenceLength);
+            Assert.DoesNotContain(pair[1], letters);
+        });
+    }
+
+    // Dotless i, long s, and letters whose case pairs arrived in Unicode 16 or later stay as typed.
+    [Theory]
+    [InlineData(0x131)]
+    [InlineData(0x17F)]
+    [InlineData(0x19B)]
+    [InlineData(0x264)]
+    [InlineData(0x1C8A)]
+    [InlineData(0xA7CD)]
+    [InlineData(0xA7CF)]
+    [InlineData(0xA7D3)]
+    [InlineData(0xA7D5)]
+    [InlineData(0xA7DB)]
+    [InlineData(0x10D70)]
+    [InlineData(0x10D8F)]
+    [InlineData(0x16EBB)]
+    [InlineData(0x16ED8)]
+    public void A_letter_without_a_pinned_capital_stays_as_typed(int code)
+    {
+        var letter = char.ConvertFromUtf32(code);
+
+        Assert.Equal(letter, NameKey.For(letter));
+    }
+
     [Fact]
     public void A_mortgage_keys_its_trimmed_name_on_create_and_change()
     {
@@ -67,6 +128,8 @@ public sealed class NameKeyTests
 
         Assert.Equal("STRAßE", configuration.NameKey);
     }
+
+    private static int[][] Capitals() => ParitySamples.Read<int[][]>("nameKeyCapitals.json");
 
     private sealed record NameSample(string Left, string Right, bool Same);
 }

@@ -169,7 +169,7 @@ export function CategoriesPage() {
                       id={`rename-${node.id}`}
                       autoComplete="off"
                       autoFocus
-                      className="max-w-full min-w-0 rounded-control bg-raised px-3 py-1 text-fg focus-visible:focus-ring"
+                      className="w-48 max-w-full min-w-0 rounded-control bg-raised px-3 py-1 text-fg focus-visible:focus-ring"
                       maxLength={maximumNameLength}
                       required
                       value={renameValue}

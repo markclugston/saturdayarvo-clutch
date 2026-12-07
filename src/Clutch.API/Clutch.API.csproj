@@ -23,4 +23,9 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
   </ItemGroup>
 
+  <!-- The capitals of the unique-name rule, shared with the browser so both key names alike (NameKey). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\clutch-web\src\lib\nameKeyCapitals.json" Link="Domain\Shared\nameKeyCapitals.json" LogicalName="Clutch.API.Domain.Shared.nameKeyCapitals.json" />
+  </ItemGroup>
+
 </Project>

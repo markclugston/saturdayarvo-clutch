@@ -16,7 +16,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Service registration, middleware, health endpoints, OpenTelemetry meters | `src/Clutch.API/Program.cs` |
 | EF Core, Identity, auth cookies | `src/Clutch.API/Infrastructure/DependencyInjection.cs` |
 | Sign-in, session and CSRF endpoints | `src/Clutch.API/Api/Security/` |
-| Names that must differ by more than letter case (categories, mortgages, CSV file configurations, assets) | `src/Clutch.API/Domain/Shared/NameKey.cs`; `src/clutch-web/src/lib/nameKey.ts` |
+| Names that must differ by more than letter case (categories, mortgages, CSV file configurations, assets) | `src/Clutch.API/Domain/Shared/NameKey.cs`; `src/clutch-web/src/lib/nameKey.ts`; the pinned capitals both use, `src/clutch-web/src/lib/nameKeyCapitals.json` |
 | Sign-in and registration rate limits; request body size limits per endpoint | `src/Clutch.API/Api/Security/SecurityRateLimits.cs`; `src/Clutch.API/Api/Endpoints/RequestBodyLimit.cs` |
 | Error responses (ProblemDetails) | `src/Clutch.API/Api/ProblemDetails/` |
 | Request bodies and query values read one by one, so a wrong-typed one names its field | `src/Clutch.API/Api/Endpoints/JsonBody.cs`, `QueryValue.cs` |
