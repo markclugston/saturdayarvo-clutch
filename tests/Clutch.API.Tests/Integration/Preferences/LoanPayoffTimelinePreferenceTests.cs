@@ -1,6 +1,9 @@
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
+using Clutch.API.Application.Preferences;
+using Clutch.API.Domain.Preferences;
+using Clutch.API.Infrastructure.Telemetry;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
@@ -335,6 +338,24 @@ public sealed class LoanPayoffTimelinePreferenceTests(SqlServerFixture fixture)
 
         await AssertInvalidAsync(response, AllFields);
         Assert.Equal("Burndown", await GetViewAsync(client));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Failed_save_logs_the_exception_redacted()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var logger = new CapturingLogger<LoanPayoffTimelinePreferenceService>();
+        var service = new LoanPayoffTimelinePreferenceService(
+            scope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System, logger);
+
+        // No such user, so the insert breaks its foreign key.
+        await Assert.ThrowsAsync<DbUpdateException>(() => service.SaveAsync(
+            Guid.NewGuid().ToString("N"), LoanPayoffTimelineView.Schedule, Guid.NewGuid(), 1, CancellationToken.None));
+
+        var redacted = Assert.IsType<RedactedException>(Assert.Single(logger.Entries).Exception);
+        Assert.Equal(typeof(DbUpdateException).FullName, redacted.OriginalTypeName);
+        Assert.Empty(redacted.Message);
     }
 
     /// <summary>Asserts the contract 400, naming exactly the comma-separated failing fields.</summary>

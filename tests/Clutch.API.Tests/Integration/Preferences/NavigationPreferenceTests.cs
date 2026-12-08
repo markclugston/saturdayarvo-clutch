@@ -1,6 +1,9 @@
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
+using Clutch.API.Application.Preferences;
+using Clutch.API.Domain.Preferences;
+using Clutch.API.Infrastructure.Telemetry;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Tests.Integration.Accounts;
@@ -271,6 +274,24 @@ public sealed class NavigationPreferenceTests(SqlServerFixture fixture)
                 "SELECT name AS Value FROM sys.check_constraints WHERE name = 'CK_UserNavigationPreferences_State'")
             .ToListAsync();
         Assert.Single(constraints);
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Failed_save_logs_the_exception_redacted()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var logger = new CapturingLogger<NavigationPreferenceService>();
+        var service = new NavigationPreferenceService(
+            scope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System, logger);
+
+        // No such user, so the insert breaks its foreign key.
+        await Assert.ThrowsAsync<DbUpdateException>(() => service.SaveAsync(
+            Guid.NewGuid().ToString("N"), NavigationState.Pinned, CancellationToken.None));
+
+        var redacted = Assert.IsType<RedactedException>(Assert.Single(logger.Entries).Exception);
+        Assert.Equal(typeof(DbUpdateException).FullName, redacted.OriginalTypeName);
+        Assert.Empty(redacted.Message);
     }
 
     private HttpClient CreateClient() =>

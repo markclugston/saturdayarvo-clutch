@@ -7,6 +7,7 @@ using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
+using Clutch.API.Infrastructure.Telemetry;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -152,7 +153,8 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
 
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var service = new TransactionService(dbContext, NullLogger<TransactionService>.Instance);
+        var logger = new CapturingLogger<TransactionService>();
+        var service = new TransactionService(dbContext, logger);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DeleteAsync(
             ownerUserId,
@@ -161,6 +163,8 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
             cancelled.Token));
 
         Assert.Contains("error", outcomes);
+        var redacted = Assert.IsType<RedactedException>(Assert.Single(logger.Entries).Exception);
+        Assert.Empty(redacted.Message);
 
         await using var verifyScope = fixture.Factory.Services.CreateAsyncScope();
         var verifyContext = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();

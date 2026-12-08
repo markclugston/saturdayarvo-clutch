@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json;
+using Clutch.API.Infrastructure.Telemetry;
 using Microsoft.AspNetCore.Diagnostics;
 using ProblemDetailsResponse = Microsoft.AspNetCore.Mvc.ProblemDetails;
 
@@ -48,7 +50,15 @@ public sealed class ApiExceptionHandler(
             return true;
         }
 
+        var redacted = new RedactedException(exception);
+        Activity.Current?.AddEvent(new ActivityEvent("exception", tags: new ActivityTagsCollection
+        {
+            { "exception.type", redacted.OriginalTypeName },
+            { "exception.stacktrace", redacted.ToString() },
+        }));
+        Activity.Current?.SetTag("error.type", redacted.OriginalTypeName);
         logger.LogError(
+            redacted,
             "Unhandled request exception of type {ExceptionType}.",
             exception.GetType().Name);
 

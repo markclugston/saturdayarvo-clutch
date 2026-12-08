@@ -2,6 +2,7 @@ using System.Data;
 using Clutch.API.Domain.Preferences;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Infrastructure.Persistence.Entities;
+using Clutch.API.Infrastructure.Telemetry;
 using Microsoft.EntityFrameworkCore;
 
 namespace Clutch.API.Application.Preferences;
@@ -61,7 +62,7 @@ public sealed class NavigationPreferenceService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogError(exception, "Saving the navigation preference failed.");
+            logger.LogError(new RedactedException(exception), "Saving the navigation preference failed.");
             throw;
         }
         finally

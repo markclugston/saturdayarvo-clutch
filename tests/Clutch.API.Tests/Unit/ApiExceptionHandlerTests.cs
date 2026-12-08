@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Infrastructure.Telemetry;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Clutch.API.Tests.Unit;
@@ -33,5 +36,40 @@ public sealed class ApiExceptionHandlerTests
 
         Assert.True(handled);
         Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unhandled_exception_is_logged_redacted_with_the_existing_template()
+    {
+        var logger = new CapturingLogger<ApiExceptionHandler>();
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        await new ApiExceptionHandler(logger, null!).TryHandleAsync(
+            context, new InvalidOperationException("secret-message"), CancellationToken.None);
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Equal("Unhandled request exception of type {ExceptionType}.", entry.Template);
+        var redacted = Assert.IsType<RedactedException>(entry.Exception);
+        Assert.Equal("System.InvalidOperationException", redacted.OriginalTypeName);
+        Assert.DoesNotContain("secret", redacted.ToString());
+    }
+
+    [Fact]
+    public async Task Unhandled_exception_is_added_to_the_current_span_without_its_message()
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        using var activity = new Activity("request").Start();
+
+        await Handler().TryHandleAsync(
+            context, new InvalidOperationException("secret-message"), CancellationToken.None);
+
+        var added = Assert.Single(activity.Events);
+        Assert.Equal("exception", added.Name);
+        Assert.Equal(["exception.stacktrace", "exception.type"], added.Tags.Select(tag => tag.Key).Order());
+        Assert.DoesNotContain(added.Tags, tag => tag.Value!.ToString()!.Contains("secret"));
+        Assert.Equal("System.InvalidOperationException", activity.GetTagItem("error.type"));
     }
 }

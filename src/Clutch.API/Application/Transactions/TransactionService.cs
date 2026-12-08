@@ -5,6 +5,7 @@ using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Persistence;
+using Clutch.API.Infrastructure.Telemetry;
 using Microsoft.EntityFrameworkCore;
 
 namespace Clutch.API.Application.Transactions;
@@ -156,7 +157,7 @@ public sealed class TransactionService(
         {
             TransactionMetrics.RecordDelete("error", startedAt);
             logger.LogError(
-                exception,
+                new RedactedException(exception),
                 "Transaction {TransactionId} could not be deleted from account {AccountId}.",
                 transactionId,
                 accountId);

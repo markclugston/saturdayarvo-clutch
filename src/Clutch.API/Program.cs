@@ -13,11 +13,14 @@ using Clutch.API.Application.Transactions;
 using Clutch.API.Infrastructure;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
+using Clutch.API.Infrastructure.Telemetry;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,7 +38,22 @@ builder.Services.AddOpenTelemetry()
         .AddMeter(AvailableBalanceMetrics.MeterName)
         .AddMeter(SecurityMetrics.MeterName)
         .AddMeter(DashboardMetrics.MeterName)
-        .AddOtlpExporter());
+        .AddOtlpExporter())
+    .WithTracing(traces => traces
+        .AddAspNetCoreInstrumentation(options => options.RecordException = false)
+        .AddProcessor(new RedactingActivityProcessor())
+        .AddOtlpExporter())
+    // Each redactor runs before its exporter, so nothing unredacted leaves the process.
+    .WithLogging(
+        logs => logs
+            .AddProcessor(new RedactingLogProcessor())
+            .AddOtlpExporter(),
+        options =>
+        {
+            options.IncludeFormattedMessage = true;
+            options.IncludeScopes = false;
+        });
+builder.Logging.DropUnsafeCategoriesFromExport();
 builder.Services.AddHealthChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddSecurityRateLimits(builder.Configuration);

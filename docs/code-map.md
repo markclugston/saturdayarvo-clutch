@@ -14,6 +14,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | .NET stack, package versions, build settings | `src/Clutch.API/Clutch.API.csproj`, `tests/Clutch.API.Tests/Clutch.API.Tests.csproj` |
 | Frontend stack, versions and npm scripts (build, lint, typecheck, test, e2e) | `src/clutch-web/package.json` |
 | Service registration, middleware, health endpoints, OpenTelemetry meters | `src/Clutch.API/Program.cs` |
+| What exported logs and traces may carry (redaction) | `src/Clutch.API/Infrastructure/Telemetry/` |
 | EF Core, Identity, auth cookies | `src/Clutch.API/Infrastructure/DependencyInjection.cs` |
 | Sign-in, session and CSRF endpoints | `src/Clutch.API/Api/Security/` |
 | Names that must differ by more than letter case (categories, mortgages, CSV file configurations, assets) | `src/Clutch.API/Domain/Shared/NameKey.cs`; `src/clutch-web/src/lib/nameKey.ts`; the pinned capitals both use, `src/clutch-web/src/lib/nameKeyCapitals.json` |
