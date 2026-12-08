@@ -8,7 +8,11 @@ public static class SecurityMetrics
 
     private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> RateLimitRejections =
-        Meter.CreateCounter<long>("clutch.security.rate_limit.rejections", "{request}");
+        Meter.CreateCounter<long>(
+            "clutch.security.rate_limit.rejections",
+            "{request}",
+            "Counts requests refused because too many came in a short time. Endpoint says whether it was sign-in "
+            + "or registration. A spike can mean someone is guessing passwords or creating accounts in bulk.");
 
     // endpoint: sign-in | registration.
     public static void RecordRateLimitRejection(string endpoint) =>

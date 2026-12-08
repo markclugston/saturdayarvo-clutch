@@ -1,15 +1,7 @@
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Api.Endpoints;
 using Clutch.API.Api.Security;
-using Clutch.API.Application.Accounts;
-using Clutch.API.Application.Assets;
-using Clutch.API.Application.AvailableBalances;
-using Clutch.API.Application.Dashboard;
-using Clutch.API.Application.Imports;
-using Clutch.API.Application.Mortgages;
-using Clutch.API.Application.Preferences;
-using Clutch.API.Application.Security;
-using Clutch.API.Application.Transactions;
+using Clutch.API.Application;
 using Clutch.API.Infrastructure;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
@@ -29,15 +21,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
-        .AddMeter(AccountMetrics.MeterName)
-        .AddMeter(ImportMetrics.MeterName)
-        .AddMeter(TransactionMetrics.MeterName)
-        .AddMeter(MortgageMetrics.MeterName)
-        .AddMeter(PreferenceMetrics.MeterName)
-        .AddMeter(AssetMetrics.MeterName)
-        .AddMeter(AvailableBalanceMetrics.MeterName)
-        .AddMeter(SecurityMetrics.MeterName)
-        .AddMeter(DashboardMetrics.MeterName)
+        .AddMeter(TelemetryMeters.Names)
         .AddOtlpExporter())
     .WithTracing(traces => traces
         .AddAspNetCoreInstrumentation(options => options.RecordException = false)

@@ -1,0 +1,66 @@
+using System.Diagnostics.Metrics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Clutch.API.Application;
+
+namespace Clutch.API.Tests.Unit.Telemetry;
+
+public sealed class MetricDescriptionTests
+{
+    // The metrics that existed when descriptions became required, so broken discovery cannot pass.
+    private const int MinimumInstrumentCount = 46;
+
+    private static readonly IReadOnlyList<Instrument> Instruments = DiscoverInstruments();
+
+    [Fact]
+    public void Every_metric_has_a_description()
+    {
+        var undescribed = Instruments
+            .Where(instrument => string.IsNullOrWhiteSpace(instrument.Description))
+            .Select(instrument => instrument.Name)
+            .Order()
+            .ToArray();
+
+        Assert.Empty(undescribed);
+    }
+
+    [Fact]
+    public void Every_meter_is_exported_and_every_exported_meter_is_found()
+    {
+        var found = Instruments.Select(instrument => instrument.Meter.Name).Distinct().Order();
+
+        Assert.Equal(TelemetryMeters.Names.Order(), found);
+    }
+
+    [Fact]
+    public void Discovery_finds_every_metric() =>
+        Assert.True(
+            Instruments.Count >= MinimumInstrumentCount,
+            $"Found {Instruments.Count} metrics; expected at least {MinimumInstrumentCount}.");
+
+    private static List<Instrument> DiscoverInstruments()
+    {
+        var meterOwners = typeof(TelemetryMeters).Assembly.GetTypes()
+            .Where(type => type
+                .GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Any(field => field.FieldType == typeof(Meter)));
+        foreach (var type in meterOwners)
+        {
+            RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+        }
+
+        // Start publishes every instrument that already exists.
+        var instruments = new List<Instrument>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (instrument.Meter.Name.StartsWith("Clutch.API.", StringComparison.Ordinal))
+            {
+                instruments.Add(instrument);
+            }
+        };
+        listener.Start();
+
+        return instruments;
+    }
+}

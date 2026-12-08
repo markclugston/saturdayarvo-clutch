@@ -1,15 +1,15 @@
 <!--
 Sync Impact Report
-- Version: 1.11.0 → 1.12.0 (MINOR: WEB-001 relaxed; work compliant before stays compliant)
-- Changed: WEB-001. Right alignment is required for entry controls; displayed numbers and amounts
-  may be left aligned. Rationale: user decision, from the 043 Burndown reference image
+- Version: 1.12.0 → 1.13.0 (MINOR: adds an obligation)
+- Changed: Performance & Observability. Every metric carries a plain-English description; the
+  heading now names `clutch-dotnet-service`. Rationale: user decision (063), so a metric can be
+  understood from the dashboard without reading the code
 - Added/removed sections: none
-- Follow-up: clutch-ui-style checklist, review failures and source table, 043 records, .github
-  sync. The list standard and `clutch/numeric-align` still right align list and table cells
+- Follow-up: clutch-dotnet-service rule line, docs/code-map.md row, .github sync (all done in 063)
 -->
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.12.0 | **Last Amended**: 2026-12-01
+**Version**: 1.13.0 | **Last Amended**: 2026-12-09
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
@@ -86,9 +86,10 @@ Each heading names the skill holding the process for that requirement. The proce
 - Every list must follow the style guide's list standard: the headers, line styles, scrolling, general styling, behaviour, and edit and remove controls of the Assets list, the reference implementation (`docs/code-map.md`).
 - A list may deviate from the list standard only with the user's explicit approval of that deviation, obtained before it is built and recorded in the plan. A written justification, a differing existing list or an agent's judgment is not approval. An unapproved deviation is a CRITICAL finding.
 
-## Performance & Observability
+## Performance & Observability · `clutch-dotnet-service`
 - User-initiated actions must provide visible feedback within 500ms or show progress.
 - OpenTelemetry metrics required.
+- Every metric carries a description, exported with it, that says in plain English what it records, what its unit and any split represent, and why it matters. Descriptions are written for a reader who does not know the code and never contain credentials, tokens, personal or financial data. Enforced by an automated test (`docs/code-map.md`).
 
 ## Workflow and Delivery Gates
 - Spec Kit is mandatory: /speckit-specify, /speckit-plan, /speckit-tasks, /speckit-implement (following this constitution), and /speckit-converge before completion.
