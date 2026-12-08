@@ -36,6 +36,18 @@ export function chartOf(deltas: string[], currencyCode = 'AUD'): CashDeltaChart 
   }
 }
 
+/** The 061 spec's sample asset (US1, US2): better off by $531,829, 58% debt; its newest month is Nov 2026. */
+export const specAsset: AssetNetPosition = {
+  name: 'Gympie Property',
+  currencyCode: 'AUD',
+  latestValuation: { value: '1594000.00', valuationDate: '2026-09-01' },
+  debt: '-925815.00',
+  months: [
+    { month: '2026-10', position: '-130000.00', income: '2000.00', expense: '4000.00' },
+    { month: '2026-11', position: '-136356.00', income: '2000.00', expense: '8356.00' },
+  ],
+}
+
 /** An asset's net position months, oldest first from Jan 2026: each is [position, income, expense]. */
 export function assetNetPositionOf(
   months: [position: string, income: string, expense: string][],

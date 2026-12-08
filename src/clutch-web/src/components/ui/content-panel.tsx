@@ -8,8 +8,10 @@ type ContentPanelProps = ComponentPropsWithoutRef<'main'> & {
 
 export function ContentPanel({ className, children, wide = false, ...props }: ContentPanelProps) {
   return (
+    // `relative` keeps absolutely placed content, such as screen-reader text, inside the panel's scroll;
+    // without it that text stretches the page and gives it a second scrollbar.
     <main
-      className={cn('m-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-panel bg-content p-4 lg:m-3 xl:p-6', className)}
+      className={cn('relative m-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-panel bg-content p-4 lg:m-3 xl:p-6', className)}
       {...props}
     >
       <div className={cn('mx-auto flex w-full flex-1 flex-col', !wide && 'max-w-5xl')}>{children}</div>

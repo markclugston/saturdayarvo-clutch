@@ -644,7 +644,7 @@ const rateDialog = (page: Page) => page.getByRole('dialog', { name: 'Interest Ra
 
 const timelineGroup = (page: Page) => page.getByRole('region', { name: 'Amortization Schedule' })
 
-const assetPoints = (page: Page) => page.getByRole('img', { name: /\d{4}: outlay/ })
+const assetPoints = (page: Page) => page.getByRole('img', { name: /\d{4}: cash invested/ })
 const timelineTooltip = (page: Page) => page.locator('[data-slot="tooltip-popup"]')
 
 async function openRateDialog(page: Page) {
@@ -1023,12 +1023,12 @@ const states: StateDef[] = [
     reach: async (page) => {
       await openDashboard(page)
       await expect(page.getByRole('heading', { name: 'Rental Unit', exact: true })).toBeVisible()
-      // Every asset has a Valuation tile: an amount and date, or the empty message inside the tile (FR-012).
-      const valuations = page.getByTestId('asset-valuation')
-      await expect(valuations).toHaveCount(2)
-      await expect(valuations.first()).toContainText('$420,000.00')
-      await expect(valuations.first()).toContainText('1 Sep 2026')
-      await expect(valuations.nth(1)).toContainText('No valuation yet.')
+      // 061: every asset has its sections; one without a valuation says so and has no badge.
+      await expect(page.getByTestId('asset-cash-invested')).toHaveCount(2)
+      await expect(page.getByTestId('asset-badge')).toHaveCount(1)
+      await expect(page.getByTestId('asset-better-off').first()).toContainText('+$299,543')
+      await expect(page.getByTestId('asset-better-off').nth(1)).toContainText('No valuation yet.')
+      await expect(page.getByTestId('asset-ownership').nth(1)).toContainText('No valuation yet.')
       await expect(page.getByText("No transactions match this asset's income or expense accounts yet.")).toBeVisible()
     },
   },
@@ -1039,7 +1039,7 @@ const states: StateDef[] = [
       const points = assetPoints(page)
       await points.first().scrollIntoViewIfNeeded()
       await points.first().hover()
-      await expect(page.getByRole('tooltip')).toContainText('Outlay')
+      await expect(page.getByRole('tooltip')).toContainText('Cash Invested')
       await expect(page.getByRole('tooltip')).toContainText('Income')
       await expect(page.getByRole('tooltip')).toContainText('Expense')
     },
@@ -1053,6 +1053,16 @@ const states: StateDef[] = [
       await points.first().focus()
       await expect(page.getByRole('tooltip')).toBeVisible()
       await expect(points.first()).toHaveAttribute('aria-describedby', /.+/)
+    },
+  },
+  {
+    name: 'dashboard-assets-info', mock: { dashboard: 'assets' },
+    reach: async (page) => {
+      await openDashboard(page)
+      // The tooltip opens for keyboard focus, so the icon is reached with Tab.
+      await page.getByRole('button', { name: 'About Total Cash Invested' }).first().focus()
+      await page.keyboard.press('Tab')
+      await expect(timelineTooltip(page)).toHaveText('The valuation less the debt less the total cash invested.')
     },
   },
   {
@@ -1916,6 +1926,16 @@ for (const theme of ['Light', 'Dark'] as const) {
   })
 
   // 047 US2: on a narrow screen the Prior Month box wraps below, and large amounts stay inside their boxes.
+  // 061: hidden descriptions far down the panel must not stretch the page and give it a second scrollbar.
+  test(`dashboard asset cards scroll the content panel only [${theme}]`, async ({ page }) => {
+    await mockApi(page, { dashboard: 'assets', theme })
+    await page.setViewportSize({ width: 1440, height: 600 })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Spare Room', exact: true })).toBeAttached()
+    const overflow = await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
+    expect(overflow).toBe(0)
+  })
+
   test(`dashboard month boxes wrap on a narrow screen [${theme}]`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 919 })
     await reachState(page, states.find((state) => state.name === 'dashboard-large')!, theme)

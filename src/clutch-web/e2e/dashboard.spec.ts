@@ -232,8 +232,8 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
     expect((await confirmed).ok()).toBe(true)
   }
   // Bills Out has no descriptions, so it is a loan account: payments in are expense, and its latest
-  // balance (-$700.00) is the asset's debt (FR-014).
-  await importRows('Bills Out', [`${monthStart(2)},Plumber,500.00,-1500.00`, `${monthStart(1)},Rates,800.00,-700.00`], true)
+  // balance (-$925,815.00) is the asset's debt (FR-014). With the rent, $136,356 is invested (061 US1).
+  await importRows('Bills Out', [`${monthStart(2)},Plumber,130000.00,-934171.00`, `${monthStart(1)},Rates,8356.00,-925815.00`], true)
   await importRows('Rent In', [`${monthStart(1)},Weekly rent,2000.00`])
 
   // The asset links both accounts; its rules are saved under an edit, as the UI does.
@@ -242,7 +242,7 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
     data: {
       name: 'Rental Unit',
       currencyCode: 'AUD',
-      valuations: [{ value: 1000, valuationDate: monthStart(2) }, { value: 1200, valuationDate: monthStart(1) }],
+      valuations: [{ value: 1500000, valuationDate: monthStart(2) }, { value: 1594000, valuationDate: monthStart(1) }],
     },
   })
   expect(created.status()).toBe(201)
@@ -266,20 +266,36 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
   const card = page.locator('section section').filter({ has: page.getByRole('heading', { name: 'Rental Unit', exact: true }) })
   await expect(card).toBeVisible()
-  // The same card shows the latest valuation, the outlay (the newest month's position), the debt and
-  // the net position (valuation + outlay + debt) above the chart.
-  await expect(card.getByTestId('asset-valuation')).toContainText('$1,200.00')
-  await expect(card.getByTestId('asset-outlay')).toContainText('$700.00')
-  await expect(card.getByTestId('asset-outlay')).not.toContainText('-')
-  await expect(card.getByTestId('asset-debt')).toContainText('-$700.00')
-  await expect(card.getByTestId('asset-net-position')).toContainText('$1,200.00')
-  await expect(card.getByTestId('asset-net-position')).toHaveClass(/bg-chart-actual-tint/)
-  const months = card.getByRole('img', { name: /\d{4}: outlay/ })
+  // The same card shows the badge, the three sections and the chart's total (061 US1–US3).
+  await expect(card.getByTestId('asset-badge')).toHaveText('You Are Better Off')
+  await expect(card.getByTestId('asset-cash-invested')).toContainText('$136,356')
+  await expect(card.getByTestId('asset-better-off')).toContainText('+$531,829')
+  await expect(card.getByTestId('asset-better-off')).toContainText('$531,829 ahead of your total cash invested.')
+  await expect(card.getByRole('img', { name: 'Debt 58%, Your Equity 42%' })).toBeVisible()
+  await expect(card.getByTestId('asset-ownership')).toContainText('$925,815')
+  await expect(card.getByTestId('asset-ownership')).toContainText('$668,185')
+  await expect(card.getByTestId('asset-chart-total')).toContainText(/Total As At \w{3} \d{4}:\s*\$136,356/)
+  await expect(page.getByRole('main')).not.toContainText(/outlay/i)
+  const months = card.getByRole('img', { name: /\d{4}: cash invested/ })
   await expect(months).toHaveCount(2)
-  await expect(months.nth(0)).toHaveAccessibleName(/: outlay \+\$700\.00$/)
-  await expect(months.nth(1)).toHaveAccessibleName(/: outlay −\$500\.00$/)
+  await expect(months.nth(0)).toHaveAccessibleName(/: cash invested \+\$136,356\.00$/)
+  await expect(months.nth(1)).toHaveAccessibleName(/: cash invested \+\$130,000\.00$/)
 
-  // Hover and focus show month, outlay, income and expense; leaving closes it.
+  // Wide screens put the three sections side by side.
+  const box = async (testId: string) => (await card.getByTestId(testId).boundingBox())!
+  expect((await box('asset-better-off')).y).toBe((await box('asset-cash-invested')).y)
+  expect((await box('asset-ownership')).y).toBe((await box('asset-cash-invested')).y)
+
+  // An information icon explains its figure to the keyboard, and Escape closes it (US4).
+  const tip = page.locator('[data-slot="tooltip-popup"]')
+  await card.getByRole('button', { name: 'About Total Cash Invested' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(card.getByRole('button', { name: 'About Better Off By' })).toBeFocused()
+  await expect(tip).toHaveText('The valuation less the debt less the total cash invested.')
+  await page.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+
+  // Hover and focus show month, cash invested, income and expense; leaving closes it.
   const panel = page.getByRole('tooltip')
   await months.nth(1).hover()
   await expect(panel).toBeVisible()
@@ -287,17 +303,29 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
   await expect(panel).toHaveCount(0)
   // Focus is steadier than a pointer while the plot height settles, so it reads the panel's rows.
   await months.nth(0).focus()
-  await expect(panel).toContainText('Outlay+$700.00')
+  await expect(panel).toContainText('Cash Invested+$136,356.00')
   await expect(panel).toContainText('Income+$2,000.00')
-  await expect(panel).toContainText('Expense+$800.00')
+  await expect(panel).toContainText('Expense+$8,356.00')
   await months.nth(0).blur()
   await expect(panel).toHaveCount(0)
 
-  // Narrow screens keep the tiles above the chart.
+  // Narrow screens move the badge under the title and stack the sections, in order, above the chart.
   await page.setViewportSize({ width: 390, height: 800 })
-  const above = (await card.getByTestId('asset-net-position').boundingBox())!
-  const below = (await months.nth(0).boundingBox())!
-  expect(above.y + above.height).toBeLessThanOrEqual(below.y + 0.5)
+  // Retried as one: the page is still reflowing just after the resize.
+  await expect(async () => {
+    const stacked = [
+      (await card.getByRole('heading', { name: 'Rental Unit' }).boundingBox())!,
+      await box('asset-badge'),
+      await box('asset-cash-invested'),
+      await box('asset-better-off'),
+      await box('asset-ownership'),
+      await box('asset-chart-total'),
+      (await months.nth(0).boundingBox())!,
+    ]
+    for (let index = 1; index < stacked.length; index += 1) {
+      expect(stacked[index - 1]!.y + stacked[index - 1]!.height).toBeLessThanOrEqual(stacked[index]!.y + 0.5)
+    }
+  }).toPass()
   await months.nth(0).focus()
   await expect(panel).toBeVisible()
 
@@ -314,7 +342,7 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
     data: {
       name: 'Rental Unit',
       currencyCode: 'AUD',
-      valuations: [...asset.valuations, { value: 1500, valuationDate: monthStart(0) }],
+      valuations: [...asset.valuations, { value: 1500000, valuationDate: monthStart(0) }],
       editId: (await relet.json() as { editId: string }).editId,
       ...rules,
     },
@@ -323,13 +351,8 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
   await page.setViewportSize({ width: 1280, height: 800 })
   await gotoAccounts(page)
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
-  // As the tile writes it: `1 Sep 2026`.
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  const newest = monthStart(0)
-  const longDate = `1 ${monthNames[Number(newest.slice(5, 7)) - 1]} ${newest.slice(0, 4)}`
-  await expect(card.getByTestId('asset-valuation')).toContainText('$1,500.00')
-  await expect(card.getByTestId('asset-valuation')).toContainText(longDate)
-  await expect(card.getByTestId('asset-net-position')).toContainText('$1,500.00')
+  await expect(card.getByTestId('asset-better-off')).toContainText('+$437,829')
+  await expect(card.getByRole('img', { name: 'Debt 62%, Your Equity 38%' })).toBeVisible()
 })
 
 // 058 quickstart.md "Browser" scenario 3, Dashboard half: an asset missing a side has no card (US3/AC1, AC5).

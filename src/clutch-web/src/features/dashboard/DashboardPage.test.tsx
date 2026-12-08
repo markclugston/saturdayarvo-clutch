@@ -222,7 +222,7 @@ describe('DashboardPage', () => {
     expect(await screen.findByText('There is no month-end data yet.')).toBeInTheDocument()
   })
 
-  it('shows each asset\'s valuation figures above its net position chart after the existing cards, in response order', async () => {
+  it('shows an asset card for each asset after the existing cards, in response order', async () => {
     const positions = [
       assetNetPositionOf([['-500.00', '0.00', '500.00']], { name: 'Rental Unit' }),
       assetNetPositionOf([['10.00', '10.00', '0.00']], { name: 'Van', latestValuation: null }),
@@ -230,14 +230,18 @@ describe('DashboardPage', () => {
     respond([chartOf(['50.00'])], [netPositions.rise], positions)
     renderWithQueryClient(<DashboardPage />)
 
-    await screen.findAllByRole('img', { name: 'Jan 2026: outlay −$500.00' })
+    await screen.findAllByRole('img', { name: 'Jan 2026: cash invested +$500.00' })
     expect(cardTitles()).toEqual([
       'Net Position', 'Cash at Bank', 'Cash at Bank Delta',
       'Rental Unit', 'Van',
     ])
-    expect(card('Rental Unit').getByText('As of 31 Jan 2026')).toBeInTheDocument()
-    expect(card('Rental Unit').getByTestId('asset-valuation')).toBeInTheDocument()
-    expect(screen.getByText('No valuation yet.')).toBeInTheDocument()
+    expect(card('Rental Unit').getByText('As at 31 Jan 2026')).toBeInTheDocument()
+    expect(card('Rental Unit').getByTestId('asset-cash-invested')).toHaveTextContent('$500')
+    expect(card('Rental Unit').getByTestId('asset-badge')).toBeInTheDocument()
+    expect(card('Van').getAllByText('No valuation yet.')).toHaveLength(2)
+    for (const gone of ['asset-valuation', 'asset-outlay', 'asset-debt', 'asset-net-position']) {
+      expect(screen.queryByTestId(gone)).not.toBeInTheDocument()
+    }
   })
 
   it('shows no asset cards when no asset qualifies', async () => {
@@ -245,14 +249,14 @@ describe('DashboardPage', () => {
     renderWithQueryClient(<DashboardPage />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(screen.queryByRole('heading', { name: 'Valuation' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('asset-cash-invested')).not.toBeInTheDocument()
   })
 
-  it('shows an empty asset chart with its valuation', async () => {
+  it('shows an empty asset chart with its figures', async () => {
     respond([], [], [assetNetPositionOf([])])
     renderWithQueryClient(<DashboardPage />)
 
     expect(await screen.findByText("No transactions match this asset's income or expense accounts yet.")).toBeInTheDocument()
-    expect(screen.getByTestId('asset-valuation')).toHaveTextContent('$420,000.00')
+    expect(screen.getByTestId('asset-better-off')).toHaveTextContent('+$420,000')
   })
 })
