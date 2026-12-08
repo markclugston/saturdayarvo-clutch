@@ -15,7 +15,7 @@ provides:
     - type: "command"
       name: "speckit.specify"
       file: "commands/speckit.specify.md"
-      description: "Optional Out of scope statement; add nothing unrequested"
+      description: "Optional Out of scope statement; add nothing unrequested; save artefacts to references/"
       strategy: "wrap"
     - type: "command"
       name: "speckit.clarify"

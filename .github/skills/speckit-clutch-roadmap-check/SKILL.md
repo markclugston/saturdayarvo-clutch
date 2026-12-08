@@ -4,8 +4,10 @@ description: Mark roadmap items completed by this feature
 compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: saturdayarvo-clutch
-  source: clutch:commands/speckit.clutch.roadmap-check.md
+  source: extension:clutch
 ---
+
+# Clutch Roadmap Check Skill
 
 # Roadmap Check
 

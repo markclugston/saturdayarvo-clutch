@@ -4,8 +4,12 @@ description: Check the seed script after a database schema change
 compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: saturdayarvo-clutch
-  source: clutch:commands/speckit.clutch.seed-check.md
+  source: extension:clutch
+user-invocable: true
+disable-model-invocation: false
 ---
+
+# Clutch Seed Check Skill
 
 # Seed Data Check
 

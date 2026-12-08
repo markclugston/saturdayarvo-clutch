@@ -4,7 +4,7 @@
     "clutch": {
       "version": "1.0.0",
       "source": "local",
-      "manifest_hash": "sha256:f20b3e85b3764fb23e9daed48b1a4bf930d7e05cfaf4911f07b6bcfcdf46fded",
+      "manifest_hash": "sha256:e38b557c0d53b8500ea0561f9d75bf898af7923e18cf2d0e848fbbee20a6bf70",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -25,7 +25,7 @@
           "speckit-analyze"
         ]
       },
-      "installed_at": "2026-11-27T21:26:30.922840+00:00"
+      "installed_at": "2026-12-08T18:27:37.235217+00:00"
     }
   }
 }
