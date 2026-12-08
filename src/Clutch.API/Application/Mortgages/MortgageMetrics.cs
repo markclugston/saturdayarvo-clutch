@@ -9,18 +9,43 @@ public static class MortgageMetrics
 
     private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> SaveOutcomes =
-        Meter.CreateCounter<long>("clutch.mortgage.save.outcomes", "{save}");
+        Meter.CreateCounter<long>(
+            "clutch.mortgage.save.outcomes",
+            "{save}",
+            "Counts each attempt to save a mortgage. Operation says create or update; outcome says whether it "
+            + "succeeded or why not, such as someone else changing it first. Failures mean changes are not kept.");
     private static readonly Histogram<double> SaveDuration =
-        Meter.CreateHistogram<double>("clutch.mortgage.save.duration", "ms");
+        Meter.CreateHistogram<double>(
+            "clutch.mortgage.save.duration",
+            "ms",
+            "How long saving a mortgage takes, in milliseconds, split by create or update and by outcome. "
+            + "Slow saves keep people waiting.");
     private static readonly Counter<long> DeleteOutcomes =
-        Meter.CreateCounter<long>("clutch.mortgage.delete.outcomes", "{delete}");
+        Meter.CreateCounter<long>(
+            "clutch.mortgage.delete.outcomes",
+            "{delete}",
+            "Counts each attempt to delete a mortgage, split by outcome. "
+            + "Failures mean people cannot remove mortgages.");
     private static readonly Histogram<double> DeleteDuration =
-        Meter.CreateHistogram<double>("clutch.mortgage.delete.duration", "ms");
+        Meter.CreateHistogram<double>(
+            "clutch.mortgage.delete.duration",
+            "ms",
+            "How long deleting a mortgage takes, in milliseconds, split by outcome. "
+            + "Slow deletes keep people waiting.");
 
     private static readonly Counter<long> BalanceOutcomes =
-        Meter.CreateCounter<long>("clutch.mortgage.balances.outcomes", "{read}");
+        Meter.CreateCounter<long>(
+            "clutch.mortgage.balances.outcomes",
+            "{read}",
+            "Counts each request for a loan's balance over time. Mode says whether the balances came from the "
+            + "loan's mortgage schedule (mortgage) or, with no schedule, from its transactions alone (fallback); "
+            + "outcome says whether it succeeded or why not. Failures mean loan charts are missing.");
     private static readonly Histogram<double> BalanceDuration =
-        Meter.CreateHistogram<double>("clutch.mortgage.balances.duration", "ms");
+        Meter.CreateHistogram<double>(
+            "clutch.mortgage.balances.duration",
+            "ms",
+            "How long working out a loan's balances takes, in milliseconds, split by mode (mortgage schedule or "
+            + "transactions alone) and by outcome. Slow reads delay the loan charts.");
 
     public static long Start() => Stopwatch.GetTimestamp();
 

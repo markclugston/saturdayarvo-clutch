@@ -43,6 +43,7 @@ There is no `.editorconfig` with project naming or analyzer rules, so review the
 
 - Structured logging with message templates. Never log credentials, tokens or sensitive data; redact or omit.
 - New or changed behaviour registers health checks and OpenTelemetry metrics the way existing areas do.
+- Every metric carries a description meeting the constitution (Performance & Observability); `MetricDescriptionTests` fails on a missing one, and its wording is reviewed. A new meter is added to `TelemetryMeters.Names`.
 
 ## Testing (ENG-001)
 

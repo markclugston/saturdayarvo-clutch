@@ -9,9 +9,17 @@ public static class DashboardMetrics
 
     private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> CashDeltaOutcomes =
-        Meter.CreateCounter<long>("clutch.dashboard.cash_delta.outcomes", "{read}");
+        Meter.CreateCounter<long>(
+            "clutch.dashboard.cash_delta.outcomes",
+            "{read}",
+            "Counts each time the dashboard asks for the change in cash at bank over a period, split by outcome. "
+            + "Failures mean the dashboard figure is missing.");
     private static readonly Histogram<double> CashDeltaDuration =
-        Meter.CreateHistogram<double>("clutch.dashboard.cash_delta.duration", "ms");
+        Meter.CreateHistogram<double>(
+            "clutch.dashboard.cash_delta.duration",
+            "ms",
+            "How long working out the change in cash at bank takes, in milliseconds, split by outcome. "
+            + "Slow reads make the dashboard slow to load.");
 
     public static long Start() => Stopwatch.GetTimestamp();
 
