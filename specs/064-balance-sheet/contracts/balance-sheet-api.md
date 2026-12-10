@@ -23,7 +23,7 @@
       "liabilities": [
         { "kind": "account", "name": "Home Loan Offset", "amount": "872416.32" }
       ],
-      "trend": [                       // exactly 13, oldest first
+      "trend": [                       // every month from the first data, at least 13, oldest first
         { "month": "2025-11", "netPosition": "1760000.00" },
         { "month": "2025-12", "netPosition": null }
       ]
@@ -33,4 +33,4 @@
 ```
 
 - Amounts are strings in the currency's minor units (as the Dashboard response). `latest`/`prior` reuse the Dashboard's `NetPositionMonthItem` shape. `netPosition` in `trend` is null for a month before the currency's first data.
-- Browser schema: `BalanceSheetSchema` in `src/clutch-web/src/lib/api/schemas.ts`, reusing `MonthEndNetPositionSchema`; `kind` is an enum; `trend` has length 13.
+- Browser schema: `BalanceSheetSchema` in `src/clutch-web/src/lib/api/schemas.ts`, reusing `MonthEndNetPositionSchema`; `kind` is an enum; `trend` has at least 13 items (`min(13)`).

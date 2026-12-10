@@ -21,8 +21,9 @@ names, structure and the browser-side calculations.
 ## Assets and Liabilities (`BalanceLinesCard.tsx`)
 
 - Card title `h2` "Assets" / "Liabilities"; beside it "Total" and the total amount (approved §12 difference).
-- `ListRegion` with `usePinnedList`, a `table` with sr-only `caption` ("Assets" / "Liabilities") and sr-only `th scope="col"` headers: Icon (empty, sr-only "Type"), Name, Amount, Share, Share Bar (sr-only) — approved §12 difference: no visible header row.
-- Row: icon (`aria-hidden`, research R1), name (medium weight, truncated with `title`), amount (right aligned, tabular, no wrap), share text (right aligned), bar.
+- `ListCard` (not a pinned list: it never scrolls), a `table` with sr-only `caption` ("Assets" / "Liabilities") and sr-only `th scope="col"` headers: Icon (empty, sr-only "Type"), Name, Amount, Share, Share Bar (sr-only) — approved §12 difference: no visible header row.
+- Lines (`topLines.ts`): every line up to 6; above 6, the 5 largest then one "Other" line (Lucide `Ellipsis`) whose amount adds up the rest, so a list never has an "Other" of one line (approved §12 difference).
+- Row: icon (`aria-hidden`, research R1), name (medium weight, shown in full, never cut off or wrapped), amount (right aligned, tabular, no wrap), share text (right aligned), bar.
 - Bar: track `bg-chart-track`, fill `bg-chart-forecast` (assets) / `bg-danger` (liabilities); `role="img"` with `aria-label="{name} {share} of Total {Assets|Liabilities}"`.
 - Empty: the card keeps its title and "Total $0.00", and shows one secondary sentence: "Add an account or an asset to see it here." (Assets; only the no-data sheet, research R3, as Savings is otherwise always listed) / "There are no liabilities at this month end." (Liabilities; approved §12 difference: states the fact, as there is nothing to do next).
 
@@ -34,7 +35,7 @@ names, structure and the browser-side calculations.
 
 ## Net Position Trend (`NetPositionTrendChart.tsx`)
 
-- Card `h2` "Net Position Trend". SVG line with points, following `CashAtBankBalanceChart.tsx`, axis from `chartAxis.ts` including $0; month labels via `monthText`. Null months draw no point and break the line.
+- Card `h2` "Net Position Trend". Every month the API sends (at least 13), newest on the left; the plot scrolls sideways in a focusable named region when it does not fit. SVG line with points, following `CashAtBankBalanceChart.tsx`, axis from `chartAxis.ts` including $0; month labels via `monthText`. Null months draw no point and break the line.
 - `role="img"` with an accessible name stating the period and latest Net Position; values also available to screen readers (sr-only list or table, as the sibling chart does).
 
 ## Asset Allocation (`AssetAllocationCard.tsx`, `allocationSegments.ts`)

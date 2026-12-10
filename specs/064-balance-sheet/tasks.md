@@ -149,3 +149,11 @@ tests first and confirm they fail before implementing.
 ## Implementation Strategy
 
 MVP = User Story 1 (page, lists and navigation). US2 and US3 complete the P1 figures before US4 and US5 add the charts. Each story must pass its own tests before the next starts.
+
+---
+
+## Phase 10: Convergence
+
+- [X] T049 Reconcile the 6-line Assets and Liabilities lists (5 largest plus an "Other", `topLines.ts`, no `ListRegion`/`usePinnedList`, removed from `pinnedLists`) with the artifacts: record the user's 2026-12-10 request in `specs/064-balance-sheet/spec.md` (US1 AC3/AC4, FR-011 "The Assets card still lists every asset"), `contracts/balance-sheet-ui.md` (Assets and Liabilities), and a fourth Complexity Tracking row in `plan.md` matching `references/lists.md`, or restore every line per FR-011 and US1/AC3 (contradicts)
+- [X] T050 Reconcile the Net Position trend (every month from the first data, at least 13, newest on the left; API `trend` `min(13)`) with the artifacts: record the user's 2026-12-10 request in `specs/064-balance-sheet/spec.md` (FR-010, US4 AC1), `contracts/balance-sheet-api.md` ("exactly 13") and `data-model.md` (`Trend` `[13]`), or restore 13 month ends per FR-010 (contradicts)
+- [X] T051 Reconcile asset and liability names never being cut off in `src/clutch-web/src/features/balance-sheet/BalanceLinesCard.tsx` with `contracts/balance-sheet-ui.md` ("truncated with `title`"): update the contract row, or truncate with a `title` per contracts/balance-sheet-ui.md (contradicts)

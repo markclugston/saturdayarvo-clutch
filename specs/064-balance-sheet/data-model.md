@@ -24,7 +24,7 @@ signed-in owner only. Behaviour rules are in [spec.md](spec.md); this file gives
 | `Prior` | `MonthEndNetPosition?` | Null when no data by the prior month end; equals `NetPosition`'s `Prior` |
 | `AssetLines` | `BalanceSheetLine[]` | Sum of `Amount` = `Latest.TotalAssets` |
 | `LiabilityLines` | `BalanceSheetLine[]` | Sum of `Amount` = `Latest.TotalLiabilities` |
-| `Trend` | `MonthEndNetPosition?[13]` | Months latest−12 … latest, oldest first; null before the currency's first data |
+| `Trend` | `MonthEndNetPosition?[]` | Every month from the earliest data (any currency) to latest, at least `MinTrendMonths` = 13, oldest first; null before the currency's first data |
 
 A currency appears under the same condition as a `NetPositionCard`: it has data on or before the
 latest month end. With none at all, one empty sheet in `AUD` is returned (research R3).
@@ -44,5 +44,5 @@ latest month end. With none at all, one empty sheet in `AUD` is returned (resear
 - Liability line: an account whose `AccountValue.Of(balance, available)` at the month end is below zero, at the negated value (FR-005, FR-006).
 - Order: `Amount` descending, then `Name` ordinal, then `Id`, so ties are stable (FR-009).
 
-Shares, percentages, bar widths and the allocation "Other" grouping are presentation and are
+Shares, percentages, bar widths and the list and allocation "Other" groupings are presentation and are
 worked out in the browser from the amounts ([contracts/balance-sheet-ui.md](contracts/balance-sheet-ui.md)).
