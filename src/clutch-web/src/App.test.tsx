@@ -146,6 +146,10 @@ vi.mock('@/features/dashboard/DashboardPage', () => ({
   DashboardPage: () => <h1>Dashboard</h1>,
 }))
 
+vi.mock('@/features/balance-sheet/BalanceSheetPage', () => ({
+  BalanceSheetPage: () => <h1>Balance Sheet</h1>,
+}))
+
 vi.mock('@/features/categories/CategoriesPage', () => ({
   CategoriesPage: () => <h1>Categories and Groups</h1>,
 }))
@@ -871,7 +875,36 @@ describe('session loading', () => {
     },
   )
 
-  it('lands on Dashboard, listed directly above Accounts, and returns to it in one click', async () => {
+  it('lists Balance Sheet between Dashboard and Accounts, opens it in one click and marks it current', async () => {
+    vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
+    const user = setupUser()
+    renderWithQueryClient(<App />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    const dashboard = screen.getByRole('button', { name: 'Dashboard' })
+    const balanceSheet = screen.getByRole('button', { name: 'Balance Sheet' })
+    const accounts = screen.getByRole('button', { name: 'Accounts' })
+    expect(dashboard.nextElementSibling).toBe(balanceSheet)
+    expect(balanceSheet.nextElementSibling).toBe(accounts)
+    expect(balanceSheet).not.toHaveAttribute('aria-current')
+    expect(balanceSheet.querySelector('svg')).toHaveClass('lucide-scale')
+
+    await user.click(balanceSheet)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeInTheDocument()
+    expect(balanceSheet).toHaveAttribute('aria-current', 'page')
+    expect(dashboard).not.toHaveAttribute('aria-current')
+    expect(accounts).not.toHaveAttribute('aria-current')
+
+    await user.click(screen.getByRole('button', { name: 'Assets' }))
+    expect(balanceSheet).not.toHaveAttribute('aria-current')
+    await user.click(balanceSheet)
+    await user.click(dashboard)
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(balanceSheet).not.toHaveAttribute('aria-current')
+  })
+
+  it('lands on Dashboard, listed above Accounts, and returns to it in one click', async () => {
     vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
     const user = setupUser()
     renderWithQueryClient(<App />)
@@ -880,7 +913,6 @@ describe('session loading', () => {
     const dashboard = screen.getByRole('button', { name: 'Dashboard' })
     expect(dashboard).toHaveAttribute('aria-current', 'page')
     const accounts = screen.getByRole('button', { name: 'Accounts' })
-    expect(dashboard.nextElementSibling).toBe(accounts)
 
     await user.click(accounts)
     await user.click(dashboard)

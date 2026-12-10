@@ -17,6 +17,7 @@ const TOKEN_COLOURS = [
   'chart-primary', 'chart-tint', 'chart-navy',
   'chart-schedule', 'chart-actual', 'chart-forecast', 'chart-actual-tint', 'chart-forecast-tint',
   'chart-schedule-strong', 'chart-schedule-area', 'chart-actual-text', 'chart-panel', 'chart-track', 'chart-bar',
+  'chart-category-1', 'chart-category-2', 'chart-category-3', 'chart-category-4', 'chart-category-5', 'chart-category-6',
   'white', 'black', 'transparent', 'current', 'inherit',
 ].join('|')
 

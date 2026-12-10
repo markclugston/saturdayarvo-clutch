@@ -24,5 +24,6 @@ public static class TelemetryMeters
         AvailableBalanceMetrics.MeterName,
         SecurityMetrics.MeterName,
         DashboardMetrics.MeterName,
+        BalanceSheetMetrics.MeterName,
     ];
 }

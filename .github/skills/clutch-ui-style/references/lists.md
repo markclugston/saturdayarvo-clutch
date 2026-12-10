@@ -106,3 +106,7 @@ what it names, and none is a pattern to copy. Do not change them unasked (ARC-00
 | `mortgages/InterestRateChangesDialog.tsx` | Scrolls within the dialog, with no pinned scrolling | "Table styled like Assets, still scrolling below the add inputs" |
 | `mortgages/InterestRateChangesDialog.tsx` | Adds through inputs above the table | "Inputs stay above the table; recorded as an approved difference" |
 | `accounts/AccountDetails.tsx` (transactions) | Secondary "Import Transactions" button above the heading, not a primary "Add" button | "No change to the button; recorded as an approved difference" |
+| `balance-sheet/BalanceLinesCard.tsx` | No visible column header row (screen-reader-only `th` headers kept) | 2026-12-10: "Approve mockup as is" (064) |
+| `balance-sheet/BalanceLinesCard.tsx` | The Total sits beside the card title, not in a raised footer row | 2026-12-10: "Approve mockup as is" (064) |
+| `balance-sheet/BalanceLinesCard.tsx` | The empty Liabilities card states the fact ("There are no liabilities at this month end.") instead of what to do next | 2026-12-10: "Yes, apply fixes" in /speckit-analyze, finding D1 (064) |
+| `balance-sheet/BalanceLinesCard.tsx` | At most 6 rows, the 5 largest and an Other adding up the rest, so the list never scrolls | 2026-12-10: requested by the user (064) |

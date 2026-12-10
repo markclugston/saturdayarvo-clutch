@@ -99,7 +99,9 @@ public static class DependencyInjection
         services.AddScoped<LoanPayoffTimelinePreferenceService>();
         services.AddScoped<TransactionService>();
         services.AddScoped<AvailableBalanceService>();
+        services.AddScoped<MonthEndData>();
         services.AddScoped<CashAtBankDeltaService>();
+        services.AddScoped<BalanceSheetService>();
         services.AddScoped<IImportAttemptLimiter, ImportAttemptLimiter>();
         services.AddHostedService<ImportReviewCleanupService>();
         return services;

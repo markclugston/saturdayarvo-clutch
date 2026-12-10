@@ -45,16 +45,18 @@ type ListCardProps = {
   empty?: ReactNode
   as?: 'div' | 'section'
   className?: string
+  /** Added to the wrapper holding the card, for a card that must fill its grid cell. */
+  trackClassName?: string
   'aria-labelledby'?: string
 }
 
 /** A list's card: it stops at the top of the content panel while the page's scroll moves its rows. */
-export function ListCard({ label, children, title, end, empty, className, ...card }: ListCardProps) {
+export function ListCard({ label, children, title, end, empty, className, trackClassName, ...card }: ListCardProps) {
   const { trackRef, listRef, spacerRef } = usePinnedList()
   const hasEnd = Boolean(end)
 
   return (
-    <div className="min-w-0 [overflow-anchor:none]" ref={trackRef}>
+    <div className={cn('min-w-0 [overflow-anchor:none]', trackClassName)} ref={trackRef}>
       <Card {...card} className={cn('sticky top-0 min-w-0', Boolean(title) && 'space-y-3', className)}>
         {title}
         {empty ?? (

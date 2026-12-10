@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderTree, Gem, Landmark, LayoutDashboard, Menu, Wallet } from 'lucide-react'
+import { FolderTree, Gem, Landmark, LayoutDashboard, Menu, Scale, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useNavigationPreference, useSaveNavigationPreference } from '@/features/preferences/api'
 import { AccountDetails } from '@/features/accounts/AccountDetails'
@@ -9,6 +9,7 @@ import { AssetPage } from '@/features/assets/AssetPage'
 import { AssetsPage } from '@/features/assets/AssetsPage'
 import { assetPath, parseAssetRoute, pushPath, type AssetRoute } from '@/features/assets/assetRoute'
 import { AuthPage } from '@/features/auth/AuthPage'
+import { BalanceSheetPage } from '@/features/balance-sheet/BalanceSheetPage'
 import { StartupLoadingDialog } from '@/features/auth/StartupLoadingDialog'
 import { AddCategoryForm } from '@/features/categories/AddCategoryForm'
 import { CategoriesPage } from '@/features/categories/CategoriesPage'
@@ -56,6 +57,7 @@ function AppContent() {
   const [showMortgages, setShowMortgages] = useState(false)
   // Dashboard is the landing page. An asset URL still opens its own page, which is shown ahead of it.
   const [showDashboard, setShowDashboard] = useState(true)
+  const [showBalanceSheet, setShowBalanceSheet] = useState(false)
   // Null outside Assets. Only the Assets pages have URLs of their own.
   const [assetRoute, setAssetRoute] = useState<AssetRoute | null>(
     () => parseAssetRoute(window.location.pathname),
@@ -67,6 +69,7 @@ function AppContent() {
 
   // Dashboard stays chosen underneath Assets, so Back to the root URL returns to it.
   function openAssets(route: AssetRoute) {
+    setShowBalanceSheet(false)
     setShowCategories(false)
     setShowMortgages(false)
     setShowAdminSettings(false)
@@ -95,6 +98,7 @@ function AppContent() {
         pushPath(target)
         const route = parseAssetRoute(target)
         if (route) {
+          setShowBalanceSheet(false)
           setShowCategories(false)
           setShowMortgages(false)
           setShowAdminSettings(false)
@@ -173,6 +177,7 @@ function AppContent() {
       setShowAdminSettings(false)
       setShowCategories(false)
       setShowMortgages(false)
+      setShowBalanceSheet(false)
       setShowDashboard(true)
     }
   }, [signedOut, clearPersistent])
@@ -227,6 +232,7 @@ function AppContent() {
   // Identifies the page on show, so choosing another destination clears a page's error.
   const pageKey = showAdminSettings ? 'admin'
     : assetRoute ? assetPath(assetRoute)
+      : showBalanceSheet ? 'balance-sheet'
       : showDashboard ? 'dashboard'
       : showMortgages ? 'mortgages'
         : showCategories ? 'categories'
@@ -240,13 +246,26 @@ function AppContent() {
       userId={userId}
       initialPinned={navigationPreference.data?.state === 'Pinned'}
       dashboardCurrent={showDashboard && !showAssets && !showAdminSettings}
-      accountsCurrent={!showDashboard && !showAssets && !showCategories && !showMortgages && !showAdminSettings}
+      balanceSheetCurrent={showBalanceSheet && !showAssets && !showAdminSettings}
+      accountsCurrent={!showDashboard && !showBalanceSheet && !showAssets && !showCategories && !showMortgages
+        && !showAdminSettings}
       assetsCurrent={showAssets}
       categoriesCurrent={showCategories && !showMortgages && !showAdminSettings}
       mortgagesCurrent={showMortgages && !showAdminSettings}
       onDashboard={() => run(() => {
         leaveAssets()
         setShowDashboard(true)
+        setShowBalanceSheet(false)
+        setShowCategories(false)
+        setShowMortgages(false)
+        setShowAdminSettings(false)
+        setSelectedAccountId(null)
+        setIsImporting(false)
+      })}
+      onBalanceSheet={() => run(() => {
+        leaveAssets()
+        setShowDashboard(false)
+        setShowBalanceSheet(true)
         setShowCategories(false)
         setShowMortgages(false)
         setShowAdminSettings(false)
@@ -256,6 +275,7 @@ function AppContent() {
       onAccounts={() => run(() => {
         leaveAssets()
         setShowDashboard(false)
+        setShowBalanceSheet(false)
         setShowCategories(false)
         setShowMortgages(false)
         setShowAdminSettings(false)
@@ -266,6 +286,7 @@ function AppContent() {
       onCategories={() => run(() => {
         leaveAssets()
         setShowDashboard(false)
+        setShowBalanceSheet(false)
         setShowCategories(true)
         setShowMortgages(false)
         setShowAdminSettings(false)
@@ -273,6 +294,7 @@ function AppContent() {
       onMortgages={() => run(() => {
         leaveAssets()
         setShowDashboard(false)
+        setShowBalanceSheet(false)
         setShowMortgages(true)
         setShowCategories(false)
         setShowAdminSettings(false)
@@ -346,6 +368,8 @@ function AppContent() {
               assetId={assetRoute.page === 'asset' ? assetRoute.assetId : undefined}
               onExit={() => openAssets({ page: 'list' })}
             />
+          ) : showBalanceSheet ? (
+            <BalanceSheetPage />
           ) : showDashboard ? (
             <DashboardPage />
           ) : showMortgages ? (
@@ -477,11 +501,13 @@ function useNavigationExpansion(initialPinned: boolean) {
 type PrimaryNavigationProps = {
   navigation: NavigationExpansion
   dashboardCurrent: boolean
+  balanceSheetCurrent: boolean
   accountsCurrent: boolean
   assetsCurrent: boolean
   categoriesCurrent: boolean
   mortgagesCurrent: boolean
   onDashboard: () => void
+  onBalanceSheet: () => void
   onAccounts: () => void
   onAssets: () => void
   onCategories: () => void
@@ -491,11 +517,13 @@ type PrimaryNavigationProps = {
 function PrimaryNavigation({
   navigation: { expanded, toggle, handlers },
   dashboardCurrent,
+  balanceSheetCurrent,
   accountsCurrent,
   assetsCurrent,
   categoriesCurrent,
   mortgagesCurrent,
   onDashboard,
+  onBalanceSheet,
   onAccounts,
   onAssets,
   onCategories,
@@ -520,6 +548,13 @@ function PrimaryNavigation({
         icon={LayoutDashboard}
         label="Dashboard"
         onClick={onDashboard}
+      />
+      <SideNavItem
+        current={balanceSheetCurrent}
+        expanded={expanded}
+        icon={Scale}
+        label="Balance Sheet"
+        onClick={onBalanceSheet}
       />
       <SideNavItem
         current={accountsCurrent}

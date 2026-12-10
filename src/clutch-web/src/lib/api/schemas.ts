@@ -391,6 +391,29 @@ export const CashAtBankDeltaSchema = z.object({
   assetNetPositions: z.array(AssetNetPositionSchema),
 })
 
+const BalanceSheetLineSchema = z.object({
+  kind: z.enum(['asset', 'savings', 'account']),
+  name: z.string().min(1),
+  amount: SignedAmountSchema,
+})
+
+const BalanceSheetCurrencySchema = NetPositionSchema.extend({
+  assets: z.array(BalanceSheetLineSchema),
+  liabilities: z.array(BalanceSheetLineSchema),
+  trend: z.array(z.object({
+    month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
+    netPosition: SignedAmountSchema.nullable(),
+  })).min(13),
+})
+
+export const BalanceSheetSchema = z.object({
+  month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
+  sheets: z.array(BalanceSheetCurrencySchema).min(1),
+})
+
+export type BalanceSheet = z.infer<typeof BalanceSheetSchema>
+export type BalanceSheetCurrency = z.infer<typeof BalanceSheetCurrencySchema>
+export type BalanceSheetLine = z.infer<typeof BalanceSheetLineSchema>
 export type CashDeltaChart = z.infer<typeof CashDeltaChartSchema>
 export type NetPosition = z.infer<typeof NetPositionSchema>
 export type AssetNetPosition = z.infer<typeof AssetNetPositionSchema>

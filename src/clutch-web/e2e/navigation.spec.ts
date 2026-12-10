@@ -809,7 +809,7 @@ test('reaches the hamburger and every destination by keyboard in order', async (
   await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   await page.getByRole('button', { name: 'Sign Out' }).focus()
-  for (const name of ['Toggle navigation', 'Dashboard', 'Accounts', 'Assets', 'Mortgages', 'Categories']) {
+  for (const name of ['Toggle navigation', 'Dashboard', 'Balance Sheet', 'Accounts', 'Assets', 'Mortgages', 'Categories']) {
     await page.keyboard.press('Tab')
     await expect(nav.getByRole('button', { name })).toBeFocused()
   }

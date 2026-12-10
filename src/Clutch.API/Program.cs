@@ -114,6 +114,7 @@ app.MapImportEndpoints();
 app.MapTransactionEndpoints();
 app.MapAvailableBalanceEndpoints();
 app.MapDashboardEndpoints();
+app.MapBalanceSheetEndpoints();
 app.MapAdminImportLimitEndpoints();
 app.MapThemePreferenceEndpoints();
 app.MapNavigationPreferenceEndpoints();

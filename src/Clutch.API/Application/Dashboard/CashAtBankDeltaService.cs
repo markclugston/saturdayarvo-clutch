@@ -39,30 +39,14 @@ public sealed record CashDeltaMonthItem(string Month, string Total, string Delta
 
 public static class CashAtBankDeltaRequest
 {
-    // asOf is the browser's local date, so it must be today somewhere: UTC-12 to UTC+14 (044 research R1).
-    public static DateOnly ParseAsOf(string? value, TimeProvider timeProvider)
-    {
-        var date = QueryValue.Date(value, "asOf") ?? throw Invalid("Enter a date");
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        if (date < DateOnly.FromDateTime(now.AddHours(-12)) || date > DateOnly.FromDateTime(now.AddHours(14)))
-        {
-            throw Invalid("Enter today's date");
-        }
-
-        return date;
-    }
-
-    private static ApiProblemException Invalid(string message) =>
-        new(
-            StatusCodes.Status400BadRequest,
-            "The cash at bank request is invalid.",
-            "Correct the named values and try again.",
-            new Dictionary<string, string[]> { ["asOf"] = [message] });
+    public static DateOnly ParseAsOf(string? value, TimeProvider timeProvider) =>
+        AsOfDate.Parse(value, timeProvider, "The cash at bank request is invalid.");
 }
 
 // Logs carry counts and status codes only: amounts and descriptions are financial data.
 public sealed class CashAtBankDeltaService(
     AppDbContext dbContext,
+    MonthEndData monthEndData,
     TimeProvider timeProvider,
     ILogger<CashAtBankDeltaService> logger)
 {
@@ -76,45 +60,19 @@ public sealed class CashAtBankDeltaService(
         try
         {
             var date = CashAtBankDeltaRequest.ParseAsOf(asOf, timeProvider);
-            var owned = dbContext.Accounts
-                .AsNoTracking()
-                .Where(account => account.OwnerUserId == ownerUserId);
-            var accounts = await owned
+            var rows = await monthEndData.ReadAsync(ownerUserId, date, cancellationToken);
+            var accounts = rows.Accounts
                 .Select(account => new CashAccount(account.Id, account.CurrencyCode))
-                .ToListAsync(cancellationToken);
-            var balances = await dbContext.Transactions
-                .AsNoTracking()
-                .Where(transaction => transaction.Balance != null
-                    && transaction.TransactionDate <= date
-                    && owned.Any(account => account.Id == transaction.AccountId))
-                .Select(transaction => new CashBalance(
-                    transaction.AccountId,
-                    transaction.TransactionDate,
-                    transaction.Sequence,
-                    transaction.Balance!.Value))
-                .ToListAsync(cancellationToken);
-            var available = await dbContext.AccountAvailableBalances
-                .AsNoTracking()
-                .Where(balance => balance.BalanceDate <= date
-                    && owned.Any(account => account.Id == balance.AccountId))
-                .Select(balance => new CashAvailable(balance.AccountId, balance.BalanceDate, balance.Amount))
-                .ToListAsync(cancellationToken);
-
+                .ToList();
+            var balances = rows.Balances;
+            var available = rows.Available;
+            var assets = rows.Assets
+                .Select(asset => new NetPositionAsset(asset.Id, asset.CurrencyCode))
+                .ToList();
+            var valuations = rows.Valuations;
             var ownedAssets = dbContext.Assets
                 .AsNoTracking()
                 .Where(asset => asset.OwnerUserId == ownerUserId);
-            var assets = await ownedAssets
-                .Select(asset => new NetPositionAsset(asset.Id, asset.CurrencyCode))
-                .ToListAsync(cancellationToken);
-            var valuations = await dbContext.AssetValuations
-                .AsNoTracking()
-                .Where(valuation => valuation.ValuationDate <= date
-                    && ownedAssets.Any(asset => asset.Id == valuation.AssetId))
-                .Select(valuation => new NetPositionValuation(
-                    valuation.AssetId,
-                    valuation.ValuationDate,
-                    valuation.Value))
-                .ToListAsync(cancellationToken);
 
             var charts = CashAtBankDelta.Calculate(accounts, balances, available, date)
                 .Select(ToItem)

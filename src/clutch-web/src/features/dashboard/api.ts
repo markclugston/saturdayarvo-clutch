@@ -3,7 +3,7 @@ import { apiRequest } from '@/lib/api/client'
 import { CashAtBankDeltaSchema } from '@/lib/api/schemas'
 
 /** The browser's local date as yyyy-MM-dd: the current month ends on the user's today (044 R1). */
-function localDate(now: Date): string {
+export function localDate(now: Date): string {
   const two = (value: number) => String(value).padStart(2, '0')
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
 }

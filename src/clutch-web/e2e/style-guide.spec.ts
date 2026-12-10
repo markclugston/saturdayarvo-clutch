@@ -295,8 +295,52 @@ const netPositionMocks = {
   assets: { ...cashDelta, assetNetPositions },
 }
 
+// 064: the Balance Sheet, with its lines, trend and allocation.
+const balanceTrend = Array.from({ length: 13 }, (_, index) => ({
+  month: `${index < 2 ? 2025 : 2026}-${String(((index + 10) % 12) + 1).padStart(2, '0')}`,
+  netPosition: index < 2 ? null : `${1_700_000 + index * 65_000}.00`,
+}))
+const balanceSheetOf = (assets: unknown[], liabilities: unknown[]) => ({
+  month: '2026-11',
+  sheets: [{
+    currencyCode: 'AUD',
+    latest: { month: '2026-11', totalAssets: '3774354.94', totalLiabilities: '1257499.19', netPosition: '2516855.75' },
+    prior: { month: '2026-10', totalAssets: '3779617.61', totalLiabilities: '1314061.59', netPosition: '2465556.02' },
+    assets,
+    liabilities,
+    trend: balanceTrend,
+  }],
+})
+const balanceAssets = [
+  { kind: 'asset', name: 'Property', amount: '2574842.80' },
+  { kind: 'asset', name: 'Superannuation', amount: '654280.55' },
+  { kind: 'savings', name: 'Savings', amount: '126877.84' },
+  { kind: 'asset', name: 'Shares', amount: '38000.00' },
+  { kind: 'asset', name: 'Art', amount: '240.00' },
+  { kind: 'asset', name: 'Wine', amount: '110.00' },
+  { kind: 'asset', name: 'Coins', amount: '3.75' },
+]
+const balanceLiabilities = [
+  { kind: 'account', name: 'Home Loan Offset', amount: '872416.32' },
+  { kind: 'account', name: `Credit Card ${'with a very long account description '.repeat(3)}`, amount: '385082.87' },
+]
+const balanceSheet = balanceSheetOf(balanceAssets, balanceLiabilities)
+const longBalanceSheet = balanceSheetOf(
+  // Enough rows that a page-sized key press stays within the rows left to scroll.
+  Array.from({ length: 100 }, (_, index) => ({ kind: 'asset', name: `Holding ${index + 1}`, amount: `${1000 - index}.00` })),
+  Array.from({ length: 100 }, (_, index) => ({ kind: 'account', name: `Card ${index + 1}`, amount: `${500 - index}.00` })),
+)
+const emptyBalanceSheet = {
+  ...balanceSheetOf([], []),
+  sheets: [{ ...balanceSheetOf([], []).sheets[0]!,
+    latest: { month: '2026-11', totalAssets: '0.00', totalLiabilities: '0.00', netPosition: '0.00' },
+    prior: null,
+    trend: balanceTrend.map((point) => ({ ...point, netPosition: null })) }],
+}
+
 type Mock = {
   dashboard: 'ok' | 'empty' | 'error' | 'hang' | 'large' | keyof typeof netPositionMocks
+  balanceSheet: 'ok' | 'empty' | 'error' | 'hang'
   theme: Theme | 'System'
   session: Session
   themeLoadFails: boolean
@@ -332,6 +376,7 @@ type Mock = {
 async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
   const mock: Mock = {
     dashboard: 'ok',
+    balanceSheet: 'ok',
     theme: 'Light',
     session: 'ok',
     themeLoadFails: false,
@@ -468,6 +513,12 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.dashboard === 'large') return route.fulfill({ json: largeCashDelta })
       if (mock.dashboard === 'empty') return route.fulfill({ json: { charts: [], netPositions: [], assetNetPositions: [] } })
       return route.fulfill({ json: mock.dashboard === 'ok' ? cashDelta : netPositionMocks[mock.dashboard] })
+    }
+    if (path === '/api/balance-sheet') {
+      if (mock.balanceSheet === 'hang') return new Promise<void>(() => {})
+      if (mock.balanceSheet === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
+      if (mock.balanceSheet === 'empty') return route.fulfill({ json: emptyBalanceSheet })
+      return route.fulfill({ json: mock.longLists ? longBalanceSheet : balanceSheet })
     }
     if (path === '/api/currencies') return route.fulfill({ json: [currency, usd] })
     if (path === `/api/accounts/${accountId}`) return route.fulfill({ json: accounts[0] })
@@ -828,6 +879,12 @@ async function openDashboard(page: Page) {
   await page.mouse.move(600, 40)
 }
 
+async function openBalanceSheet(page: Page) {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' }).click()
+  await page.mouse.move(600, 400)
+  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
+}
+
 const cashBars = (page: Page) => page.locator('section section')
   .filter({ has: page.getByRole('heading', { name: 'Cash at Bank Delta', exact: true }) })
   .getByRole('img', { name: /\d{4}:/ })
@@ -996,6 +1053,40 @@ const states: StateDef[] = [
       await openDashboard(page)
       await expect(page.getByRole('heading', { name: 'Net Position (AUD)' })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Net Position (USD)' })).toBeAttached()
+    },
+  },
+  // 064: seven assets, so the ring ends with an "Other" segment.
+  {
+    name: 'balance-sheet', mock: signedIn,
+    reach: async (page) => {
+      await openBalanceSheet(page)
+      await expect(page.getByRole('heading', { level: 2, name: 'Asset Allocation' })).toBeVisible()
+      await expect(page.getByRole('list', { name: 'Asset Allocation Legend' })).toContainText('Other')
+    },
+  },
+  {
+    name: 'balance-sheet-loading', mock: { balanceSheet: 'hang' },
+    reach: async (page) => {
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' }).click()
+      await page.mouse.move(600, 40)
+      await expect(page.getByRole('status')).toContainText('Loading Balance Sheet')
+    },
+  },
+  {
+    name: 'balance-sheet-error', mock: { balanceSheet: 'error' },
+    reach: async (page) => {
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' }).click()
+      await page.mouse.move(600, 40)
+      await expect(page.getByRole('alert')).toContainText('Unable to load the Balance Sheet')
+    },
+  },
+  {
+    name: 'balance-sheet-empty', mock: { balanceSheet: 'empty' },
+    reach: async (page) => {
+      await openBalanceSheet(page)
+      await expect(page.getByText('Add an account or an asset to see it here.')).toBeVisible()
+      await expect(page.getByText('There are no liabilities at this month end.')).toBeVisible()
+      await expect(page.getByText('There are no assets with value to show.')).toBeVisible()
     },
   },
   {
@@ -2599,7 +2690,8 @@ for (const theme of ['Light', 'Dark'] as const) {
       await page.keyboard.press('PageDown')
 
       await expect.poll(async () => (await pinGeometry(table)).listScrollTop).toBeGreaterThan(before.listScrollTop + 100)
-      expect(Math.abs((await pinGeometry(table)).cardTop)).toBeLessThan(1)
+      // The page follows the list a frame later.
+      await expect.poll(async () => Math.abs((await pinGeometry(table)).cardTop)).toBeLessThan(1)
     })
 
     test(`${list.name} scrolling to a row, as find in page does, moves the page with it [${theme}]`, async ({ page }) => {
@@ -2613,6 +2705,9 @@ for (const theme of ['Light', 'Dark'] as const) {
       await nextFrames(page)
 
       await expect.poll(() => isShowingInList(row)).toBe(true)
+      await expect.poll(async () => Math.abs((await pinGeometry(table)).cardTop)).toBeLessThan(1)
+      await nextFrames(page)
+      await nextFrames(page)
       const found = await pinGeometry(table)
       expect(Math.abs(found.cardTop)).toBeLessThan(1)
       // The next scroll carries on from there rather than jumping back.
