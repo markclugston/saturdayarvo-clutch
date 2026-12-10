@@ -35,3 +35,4 @@
 - "Property groups" interpreted as the per-asset cards on Cash at Bank (see Assumptions); correct with `/speckit-clarify` if a different grouping was meant.
 - Updated 2026-12-11 for the follow-ups: Net Position card removed from Cash at Bank, cleanup of the combined Cash at Bank response, and the no-scroll requirement (FR-011, SC-007).
 - Resolved 2026-12-11: FR-011 is checked at 1920×1080, browser zoom 100% (user decision).
+- Updated 2026-12-11 at convergence (user decision): Balance Sheet "As of" date in each total box (FR-010, US2-5) and compact asset card so two properties fit (FR-002, FR-012, US1-6, SC-008). All items re-checked and still pass.

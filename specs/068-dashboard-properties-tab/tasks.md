@@ -114,3 +114,10 @@ The Properties endpoint and client schema feed US1; the narrowed Cash at Bank re
 ## Implementation Strategy
 
 MVP = Foundational + User Story 2 + User Story 1 (both P1). Deliver stories incrementally; each must pass its own tests before the next starts.
+
+---
+
+## Phase 7: Convergence
+
+- [X] T039 Restore the Balance Sheet's single page-level "As of" subtitle: undo the per-box `asOfText` line in `src/clutch-web/src/features/dashboard/PositionBoxes.tsx`, put the `CardDescription` back in `src/clutch-web/src/features/balance-sheet/BalanceSheetPage.tsx`, and return `BalanceSheetPage.test.tsx` to its single `findByText('As of …')` assertions; or, if the user wants the move kept, record it in spec.md and plan.md through `/speckit-specify` and `/speckit-plan` first per FR-010, US2/AC5 (contradicts) — Resolved 2026-12-11: user kept the change; spec FR-010 and US2-5, plan, research R3 and contracts/dashboard-ui.md amended; code unchanged
+- [X] T040 Return the asset card to its Cash at Bank look: undo the spacing, figure, icon and padding reductions in `src/clutch-web/src/features/dashboard/AssetCard.tsx` and the 12 px `LEVEL_ROOM` and month label padding in `AssetNetPositionChart.tsx`, have `PropertiesTab.tsx` use the `PLOT_HEIGHT` floor and remove `PROPERTIES_PLOT_MIN_HEIGHT` from `chartAxis.ts`, drop the "two properties fit" test from `e2e/dashboard-fit.spec.ts`, and refresh affected style-guide snapshots; or, if the user wants two properties to fit one screen, add that requirement to spec.md and plan.md (and align research.md R1 and contracts/dashboard-ui.md) through `/speckit-specify` and `/speckit-plan` first per FR-002, plan: Constraints (AssetCard moves unchanged), research R1 (Properties keeps PLOT_HEIGHT) (contradicts) — Resolved 2026-12-11: user kept the change; spec FR-002, FR-012, US1-6 and SC-008, plan, research R2 and contracts/dashboard-ui.md amended; code unchanged

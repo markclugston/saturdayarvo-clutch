@@ -4,7 +4,7 @@
 
 ## Summary
 
-Add a Properties tab third in the Dashboard tab strip that shows the existing asset cards, fed by a new owner-scoped `GET /api/dashboard/properties` endpoint. The asset read moves out of `CashAtBankDeltaService` into a new `PropertiesService`; the Cash at Bank response drops `netPositions` and `assetNetPositions`, and the Cash at Bank tab shows only its two cards per currency. Cash at Bank gets a lower plot-height floor so its two cards fit a maximised 1920×1080 window (research.md R1).
+Add a Properties tab third in the Dashboard tab strip that shows the existing asset cards, fed by a new owner-scoped `GET /api/dashboard/properties` endpoint. The asset read moves out of `CashAtBankDeltaService` into a new `PropertiesService`; the Cash at Bank response drops `netPositions` and `assetNetPositions`, and the Cash at Bank tab shows only its two cards per currency. Cash at Bank gets a lower plot-height floor so its two cards fit a maximised 1920×1080 window (research.md R1). The asset card is made compact and Properties gets its own lower plot floor so two properties fit the same window (R2, FR-012), and the Balance Sheet shows its "As of" date in each total box (R3, FR-010).
 
 ## Technical Context
 
@@ -16,11 +16,11 @@ Add a Properties tab third in the Dashboard tab strip that shows the existing as
 - New UI: `PropertiesTab` and the fourth tab (contracts/dashboard-ui.md).
 - No schema, migration or package changes.
 
-**Fit at 1920×1080 (FR-011)**: ~~NEEDS CLARIFICATION~~ resolved in research.md R1.
+**Fit at 1920×1080 (FR-011, FR-012)**: ~~NEEDS CLARIFICATION~~ resolved in research.md R1 (Cash at Bank) and R2 (Properties).
 
 **Performance Goals**: Constitution defaults.
 
-**Constraints**: Balance Sheet code and response unchanged (FR-010). `AssetNetPosition.cs`, `AssetCard` and its children move to serve Properties unchanged.
+**Constraints**: Balance Sheet response and figures unchanged; only the "As of" date moves into each total box (FR-010, R3). `AssetNetPosition.cs` moves to serve Properties unchanged; `AssetCard` and `AssetNetPositionChart` keep their content and behaviour with a compact layout (FR-002, R2).
 
 **Scale/Scope**: One new endpoint and service, one new tab; removals listed under Project Structure.
 
@@ -95,18 +95,20 @@ src/clutch-web/
 │   ├── CashAtBankTab.tsx (+ test)                   # only Cash at Bank cards; lower plot floor
 │   ├── api.ts                                       # + useProperties
 │   ├── usePlotHeight.ts                             # optional minimum argument
-│   ├── chartAxis.ts                                 # + CASH_PLOT_MIN_HEIGHT
+│   ├── chartAxis.ts                                 # + CASH_PLOT_MIN_HEIGHT, PROPERTIES_PLOT_MIN_HEIGHT
+│   ├── AssetCard.tsx, AssetNetPositionChart.tsx     # compact layout (R2)
+│   ├── PositionBoxes.tsx                            # "As of" in each box (R3)
 │   ├── testSupport.ts                               # drop netPositions/assetNetPositions fixtures; + properties fixture
 │   ├── NetPositionCard.tsx                          # DELETE
 │   └── NetPositionCard.test.tsx                     # DELETE
 └── e2e/
     ├── balance-sheet.spec.ts, navigation.spec.ts, style-guide.spec.ts  # mocks: narrowed cash response, + properties route, Properties tab states
-    └── dashboard-fit.spec.ts                        # NEW: FR-011 no-scroll check (mocked API)
+    └── dashboard-fit.spec.ts                        # NEW: FR-011 and FR-012 no-scroll checks (mocked API)
 
 docs/code-map.md                                     # Net Position card row → Properties tab and endpoint
 ```
 
-Kept unchanged (Balance Sheet uses them): `Domain/Dashboard/NetPosition.cs`, `MonthEndSeries.cs`, `MonthEndData.cs`, `AsOfDate.cs`, `NetPositionSchema`/`NetPosition` type, `PositionBoxes.tsx`, `netPositionChange.ts`, `ChangeBadge.tsx`. `NetPositionTests.cs` stays (Balance Sheet path).
+Kept unchanged (Balance Sheet uses them): `Domain/Dashboard/NetPosition.cs`, `MonthEndSeries.cs`, `MonthEndData.cs`, `AsOfDate.cs`, `NetPositionSchema`/`NetPosition` type, `netPositionChange.ts`, `ChangeBadge.tsx`. `NetPositionTests.cs` stays (Balance Sheet path).
 
 **Structure Decision**: Existing layout, following sibling files (`PropertiesService` beside `CashAtBankDeltaService`, `PropertiesTab` beside `CashAtBankTab`). `MonthEndData` is reused by `PropertiesService` for owner-scoped accounts and balances, so both tabs read the same rows.
 
