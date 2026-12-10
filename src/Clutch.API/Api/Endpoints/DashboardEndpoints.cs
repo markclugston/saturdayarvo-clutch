@@ -26,6 +26,20 @@ public static class DashboardEndpoints
             return Results.Ok(await service.GetAsync(ownerUserId, asOf, cancellationToken));
         });
 
+        group.MapGet("/properties", async (
+            string? asOf,
+            ClaimsPrincipal principal,
+            PropertiesService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            return Results.Ok(await service.GetAsync(ownerUserId, asOf, cancellationToken));
+        });
+
         return endpoints;
     }
 }

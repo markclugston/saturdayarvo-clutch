@@ -10,7 +10,7 @@ import { InfoTip } from './InfoTip'
 import { monthEndText, monthText } from './monthText'
 
 const NO_VALUATION_TEXT = 'No valuation yet.'
-const FIGURE_CLASS = 'text-2xl font-semibold break-words tabular-nums'
+const FIGURE_CLASS = 'text-xl font-semibold break-words tabular-nums'
 
 type Figures = ReturnType<typeof assetCardFigures>
 
@@ -23,12 +23,12 @@ export function AssetCard({ asset, plotHeight }: { asset: AssetNetPosition, plot
   const Trend = better ? TrendingUp : TrendingDown
 
   return (
-    <Card as="section" className="space-y-4">
+    <Card as="section" className="space-y-2 xl:p-3">
       <div className="flex flex-col items-start gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-chart-tint text-chart-navy">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-chart-tint text-chart-navy">
             {/* Solid, as in the screenshot. The door is cut out last, so the filled walls do not cover it. */}
-            <House aria-hidden="true" className="size-5 fill-current">
+            <House aria-hidden="true" className="size-4 fill-current">
               <rect className="fill-chart-tint stroke-none" height="8" width="5" x="9.5" y="13.5" />
             </House>
           </span>
@@ -48,7 +48,7 @@ export function AssetCard({ asset, plotHeight }: { asset: AssetNetPosition, plot
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Section heading="Total Cash Invested" testId="asset-cash-invested" text="Expenses less income on this asset's accounts, to date.">
           <p className={FIGURE_CLASS}>{amount(cashInvested)}</p>
           <p className="text-fg-secondary">Total contributed to date</p>
@@ -76,7 +76,7 @@ export function AssetCard({ asset, plotHeight }: { asset: AssetNetPosition, plot
         </Section>
       </div>
 
-      <div className="hairline-t space-y-3 pt-4">
+      <div className="hairline-t space-y-2 pt-2">
         <div className="flex flex-wrap items-center justify-between gap-2" data-testid="asset-chart-total">
           <Heading heading="Cash Invested Over Time" text="The running total of cash invested, by month." />
           {latestMonth && (
@@ -110,7 +110,7 @@ function Section({ heading, text, testId, divided = false, children }: {
   children: ReactNode
 }) {
   return (
-    <div className={cn('min-w-0 space-y-2', divided && 'max-md:hairline-t max-md:pt-4 md:hairline-l md:pl-4')} data-testid={testId}>
+    <div className={cn('min-w-0 space-y-1', divided && 'max-md:hairline-t max-md:pt-4 md:hairline-l md:pl-4')} data-testid={testId}>
       <Heading heading={heading} text={text} />
       {children}
     </div>

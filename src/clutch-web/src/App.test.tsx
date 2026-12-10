@@ -147,6 +147,10 @@ vi.mock('@/features/dashboard/CashAtBankTab', () => ({
   CashAtBankTab: () => <p>Cash at Bank page</p>,
 }))
 
+vi.mock('@/features/dashboard/PropertiesTab', () => ({
+  PropertiesTab: () => <p>Properties page</p>,
+}))
+
 vi.mock('@/features/balance-sheet/BalanceSheetPage', () => ({
   BalanceSheetPage: ({ onOpenAsset, onOpenAccount }: {
     onOpenAsset: (assetId: string) => void
@@ -540,7 +544,7 @@ describe('session loading', () => {
     renderWithQueryClient(<App />)
     const dashboard = await screen.findByRole('button', { name: 'Dashboard' })
 
-    for (const tab of ['Cash at Bank', 'Balance Sheet', 'Mortgages']) {
+    for (const tab of ['Cash at Bank', 'Balance Sheet', 'Properties', 'Mortgages']) {
       await user.click(screen.getByRole('button', { name: tab }))
       expect(screen.getByRole('button', { name: tab })).toHaveAttribute('aria-current', 'true')
       expect(dashboard).toHaveAttribute('aria-current', 'page')
@@ -583,6 +587,22 @@ describe('session loading', () => {
     expect(signOut).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Discard Changes' }))
     await waitFor(() => expect(signOut).toHaveBeenCalled())
+  })
+
+  it('asks before opening the Properties tab with unsaved changes, then opens it once discarded', async () => {
+    const user = setupUser()
+    vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
+    renderWithQueryClient(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Mortgages' }))
+    await user.click(screen.getByRole('button', { name: 'Make dirty' }))
+
+    await user.click(screen.getByRole('button', { name: 'Properties' }))
+    expect(await screen.findByText('Discard Unsaved Changes?')).toBeInTheDocument()
+    expect(screen.queryByText('Properties page')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Discard Changes' }))
+
+    expect(await screen.findByText('Properties page')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Properties' })).toHaveAttribute('aria-current', 'true')
   })
 
   it('does not refetch the session on focus or reconnect while the form is dirty, but does once clean', async () => {

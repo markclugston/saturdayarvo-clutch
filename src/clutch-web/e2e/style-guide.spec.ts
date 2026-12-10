@@ -227,18 +227,6 @@ const rateFixtures = () => [
   },
 ]
 
-// 049: Net Position totals; `rise` is the reference card's amounts.
-const nov = { month: '2026-11', totalAssets: '842317.56', totalLiabilities: '613102.18', netPosition: '229215.38' }
-const oct = { month: '2026-10', totalAssets: '794096.17', totalLiabilities: '600663.41', netPosition: '193432.76' }
-const rise = { currencyCode: 'AUD', latest: nov, prior: oct }
-const fall = { currencyCode: 'AUD', latest: { ...oct, month: nov.month }, prior: { ...nov, month: oct.month } }
-const flat = { currencyCode: 'AUD', latest: nov, prior: { ...nov, month: oct.month } }
-const largeFall = {
-  currencyCode: 'AUD',
-  latest: { month: '2026-11', totalAssets: '98765432.10', totalLiabilities: '199999999.99', netPosition: '-101234567.89' },
-  prior: { month: '2026-10', totalAssets: '199999999.99', totalLiabilities: '98765432.10', netPosition: '101234567.89' },
-}
-
 // 044: 30 months for the Dashboard chart, rising and falling, so it scrolls.
 const cashDelta = {
   charts: [{
@@ -250,8 +238,6 @@ const cashDelta = {
       delta: index % 5 === 4 ? '0.00' : `${index % 3 === 1 ? '-' : ''}${(index % 4 + 1) * 1250}.00`,
     })),
   }],
-  netPositions: [rise],
-  assetNetPositions: [] as unknown[],
 }
 
 // Large amounts.
@@ -263,12 +249,10 @@ const largeCashDelta = {
       total: index % 3 === 0 ? '-1250000.00' : '98765432.10',
       delta: index % 2 === 0 ? '100000.00' : '-1250000.00',    })),
   }],
-  netPositions: [largeFall],
-  assetNetPositions: [] as unknown[],
 }
 
 // 058: an asset with 14 months of running net position (above, below and at zero), and one with no valuation or transaction.
-const assetNetPositions = [
+const propertiesAssets = [
   {
     name: 'Rental Unit',
     currencyCode: 'AUD',
@@ -283,17 +267,6 @@ const assetNetPositions = [
   },
   { name: 'Spare Room', currencyCode: 'AUD', latestValuation: null, months: [], debt: '0.00' },
 ]
-
-// 049: the other Net Position states.
-const netPositionMocks = {
-  fall: { ...cashDelta, netPositions: [fall] },
-  flat: { ...cashDelta, netPositions: [flat] },
-  noPrior: { ...cashDelta, netPositions: [{ ...rise, prior: null }] },
-  // A second currency with assets only.
-  currencies: { ...cashDelta, netPositions: [rise, { ...fall, currencyCode: 'USD' }] },
-  // 058: the asset cards.
-  assets: { ...cashDelta, assetNetPositions },
-}
 
 // 064: the Balance Sheet, with its lines, trend and allocation.
 const balanceTrend = Array.from({ length: 13 }, (_, index) => {
@@ -346,7 +319,8 @@ const emptyBalanceSheet = {
 }
 
 type Mock = {
-  dashboard: 'ok' | 'empty' | 'error' | 'hang' | 'large' | keyof typeof netPositionMocks
+  dashboard: 'ok' | 'empty' | 'error' | 'hang' | 'large'
+  properties: 'ok' | 'empty' | 'error' | 'hang'
   balanceSheet: 'ok' | 'empty' | 'error' | 'hang'
   theme: Theme | 'System'
   session: Session
@@ -383,6 +357,7 @@ type Mock = {
 async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
   const mock: Mock = {
     dashboard: 'ok',
+    properties: 'empty',
     balanceSheet: 'ok',
     theme: 'Light',
     session: 'ok',
@@ -518,8 +493,13 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.dashboard === 'hang') return new Promise<void>(() => {})
       if (mock.dashboard === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
       if (mock.dashboard === 'large') return route.fulfill({ json: largeCashDelta })
-      if (mock.dashboard === 'empty') return route.fulfill({ json: { charts: [], netPositions: [], assetNetPositions: [] } })
-      return route.fulfill({ json: mock.dashboard === 'ok' ? cashDelta : netPositionMocks[mock.dashboard] })
+      if (mock.dashboard === 'empty') return route.fulfill({ json: { charts: [] } })
+      return route.fulfill({ json: cashDelta })
+    }
+    if (path === '/api/dashboard/properties') {
+      if (mock.properties === 'hang') return new Promise<void>(() => {})
+      if (mock.properties === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
+      return route.fulfill({ json: { assets: mock.properties === 'ok' ? propertiesAssets : [] } })
     }
     if (path === '/api/balance-sheet') {
       if (mock.balanceSheet === 'hang') return new Promise<void>(() => {})
@@ -887,6 +867,13 @@ async function openDashboard(page: Page) {
   await page.mouse.move(600, 40)
 }
 
+async function openProperties(page: Page) {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Properties' }).click()
+  // Parked above the cards, so no chart month is hovered.
+  await page.mouse.move(600, 40)
+}
+
 async function openBalanceSheet(page: Page) {
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
   await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' }).click()
@@ -902,13 +889,6 @@ const cashBars = (page: Page) => page.locator('section section')
 const cashPoints = (page: Page) => page.locator('section section')
   .filter({ has: page.getByRole('heading', { name: 'Cash at Bank', exact: true }) })
   .getByRole('img', { name: /\d{4}:/ })
-
-/** The badge, percentage and "vs" line of a Net Position box (049). */
-const netChange = (page: Page, box: string) => page.getByTestId(box).getByTestId('month-change')
-
-/** Where the three Net Position boxes are. */
-const netBoxes = (page: Page) => Promise.all(['net-total-assets', 'net-total-liabilities', 'net-position']
-  .map(async (box) => (await page.getByTestId(box).first().boundingBox())!))
 
 /** The change badge and "vs" line of a month box (047). */
 const monthChange = (page: Page, box: 'last' | 'prior') => page.getByTestId(`${box}-month-total`).getByTestId('month-change')
@@ -992,8 +972,7 @@ const states: StateDef[] = [
       await openDashboard(page)
       await expect(page.getByText('There are no accounts to chart yet.')).toHaveCount(2)
       await expect(page.getByText('There are no accounts to chart yet.').last()).toBeVisible()
-      await expect(page.getByText('There is no month-end data yet.')).toBeAttached()
-    },
+          },
   },
   {
     name: 'dashboard-chart', mock: signedIn,
@@ -1008,7 +987,7 @@ const states: StateDef[] = [
       await expect(monthChange(page, 'prior')).toContainText('Decrease −$1,250.00')
       // 051: each card's "As of" subtitle, checked for contrast in both themes.
       const subtitles = page.locator('section section h2 + p')
-      await expect(subtitles).toHaveCount(3)
+      await expect(subtitles).toHaveCount(2)
       for (const subtitle of await subtitles.all()) await expect(subtitle).toHaveText(/^As of \d{1,2} [A-Z][a-z]{2} \d{4}$/)
     },
   },
@@ -1023,45 +1002,6 @@ const states: StateDef[] = [
       await cashBars(page).first().scrollIntoViewIfNeeded()
       await expect(cashBars(page).first()).toBeInViewport()
       await expect(cashBars(page).nth(11)).toBeInViewport({ ratio: 0.99 })
-    },
-  },
-  {
-    name: 'dashboard-net-rise', mock: signedIn,
-    reach: async (page) => {
-      await openDashboard(page)
-      await expect(netChange(page, 'net-total-assets')).toContainText('+$48,221.39+6.1% vs Oct 2026')
-      await expect(netChange(page, 'net-total-liabilities')).toContainText('+$12,438.77+2.1%')
-      await expect(netChange(page, 'net-position')).toContainText('+$35,782.62+18.5%')
-    },
-  },
-  {
-    name: 'dashboard-net-fall', mock: { dashboard: 'fall' },
-    reach: async (page) => {
-      await openDashboard(page)
-      await expect(netChange(page, 'net-total-liabilities')).toContainText('−$12,438.77−2.0%')
-    },
-  },
-  {
-    name: 'dashboard-net-flat', mock: { dashboard: 'flat' },
-    reach: async (page) => {
-      await openDashboard(page)
-      await expect(netChange(page, 'net-position')).toContainText('$0.000.0%')
-    },
-  },
-  {
-    name: 'dashboard-net-no-prior', mock: { dashboard: 'noPrior' },
-    reach: async (page) => {
-      await openDashboard(page)
-      await expect(page.getByTestId('net-position')).toContainText('$229,215.38')
-      await expect(netChange(page, 'net-position')).toHaveCount(0)
-    },
-  },
-  {
-    name: 'dashboard-net-currencies', mock: { dashboard: 'currencies' },
-    reach: async (page) => {
-      await openDashboard(page)
-      await expect(page.getByRole('heading', { name: 'Net Position (AUD)' })).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'Net Position (USD)' })).toBeAttached()
     },
   },
   // 064: seven assets, so the ring ends with an "Other" segment.
@@ -1113,6 +1053,14 @@ const states: StateDef[] = [
     reach: async (page) => {
       await openBalanceSheet(page)
       await expect(page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' })).toHaveAttribute('aria-current', 'true')
+    },
+  },
+  {
+    name: 'dashboard-tabs-properties', mock: { properties: 'ok' },
+    reach: async (page) => {
+      await openProperties(page)
+      await expect(page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Properties' })).toHaveAttribute('aria-current', 'true')
+      await expect(page.getByRole('heading', { name: 'Rental Unit', exact: true })).toBeVisible()
     },
   },
   {
@@ -1186,9 +1134,31 @@ const states: StateDef[] = [
     },
   },
   {
-    name: 'dashboard-assets', mock: { dashboard: 'assets' },
+    name: 'dashboard-properties-loading', mock: { properties: 'hang' },
     reach: async (page) => {
-      await openDashboard(page)
+      await openProperties(page)
+      await expect(page.getByRole('status')).toContainText('Loading properties')
+    },
+  },
+  {
+    name: 'dashboard-properties-error', mock: { properties: 'error' },
+    reach: async (page) => {
+      await openProperties(page)
+      await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByRole('alert')).toContainText('Unable to load the properties')
+    },
+  },
+  {
+    name: 'dashboard-properties-empty', mock: { properties: 'empty' },
+    reach: async (page) => {
+      await openProperties(page)
+      await expect(page.getByText('There are no properties to show yet.')).toBeVisible()
+    },
+  },
+  {
+    name: 'dashboard-properties', mock: { properties: 'ok' },
+    reach: async (page) => {
+      await openProperties(page)
       await expect(page.getByRole('heading', { name: 'Rental Unit', exact: true })).toBeVisible()
       // 061: every asset has its sections; one without a valuation says so and has no badge.
       await expect(page.getByTestId('asset-cash-invested')).toHaveCount(2)
@@ -1200,9 +1170,9 @@ const states: StateDef[] = [
     },
   },
   {
-    name: 'dashboard-assets-hover', mock: { dashboard: 'assets' },
+    name: 'dashboard-properties-hover', mock: { properties: 'ok' },
     reach: async (page) => {
-      await openDashboard(page)
+      await openProperties(page)
       const points = assetPoints(page)
       await points.first().scrollIntoViewIfNeeded()
       await points.first().hover()
@@ -1212,9 +1182,9 @@ const states: StateDef[] = [
     },
   },
   {
-    name: 'dashboard-assets-focus', mock: { dashboard: 'assets' },
+    name: 'dashboard-properties-focus', mock: { properties: 'ok' },
     reach: async (page) => {
-      await openDashboard(page)
+      await openProperties(page)
       const points = assetPoints(page)
       await points.first().scrollIntoViewIfNeeded()
       await points.first().focus()
@@ -1223,9 +1193,9 @@ const states: StateDef[] = [
     },
   },
   {
-    name: 'dashboard-assets-info', mock: { dashboard: 'assets' },
+    name: 'dashboard-properties-info', mock: { properties: 'ok' },
     reach: async (page) => {
-      await openDashboard(page)
+      await openProperties(page)
       // The tooltip opens for keyboard focus, so the icon is reached with Tab.
       await page.getByRole('button', { name: 'About Total Cash Invested' }).first().focus()
       await page.keyboard.press('Tab')
@@ -2075,21 +2045,15 @@ for (const theme of ['Light', 'Dark'] as const) {
 }
 
 // 049 FR-016: 919 px is about what Chrome leaves of a 1920×1080 screen once the tabs, address bar and taskbar
-// are taken off. The cards no longer fit it, so the page scrolls; a taller screen is still filled (046).
+// are taken off. Cash at Bank fits it (068); a taller screen is still filled (046).
 for (const theme of ['Light', 'Dark'] as const) {
-  test(`dashboard scrolls at 1920×1080 and fills a taller screen [${theme}]`, async ({ page }) => {
+  test(`dashboard fits 1920×1080 and fills a taller screen [${theme}]`, async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 919 })
     await reachState(page, states.find((state) => state.name === 'dashboard-chart')!, theme)
     await expect(cashPoints(page).first()).toBeVisible()
     const scrolls = () => page.getByRole('main').evaluate((main) => main.scrollHeight > main.clientHeight)
-    await expect.poll(scrolls).toBe(true)
-    // 049 SC-003: the three Net Position boxes are on one line.
-    const net = await netBoxes(page)
-    expect(new Set(net.map((box) => box.y)).size).toBe(1)
-    // Left aligned and only as wide as their content, as the month boxes are.
-    const netRow = (await page.getByTestId('net-total-assets').locator('..').boundingBox())!
-    expect(net[0]!.x).toBe(netRow.x)
-    expect(net[2]!.x + net[2]!.width).toBeLessThan(netRow.x + netRow.width * 0.75)
+    // 068 FR-011: Cash at Bank's two cards fit without scrolling.
+    await expect.poll(scrolls).toBe(false)
     for (const height of [1300, 1400, 1300]) {
       await page.setViewportSize({ width: 1920, height })
       // The room left under the last card, inside the panel's padding; negative would mean scrolling.
@@ -2113,9 +2077,10 @@ for (const theme of ['Light', 'Dark'] as const) {
   // 047 US2: on a narrow screen the Prior Month box wraps below, and large amounts stay inside their boxes.
   // 061: hidden descriptions far down the panel must not stretch the page and give it a second scrollbar.
   test(`dashboard asset cards scroll the content panel only [${theme}]`, async ({ page }) => {
-    await mockApi(page, { dashboard: 'assets', theme })
+    await mockApi(page, { properties: 'ok', theme })
     await page.setViewportSize({ width: 1440, height: 600 })
     await page.goto('/')
+    await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Properties' }).click()
     await expect(page.getByRole('heading', { name: 'Spare Room', exact: true })).toBeAttached()
     const overflow = await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
     expect(overflow).toBe(0)
@@ -2136,27 +2101,6 @@ for (const theme of ['Light', 'Dark'] as const) {
       expect(badge.x + badge.width).toBeLessThanOrEqual(outer.x + outer.width)
     }
     await expectNoHorizontalScroll(page)
-  })
-}
-
-// 049: on a narrow screen the Net Position boxes stack, and large amounts and badges stay inside them.
-for (const theme of ['Light', 'Dark'] as const) {
-  test(`dashboard net position boxes wrap on a narrow screen [${theme}]`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 919 })
-    await reachState(page, states.find((state) => state.name === 'dashboard-large')!, theme)
-    await page.setViewportSize({ width: 320, height: 800 })
-    await expect.poll(async () => new Set((await netBoxes(page)).map((box) => box.y)).size).toBe(3)
-    for (const box of ['net-total-assets', 'net-total-liabilities', 'net-position']) {
-      expect(await page.getByTestId(box).evaluate((element) => {
-        const outer = element.getBoundingClientRect()
-        return Array.from(element.querySelectorAll('dt, dd, dd > *:not(.sr-only)')).every((child) => {
-          const inner = child.getBoundingClientRect()
-          return inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5
-        })
-      }), box).toBe(true)
-    }
-    await expectNoHorizontalScroll(page)
-    if (process.env.FIT_SCREENSHOT) await page.screenshot({ path: `${process.env.FIT_SCREENSHOT}/narrow-${theme}.png`, fullPage: true })
   })
 }
 

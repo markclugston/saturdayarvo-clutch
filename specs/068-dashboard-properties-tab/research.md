@@ -1,0 +1,7 @@
+# Research: Dashboard Properties Tab
+
+## R1 Cash at Bank fit at 1920×1080 (FR-011, SC-007)
+
+- **Decision**: Test viewport 1920×913 (maximised Chrome on a 1920×1080 Windows screen at 100% scaling: 48 px taskbar, ~119 px tab strip, toolbar and bookmarks bar). `usePlotHeight` takes an optional minimum; Cash at Bank passes `CASH_PLOT_MIN_HEIGHT = 112` (the Balance Sheet trend plot's height), Properties keeps `PLOT_HEIGHT` (152). Card fixed parts (titles, month totals, spacing) are unchanged. Proven by `e2e/dashboard-fit.spec.ts`: one-currency mock, the content panel `main` has `scrollHeight <= clientHeight` and both cards' bottoms lie inside it.
+- **Rationale**: Estimated from the code at xl widths (`app-shell.tsx`, `content-panel.tsx`, `card.tsx`, `MonthTotals.tsx`, `CashAtBankBalanceChart.tsx`): fixed parts ≈ 496 px plus 72 px per chart outside the plot leave ≈ 136 px per plot, below the current 152 px floor, so the page would scroll by ≈ 30 px. A 112 px floor leaves ≈ 48 px spare; `usePlotHeight` still grows plots to fill any extra height. The floor keeps the edge case "page scrolls rather than squashing" on shorter windows.
+- **Alternatives considered**: Lowering `PLOT_HEIGHT` for every chart (would shrink asset charts' floor without need); trimming month totals or card padding (changes the look of settled components); testing at 1920×945 without a bookmarks bar (passes with less margin and misses common setups).

@@ -82,14 +82,9 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   await page.mouse.move(600, 40)
   const card = (name: string) =>
     page.locator('section section').filter({ has: page.getByRole('heading', { name, exact: true }) })
-  // 049: the Net Position card leads. Last month end: the asset's $1,200 and $150 in the bank.
-  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Net Position')
-  const net = card('Net Position')
-  await expect(net.getByTestId('net-total-assets')).toContainText('$1,350.00')
-  await expect(net.getByTestId('net-total-assets').getByTestId('month-change')).toContainText('+$250.00+22.7% vs ')
-  await expect(net.getByTestId('net-total-liabilities')).toContainText('$0.00')
-  await expect(net.getByTestId('net-position')).toContainText('$1,350.00')
-  await expect(net.getByTestId('net-position').getByTestId('month-change')).toContainText('+$250.00+22.7%')
+  // 068: Cash at Bank shows only its two cards; the Net Position card is on the Balance Sheet.
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Cash at Bank')
+  await expect(page.getByRole('heading', { level: 2, name: /Net Position/ })).toHaveCount(0)
   // 050: Assets counts the accounts once, in Savings: the everyday account's latest $120.
   const list = await (await api.get('/api/assets')).json() as {
     assets: Array<{ name: string; latestValuation: { value: number } }>
@@ -104,7 +99,7 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   const today = new Date()
   const lastMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0)
   const asOf = `As of ${lastMonthEnd.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][lastMonthEnd.getMonth()]} ${lastMonthEnd.getFullYear()}`
-  for (const each of [net, line, delta]) {
+  for (const each of [line, delta]) {
     await expect(each.locator('h2 + p')).toHaveText(asOf)
   }
   const bars = delta.getByRole('img', { name: /\d{4}:/ })
@@ -264,6 +259,9 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
   expect(saved.status()).toBe(200)
 
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  // 068: the asset cards are on the Properties tab, not Cash at Bank.
+  await expect(page.getByRole('heading', { name: 'Rental Unit', exact: true })).toHaveCount(0)
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Properties' }).click()
   const card = page.locator('section section').filter({ has: page.getByRole('heading', { name: 'Rental Unit', exact: true }) })
   await expect(card).toBeVisible()
   // The same card shows the badge, the three sections and the chart's total (061 US1–US3).
@@ -351,6 +349,7 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
   await page.setViewportSize({ width: 1280, height: 800 })
   await gotoAccounts(page)
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Properties' }).click()
   await expect(card.getByTestId('asset-better-off')).toContainText('+$437,829')
   await expect(card.getByRole('img', { name: 'Debt 62%, Your Equity 38%' })).toBeVisible()
 })
@@ -393,13 +392,14 @@ test('an asset gets a card only once it has both an income and an expense accoun
     expect(saved.status()).toBe(200)
   }
 
+  const heading = page.getByRole('heading', { name: 'Half Set Unit', exact: true })
   async function openDashboard() {
     await gotoAccounts(page)
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
-    // The existing cards show once the dashboard read has arrived.
-    await expect(page.getByRole('heading', { name: 'Net Position', exact: true })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Properties' }).click()
+    // The properties show once their read has arrived: a card, or the empty message.
+    await expect(heading.or(page.getByText('There are no properties to show yet.'))).toBeVisible()
   }
-  const heading = page.getByRole('heading', { name: 'Half Set Unit', exact: true })
 
   // Income only, then expense only: no card.
   await saveRules([{ accountId: rent, descriptions: ['Rent'] }], [])
@@ -432,5 +432,6 @@ test('opens on the Cash at Bank tab of the Dashboard tab strip (067)', async ({ 
 
   const tabs = page.getByRole('navigation', { name: 'Dashboard' })
   await expect(tabs.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByRole('heading', { level: 2, name: 'Net Position' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Cash at Bank', exact: true })).toBeVisible()
+  await expect(tabs.getByRole('button', { name: 'Properties' })).toBeVisible()
 })

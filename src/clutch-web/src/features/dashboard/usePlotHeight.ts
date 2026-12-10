@@ -3,11 +3,15 @@ import { PLOT_HEIGHT } from './chartAxis'
 
 /**
  * The plot height that makes the page's content fill the content panel (046 FR-011): the room left
- * under it, or the overflow past it, is shared between the plots. Never below PLOT_HEIGHT, so a short
+ * under it, or the overflow past it, is shared between the plots. Never below `minimum`, so a short
  * screen or several currencies scroll instead.
  */
-export function usePlotHeight(content: RefObject<HTMLElement | null>, plots: number): number {
-  const [height, setHeight] = useState(PLOT_HEIGHT)
+export function usePlotHeight(
+  content: RefObject<HTMLElement | null>,
+  plots: number,
+  minimum = PLOT_HEIGHT,
+): number {
+  const [height, setHeight] = useState(minimum)
 
   useLayoutEffect(() => {
     const element = content.current
@@ -20,14 +24,14 @@ export function usePlotHeight(content: RefObject<HTMLElement | null>, plots: num
         - (parseFloat(getComputedStyle(panel).paddingBottom) || 0)
       const spare = edge - (element.getBoundingClientRect().bottom + panel.scrollTop)
       // Rounding down leaves less than a pixel per plot spare, so this settles at once.
-      setHeight((current) => Math.max(PLOT_HEIGHT, Math.floor(current + spare / plots)))
+      setHeight((current) => Math.max(minimum, Math.floor(current + spare / plots)))
     }
     // Also reports each observed size once at the start.
     const observer = new ResizeObserver(fit)
     observer.observe(panel)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [content, plots])
+  }, [content, plots, minimum])
 
   return height
 }

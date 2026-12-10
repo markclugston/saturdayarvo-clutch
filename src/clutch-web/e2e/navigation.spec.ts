@@ -60,7 +60,9 @@ async function mockApi(page: Page, options: MockOptions = {}) {
     } else if (path === `/api/accounts/${accountId}/csv-file-configurations`) {
       await route.fulfill({ json: { rememberedConfigurationId: null, configurations: [] } })
     } else if (path === '/api/dashboard/cash-at-bank-delta') {
-      await route.fulfill({ json: { charts: [], netPositions: [], assetNetPositions: [] } })
+      await route.fulfill({ json: { charts: [] } })
+    } else if (path === '/api/dashboard/properties') {
+      await route.fulfill({ json: { assets: [] } })
     } else if (path === '/api/category-nodes') {
       await route.fulfill({ json: [
         { id: 'group-1', parentId: null, name: 'Food', depth: 0 },
@@ -826,7 +828,7 @@ test('lists four destinations and a keyboard-reachable Dashboard tab strip (067)
   await expect(nav.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
 
   const tabs = page.getByRole('navigation', { name: 'Dashboard' })
-  await expect(tabs.getByRole('button')).toHaveText(['Cash at Bank', 'Balance Sheet', 'Mortgages'])
+  await expect(tabs.getByRole('button')).toHaveText(['Cash at Bank', 'Balance Sheet', 'Properties', 'Mortgages'])
   await tabs.getByRole('button', { name: 'Cash at Bank' }).focus()
   await page.keyboard.press('Tab')
   await expect(tabs.getByRole('button', { name: 'Balance Sheet' })).toBeFocused()

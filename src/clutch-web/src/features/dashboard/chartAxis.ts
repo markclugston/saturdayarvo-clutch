@@ -3,6 +3,10 @@ import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 /** The plot's smallest pixel height (it grows to fill the screen, see usePlotHeight), and the room above and below its range for level amounts. */
 export const PLOT_HEIGHT = 152
 export const LEVEL_ROOM = 24
+/** Cash at Bank's lower floor, so its two cards fit a maximised 1920×1080 window (068 research R1). */
+export const CASH_PLOT_MIN_HEIGHT = 112
+/** The Properties plots' floor, so two properties fit the same window (068). */
+export const PROPERTIES_PLOT_MIN_HEIGHT = 72
 /** A month is never narrower than its label; 12 fill the plot when there is room. */
 export const MIN_MONTH_WIDTH = 64
 export const MONTH_WIDTH_CLASS = 'shrink-0 basis-[max(calc(100%/12),var(--month-width))]'

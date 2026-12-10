@@ -103,7 +103,9 @@ async function mockApi(page: Page, sheet: Sheet = sample, yen?: Sheet) {
       ] })
     }
     else if (path === '/api/dashboard/cash-at-bank-delta') {
-      await route.fulfill({ json: { charts: [], netPositions: [], assetNetPositions: [] } })
+      await route.fulfill({ json: { charts: [] } })
+    } else if (path === '/api/dashboard/properties') {
+      await route.fulfill({ json: { assets: [] } })
     } else if (path === '/api/balance-sheet') await route.fulfill({ json: response(sheet, yen) })
     else if (path.startsWith('/api/assets/') && path.endsWith('/edits') && route.request().method() === 'POST') {
       const assetId = path.split('/')[3]!
@@ -248,11 +250,14 @@ test('shows the shown lines of the Savings row without a button', async ({ page 
   await expect(savings).toHaveCSS('cursor', 'auto')
 })
 
-test('shows the title, the As of date and boxes equal to the Totals of the cards', async ({ page }) => {
+test('shows the As of date in each box, and boxes equal to the Totals of the cards', async ({ page }) => {
   await mockApi(page)
   await openBalanceSheet(page)
 
-  await expect(page.getByText('As of 30 Nov 2026')).toBeVisible()
+  for (const box of ['net-total-assets', 'net-total-liabilities', 'net-position']) {
+    await expect(page.getByTestId(box).getByText('As of 30 Nov 2026')).toBeVisible()
+  }
+  await expect(page.getByText('As of 30 Nov 2026')).toHaveCount(3)
   for (const [box, card] of [['net-total-assets', 'balance-assets'], ['net-total-liabilities', 'balance-liabilities']] as const) {
     const boxText = (await page.getByTestId(box).locator('dd').first().textContent())!
     await expect(page.getByTestId(card).locator('p span.font-semibold')).toHaveText(boxText)

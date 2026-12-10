@@ -387,8 +387,10 @@ export const AssetNetPositionSchema = z.object({
 
 export const CashAtBankDeltaSchema = z.object({
   charts: z.array(CashDeltaChartSchema),
-  netPositions: z.array(NetPositionSchema),
-  assetNetPositions: z.array(AssetNetPositionSchema),
+})
+
+export const PropertiesSchema = z.object({
+  assets: z.array(AssetNetPositionSchema),
 })
 
 const BalanceSheetLineSchema = z.object({

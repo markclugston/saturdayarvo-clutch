@@ -3,6 +3,7 @@ import { BalanceSheetPage } from '@/features/balance-sheet/BalanceSheetPage'
 import { MortgagesPage } from '@/features/mortgages/MortgagesPage'
 import { CashAtBankTab } from './CashAtBankTab'
 import { DashboardTabs, type DashboardTab } from './DashboardTabs'
+import { PropertiesTab } from './PropertiesTab'
 
 type DashboardPageProps = {
   tab: DashboardTab
@@ -25,6 +26,8 @@ export function DashboardPage({ tab, onSelectTab, userId, onOpenAccount, onOpenA
           <CashAtBankTab />
         ) : tab === 'balance-sheet' ? (
           <BalanceSheetPage onOpenAccount={onOpenAccount} onOpenAsset={onOpenAsset} />
+        ) : tab === 'properties' ? (
+          <PropertiesTab />
         ) : (
           <MortgagesPage userId={userId} />
         )}

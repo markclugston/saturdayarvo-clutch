@@ -9,7 +9,7 @@ describe('DashboardTabs', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Dashboard' })
     expect(Array.from(nav.querySelectorAll('button')).map((button) => button.textContent))
-      .toEqual(['Cash at Bank', 'Balance Sheet', 'Mortgages'])
+      .toEqual(['Cash at Bank', 'Balance Sheet', 'Properties', 'Mortgages'])
   })
 
   it('marks only the selected tab as current', () => {
@@ -17,7 +17,16 @@ describe('DashboardTabs', () => {
 
     expect(screen.getByRole('button', { name: 'Balance Sheet' })).toHaveAttribute('aria-current', 'true')
     expect(screen.getByRole('button', { name: 'Cash at Bank' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', { name: 'Properties' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: 'Mortgages' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('marks Properties as current when it is selected, with a decorative icon', () => {
+    render(<DashboardTabs onSelect={() => {}} selected="properties" />)
+
+    const tab = screen.getByRole('button', { name: 'Properties' })
+    expect(tab).toHaveAttribute('aria-current', 'true')
+    expect(tab.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('selects another tab by click and by keyboard', async () => {
@@ -29,7 +38,7 @@ describe('DashboardTabs', () => {
     await userEvent.keyboard('{Enter}')
 
     expect(onSelect).toHaveBeenNthCalledWith(1, 'balance-sheet')
-    expect(onSelect).toHaveBeenNthCalledWith(2, 'mortgages')
+    expect(onSelect).toHaveBeenNthCalledWith(2, 'properties')
   })
 
   it('reaches every tab with the Tab key', async () => {
@@ -39,6 +48,8 @@ describe('DashboardTabs', () => {
     expect(screen.getByRole('button', { name: 'Cash at Bank' })).toHaveFocus()
     await userEvent.tab()
     expect(screen.getByRole('button', { name: 'Balance Sheet' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Properties' })).toHaveFocus()
     await userEvent.tab()
     expect(screen.getByRole('button', { name: 'Mortgages' })).toHaveFocus()
   })

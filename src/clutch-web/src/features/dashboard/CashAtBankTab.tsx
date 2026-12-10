@@ -1,28 +1,25 @@
-import { Fragment, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
-import type { CashDeltaChart, NetPosition } from '@/lib/api/schemas'
+import type { CashDeltaChart } from '@/lib/api/schemas'
 import { useCashAtBankDelta } from './api'
-import { AssetCard } from './AssetCard'
 import { CashAtBankBalanceChart } from './CashAtBankBalanceChart'
 import { CashAtBankDeltaChart } from './CashAtBankDeltaChart'
+import { CASH_PLOT_MIN_HEIGHT } from './chartAxis'
 import { asOfText } from './monthText'
 import { MonthTotals } from './MonthTotals'
-import { NetPositionCard } from './NetPositionCard'
 import { usePlotHeight } from './usePlotHeight'
 
 const DELTA_TITLE = 'Cash at Bank Delta'
 const BALANCE_TITLE = 'Cash at Bank'
-const NET_TITLE = 'Net Position'
 
 export function CashAtBankTab() {
   const query = useCashAtBankDelta()
   const content = useRef<HTMLDivElement>(null)
   // Each charted currency has two plots to share the screen's height.
   const plots = 2 * (query.data?.charts.filter((chart) => chart.months.length > 0).length ?? 0)
-    + (query.data?.assetNetPositions.filter((asset) => asset.months.length > 0).length ?? 0)
-  const plotHeight = usePlotHeight(content, plots)
+  const plotHeight = usePlotHeight(content, plots, CASH_PLOT_MIN_HEIGHT)
 
   return (
     <div className="space-y-5" ref={content}>
@@ -32,12 +29,7 @@ export function CashAtBankTab() {
           <Button onClick={() => void query.refetch()} type="button" variant="secondary">Retry</Button>
         </div>
       ) : query.data ? (
-        <>
-          <Cards charts={query.data.charts} netPositions={query.data.netPositions} plotHeight={plotHeight} />
-          {query.data.assetNetPositions.map((asset, index) => (
-            <AssetCard asset={asset} key={`${index}:${asset.name}`} plotHeight={plotHeight} />
-          ))}
-        </>
+        <Cards charts={query.data.charts} plotHeight={plotHeight} />
       ) : (
         <p className="text-fg-secondary" role="status">Loading dashboard…</p>
       )}
@@ -45,38 +37,26 @@ export function CashAtBankTab() {
   )
 }
 
-/** Each currency's Net Position card, then its Cash at Bank cards if it has accounts. */
-function Cards({ charts, netPositions, plotHeight }: {
-  charts: CashDeltaChart[]
-  netPositions: NetPosition[]
-  plotHeight: number
-}) {
-  const codes = [...new Set([...charts, ...netPositions].map((item) => item.currencyCode))].sort()
-  if (codes.length === 0) {
-    return (
-      <>
-        <NetPositionCard position={undefined} title={NET_TITLE} />
-        {[BALANCE_TITLE, DELTA_TITLE].map((title) => (
-          <ChartCard key={title} title={title}>
-            <p className="text-fg-secondary">There are no accounts to chart yet.</p>
-          </ChartCard>
-        ))}
-      </>
-    )
+/** Each currency's Cash at Bank cards. */
+function Cards({ charts, plotHeight }: { charts: CashDeltaChart[], plotHeight: number }) {
+  if (charts.length === 0) {
+    return [BALANCE_TITLE, DELTA_TITLE].map((title) => (
+      <ChartCard key={title} title={title}>
+        <p className="text-fg-secondary">There are no accounts to chart yet.</p>
+      </ChartCard>
+    ))
   }
 
-  return codes.map((currencyCode) => {
-    const chart = charts.find((each) => each.currencyCode === currencyCode)
-    return (
-      <Fragment key={currencyCode}>
-        <NetPositionCard
-          position={netPositions.find((each) => each.currencyCode === currencyCode)}
-          title={codes.length > 1 ? `${NET_TITLE} (${currencyCode})` : NET_TITLE}
-        />
-        {chart && <CashCards chart={chart} code={charts.length > 1 ? ` (${currencyCode})` : ''} plotHeight={plotHeight} />}
-      </Fragment>
-    )
-  })
+  return [...charts]
+    .sort((left, right) => left.currencyCode.localeCompare(right.currencyCode))
+    .map((chart) => (
+      <CashCards
+        chart={chart}
+        code={charts.length > 1 ? ` (${chart.currencyCode})` : ''}
+        key={chart.currencyCode}
+        plotHeight={plotHeight}
+      />
+    ))
 }
 
 function CashCards({ chart, code, plotHeight }: { chart: CashDeltaChart, code: string, plotHeight: number }) {

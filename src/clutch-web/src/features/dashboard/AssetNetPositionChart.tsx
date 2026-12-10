@@ -1,13 +1,16 @@
 import { useCallback, useId, useRef, useState, type CSSProperties } from 'react'
 import type { AssetNetPosition } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
-import { amountAxis, LEVEL_ROOM, MIN_MONTH_WIDTH, MONTH_WIDTH_CLASS, PLOT_HEIGHT, signedAmount, tickFormat } from './chartAxis'
+import { amountAxis, MIN_MONTH_WIDTH, MONTH_WIDTH_CLASS, PLOT_HEIGHT, signedAmount, tickFormat } from './chartAxis'
 import { ChartHoverPanel, PanelRow, type ShownPoint } from './ChartHoverPanel'
 import { monthText } from './monthText'
 
 export const NO_TRANSACTIONS_TEXT = "No transactions match this asset's income or expense accounts yet."
 
 /** One point per month at the asset's running net position, newest on the left; 12 fill the plot and older months scroll to the right (058). */
+/** Room above and below the plot for the point marker and the top axis label (068: shorter than the cash charts'). */
+const LEVEL_ROOM = 12
+
 export function AssetNetPositionChart({ asset, plotHeight = PLOT_HEIGHT }: { asset: AssetNetPosition, plotHeight?: number }) {
   const { currencyCode } = asset
   const months = [...asset.months].reverse()
@@ -129,7 +132,7 @@ export function AssetNetPositionChart({ asset, plotHeight = PLOT_HEIGHT }: { ass
                   )}
                   <circle className="fill-primary stroke-card" cx="50%" cy={y} data-part="point" r="5" strokeWidth="1.5" />
                 </svg>
-                <p className="py-1 text-center text-xs text-fg-secondary">{monthText(month.month)}</p>
+                <p className="py-0.5 text-center text-xs text-fg-secondary">{monthText(month.month)}</p>
               </div>
             )
           })}

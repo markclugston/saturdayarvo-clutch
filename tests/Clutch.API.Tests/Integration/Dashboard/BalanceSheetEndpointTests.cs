@@ -178,13 +178,9 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.MethodNotAllowed, delete.StatusCode);
     }
 
-    private sealed record DashboardResponse(List<DashboardPosition> NetPositions);
-
-    private sealed record DashboardPosition(string CurrencyCode, Totals Latest, Totals? Prior);
-
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Each_sheets_latest_and_prior_equal_the_dashboard_net_position_card_to_the_cent()
+    public async Task Each_sheets_latest_and_prior_are_the_month_end_totals_to_the_cent()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var loan = await CreateAccountAsync(client, "Loan");
@@ -197,13 +193,12 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         await CreateAssetAsync(client, "Property", "AUD", (1000.99m, MonthsAgo(2)), (1200.01m, MonthsAgo(1)));
 
         var sheets = (await ReadAsync(client)).Sheets;
-        var cards = (await client.GetFromJsonAsync<DashboardResponse>(
-            $"/api/dashboard/cash-at-bank-delta?asOf={Today:yyyy-MM-dd}"))!.NetPositions;
 
         Assert.Equal(["AUD", "JPY"], sheets.Select(sheet => sheet.CurrencyCode));
-        Assert.Equal(cards.Select(card => card.CurrencyCode), sheets.Select(sheet => sheet.CurrencyCode));
-        Assert.Equal(cards.Select(card => card.Latest), sheets.Select(sheet => sheet.Latest));
-        Assert.Equal(cards.Select(card => card.Prior), sheets.Select(sheet => sheet.Prior));
+        var aud = sheets[0];
+        Assert.Equal(new Totals(MonthsAgo(1).ToString("yyyy-MM"), "1220.16", "613.10", "607.06"), aud.Latest);
+        Assert.Equal(new Totals(MonthsAgo(2).ToString("yyyy-MM"), "1021.14", "500.37", "520.77"), aud.Prior);
+        Assert.Equal(new Totals(MonthsAgo(1).ToString("yyyy-MM"), "5000", "0", "5000"), sheets[1].Latest);
     }
 
     [Fact]

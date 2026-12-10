@@ -101,6 +101,7 @@ public static class DependencyInjection
         services.AddScoped<AvailableBalanceService>();
         services.AddScoped<MonthEndData>();
         services.AddScoped<CashAtBankDeltaService>();
+        services.AddScoped<PropertiesService>();
         services.AddScoped<BalanceSheetService>();
         services.AddScoped<IImportAttemptLimiter, ImportAttemptLimiter>();
         services.AddHostedService<ImportReviewCleanupService>();

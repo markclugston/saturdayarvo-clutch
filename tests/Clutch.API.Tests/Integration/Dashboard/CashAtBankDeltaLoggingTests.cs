@@ -39,8 +39,8 @@ public sealed class CashAtBankDeltaLoggingTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         var logs = provider.Entries.Where(entry => entry.Category.Contains("CashAtBankDeltaService")).ToList();
         Assert.Equal(2, logs.Count);
-        Assert.Contains(logs, entry => entry.Text.Contains("NetPositionCount=1"));
-        Assert.Contains(logs, entry => entry.Text.Contains("AssetChartCount=1"));
+        Assert.Contains(logs, entry => entry.Text.Contains("ChartCount=1"));
+        Assert.DoesNotContain(logs, entry => entry.Text.Contains("NetPositionCount") || entry.Text.Contains("AssetChartCount"));
         Assert.All(provider.Entries, entry =>
         {
             Assert.DoesNotContain("7654321", entry.Text);

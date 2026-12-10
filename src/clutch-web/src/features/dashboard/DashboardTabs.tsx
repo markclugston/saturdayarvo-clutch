@@ -1,10 +1,11 @@
-import { DollarSign, Landmark, Scale } from 'lucide-react'
+import { DollarSign, Gem, Landmark, Scale } from 'lucide-react'
 
-export type DashboardTab = 'cash-at-bank' | 'balance-sheet' | 'mortgages'
+export type DashboardTab = 'cash-at-bank' | 'balance-sheet' | 'properties' | 'mortgages'
 
 const TABS: { value: DashboardTab, label: string, icon: typeof Scale }[] = [
   { value: 'cash-at-bank', label: 'Cash at Bank', icon: DollarSign },
   { value: 'balance-sheet', label: 'Balance Sheet', icon: Scale },
+  { value: 'properties', label: 'Properties', icon: Gem },
   { value: 'mortgages', label: 'Mortgages', icon: Landmark },
 ]
 

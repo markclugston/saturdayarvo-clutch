@@ -2,7 +2,7 @@ import { ChartColumn, CreditCard, Gem, type LucideIcon } from 'lucide-react'
 import type { NetPosition } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { ChangeBadge } from './ChangeBadge'
-import { monthText } from './monthText'
+import { asOfText, monthText } from './monthText'
 import { netPositionChange, type GoodWhen } from './netPositionChange'
 
 type Box = {
@@ -67,6 +67,7 @@ function PositionBox({ box, position }: { box: Box, position: NetPosition }) {
         <div className="min-w-0">
           <dt className="text-xs font-medium">{box.label}</dt>
           <dd className="text-2xl font-semibold break-words tabular-nums">{formatCurrencyAmount(latest[box.amount], currencyCode)}</dd>
+          <dd className="text-xs text-fg-secondary">{asOfText(latest.month)}</dd>
         </div>
         {prior && movement && (
           <div>

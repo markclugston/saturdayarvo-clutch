@@ -10,6 +10,14 @@ import type { DashboardTab } from './DashboardTabs'
 const crash = { current: false }
 
 vi.mock('./CashAtBankTab', () => ({ CashAtBankTab: () => <p>Cash at Bank content</p> }))
+const propertiesState = { fail: false }
+
+vi.mock('./PropertiesTab', () => ({
+  PropertiesTab: () => {
+    if (propertiesState.fail) throw new Error('properties boom')
+    return <p>Properties content</p>
+  },
+}))
 vi.mock('@/features/balance-sheet/BalanceSheetPage', () => ({
   BalanceSheetPage: () => {
     if (crash.current) throw new Error('boom')
@@ -64,9 +72,44 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Balance Sheet content')).toBeInTheDocument()
     expect(screen.queryByText('Cash at Bank content')).not.toBeInTheDocument()
 
+    await userEvent.click(screen.getByRole('button', { name: 'Properties' }))
+    expect(screen.getByText('Properties content')).toBeInTheDocument()
+    expect(screen.queryByText('Balance Sheet content')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+
     await userEvent.click(screen.getByRole('button', { name: 'Mortgages' }))
     expect(screen.getByText('Mortgages content for user-1')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  })
+
+  it('reaches Properties in one selection from any tab', async () => {
+    renderWithQueryClient(<Harness />)
+
+    for (const from of ['Cash at Bank', 'Balance Sheet', 'Mortgages']) {
+      await userEvent.click(screen.getByRole('button', { name: from }))
+      await userEvent.click(screen.getByRole('button', { name: 'Properties' }))
+      expect(screen.getByText('Properties content')).toBeInTheDocument()
+    }
+  })
+
+  it('leaves the other tab showing when the Properties tab fails, and the reverse', async () => {
+    propertiesState.fail = true
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      renderWithQueryClient(<Harness initial="properties" />)
+      expect(screen.getByText(/could not be displayed/)).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Cash at Bank' }))
+      expect(screen.getByText('Cash at Bank content')).toBeInTheDocument()
+      expect(screen.queryByText(/could not be displayed/)).not.toBeInTheDocument()
+
+      propertiesState.fail = false
+      await userEvent.click(screen.getByRole('button', { name: 'Properties' }))
+      expect(screen.getByText('Properties content')).toBeInTheDocument()
+    } finally {
+      propertiesState.fail = false
+      vi.restoreAllMocks()
+    }
   })
 
   it('keeps a tab\'s error in that tab and clears it on change', async () => {
