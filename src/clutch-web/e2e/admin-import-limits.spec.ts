@@ -76,7 +76,9 @@ test.describe('administrator import limits', () => {
       await expect(save).toBeDisabled()
       await expect(rowLimit).toHaveValue(grouped(originalLimit))
       await page.getByRole('button', { name: 'Back to the Application' }).click()
-      await expect(page.locator('main h1')).not.toBeFocused()
+      // 067: the Dashboard has no page heading; returning to it moves focus to nothing on the page.
+      await expect(page.getByRole('navigation', { name: 'Dashboard' })).toBeVisible()
+      await expect(page.locator('main :focus')).toHaveCount(0)
     })
   })
 

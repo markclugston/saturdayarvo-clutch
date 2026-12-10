@@ -23,6 +23,8 @@ async function registerAndSignIn(context: BrowserContext, email: string) {
 }
 
 async function openMortgages(page: Page) {
+  // 067: Mortgages is a Dashboard tab, so the Dashboard is opened first.
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
   await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' }).click()
   await page.mouse.move(700, 500)
   await expect(page.getByRole('heading', { name: 'Details' })).toBeVisible()
