@@ -67,7 +67,8 @@ function PositionBox({ box, position }: { box: Box, position: NetPosition }) {
         <div className="min-w-0">
           <dt className="text-xs font-medium">{box.label}</dt>
           <dd className="text-2xl font-semibold break-words tabular-nums">{formatCurrencyAmount(latest[box.amount], currencyCode)}</dd>
-          <dd className="text-xs text-fg-secondary">{asOfText(latest.month)}</dd>
+          {/* Full text colour: secondary text is under 4.5:1 on the Dark Net Position tint. */}
+          <dd className="text-xs">{asOfText(latest.month)}</dd>
         </div>
         {prior && movement && (
           <div>
