@@ -2,7 +2,7 @@ import { useCallback, useId, useRef, useState, type CSSProperties } from 'react'
 import type { AssetNetPosition } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import { amountAxis, LEVEL_ROOM, MIN_MONTH_WIDTH, MONTH_WIDTH_CLASS, PLOT_HEIGHT, signedAmount, tickFormat } from './chartAxis'
-import { ChartHoverPanel, type ShownPoint } from './ChartHoverPanel'
+import { ChartHoverPanel, PanelRow, type ShownPoint } from './ChartHoverPanel'
 import { monthText } from './monthText'
 
 export const NO_TRANSACTIONS_TEXT = "No transactions match this asset's income or expense accounts yet."
@@ -145,15 +145,6 @@ export function AssetNetPositionChart({ asset, plotHeight = PLOT_HEIGHT }: { ass
           </dl>
         </ChartHoverPanel>
       )}
-    </div>
-  )
-}
-
-function PanelRow({ label, value }: { label: string, value: string }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-fg-secondary">{label}</dt>
-      <dd>{value}</dd>
     </div>
   )
 }

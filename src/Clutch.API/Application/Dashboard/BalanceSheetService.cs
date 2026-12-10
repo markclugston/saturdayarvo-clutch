@@ -17,7 +17,11 @@ public sealed record BalanceSheetItem(
 
 public sealed record BalanceSheetLineItem(string Kind, Guid? Id, string Name, string Amount);
 
-public sealed record BalanceSheetTrendItem(string Month, string? NetPosition);
+public sealed record BalanceSheetTrendItem(
+    string Month,
+    string? TotalAssets,
+    string? TotalLiabilities,
+    string? NetPosition);
 
 // Logs carry counts and status codes only: amounts, names and descriptions are financial data.
 public sealed class BalanceSheetService(
@@ -98,6 +102,8 @@ public sealed class BalanceSheetService(
             sheet.Trend
                 .Select((position, index) => new BalanceSheetTrendItem(
                     MonthText(firstTrendMonth.AddMonths(index)),
+                    position is null ? null : amount(position.TotalAssets),
+                    position is null ? null : amount(position.TotalLiabilities),
                     position is null ? null : amount(position.Net)))
                 .ToList());
     }

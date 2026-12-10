@@ -407,8 +407,14 @@ const BalanceSheetCurrencySchema = NetPositionSchema.extend({
   liabilities: z.array(BalanceSheetLineSchema),
   trend: z.array(z.object({
     month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
+    totalAssets: SignedAmountSchema.nullable(),
+    totalLiabilities: SignedAmountSchema.nullable(),
     netPosition: SignedAmountSchema.nullable(),
-  })).min(13),
+  }).refine(
+    (item) => (item.totalAssets === null) === (item.netPosition === null)
+      && (item.totalLiabilities === null) === (item.netPosition === null),
+    { message: 'A month has all three totals or none.', path: ['netPosition'] },
+  )).min(13),
 })
 
 export const BalanceSheetSchema = z.object({

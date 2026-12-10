@@ -49,7 +49,22 @@ function currencySheet(currencyCode: string, sheet: Sheet, decimals: number) {
     prior: sheet.prior ? totals('2026-10', assets + 5262.67, liabilities + 1000) : null,
     assets: sheet.assets,
     liabilities: sheet.liabilities,
-    trend: MONTHS.map((month, index) => ({ month, netPosition: sheet.trend[index] ?? null })),
+    // The newest month carries the boxes' totals (066); earlier months owe a tenth of their Net Position, at least 1.
+    trend: MONTHS.map((month, index) => {
+      const net = sheet.trend[index] ?? null
+      if (net === null) return { month, totalAssets: null, totalLiabilities: null, netPosition: null }
+      if (index === MONTHS.length - 1) {
+        const { totalAssets, totalLiabilities, netPosition } = totals(month, assets, liabilities)
+        return { month, totalAssets, totalLiabilities, netPosition }
+      }
+      const owed = Math.max(1, Math.round(Number(net) / 10))
+      return {
+        month,
+        totalAssets: (Number(net) + owed).toFixed(decimals),
+        totalLiabilities: owed.toFixed(decimals),
+        netPosition: Number(net).toFixed(decimals),
+      }
+    }),
   }
 }
 
@@ -282,6 +297,94 @@ test('plots a trend point per month with data and breaks the line before the fir
   await expect(trend.getByRole('img', { name: /^Net Position from Nov 2025 to Nov 2026, latest/ })).toBeVisible()
 })
 
+const panelFigures = async (page: Page) =>
+  page.getByRole('tooltip').locator('dd').allTextContents()
+
+const boxFigures = async (page: Page) => Promise.all(
+  ['net-total-assets', 'net-total-liabilities', 'net-position'].map(
+    async (box) => (await page.getByTestId(box).locator('dd').first().textContent())!,
+  ),
+)
+
+test('hovering the Nov 2026 point shows a panel equal to the three boxes, and an earlier month its own figures', async ({ page }) => {
+  await mockApi(page)
+  await openBalanceSheet(page)
+  const months = page.getByTestId('net-position-trend').locator('[data-part="month"]')
+
+  await months.first().hover()
+  const panel = page.getByRole('tooltip')
+  await expect(panel).toContainText('Nov 2026')
+  expect(await panelFigures(page)).toEqual(await boxFigures(page))
+  await expect(panel.locator('dt')).toHaveText(['Total Assets', 'Total Liabilities', 'Net Position'])
+
+  await months.nth(5).hover()
+  await expect(panel).toContainText('Jun 2026')
+  expect(await panelFigures(page)).not.toEqual(await boxFigures(page))
+})
+
+test('Tab to a month shows its panel, Escape closes it, and leaving the chart closes a hover panel', async ({ page }) => {
+  await mockApi(page)
+  await openBalanceSheet(page)
+  const trend = page.getByTestId('net-position-trend')
+
+  await trend.locator('[data-part="month"]').first().focus()
+  await expect(page.getByRole('tooltip')).toContainText('Nov 2026')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+
+  await trend.locator('[data-part="month"]').nth(2).hover()
+  await expect(page.getByRole('tooltip')).toBeVisible()
+  await page.mouse.move(5, 5)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+})
+
+test('a month before the first data has no tab stop and no panel', async ({ page }) => {
+  await mockApi(page, { ...sample, trend: fullTrend.map((value, index) => (index < 3 ? null : value)) })
+  await openBalanceSheet(page)
+  const months = page.getByTestId('net-position-trend').locator('[data-part="month"]')
+
+  await expect(months.locator('xpath=self::*[@tabindex]')).toHaveCount(10)
+  await months.last().hover({ force: true })
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+})
+
+test('the panel covers its point and stays inside the chart at the edges and when scrolled narrow', async ({ page }) => {
+  const trend = page.getByTestId('net-position-trend')
+  const inside = async (index: number) => {
+    // Scrolled into view first: a scroll closes a hover panel, and hovering can scroll.
+    await trend.locator('[data-part="month"]').nth(index).scrollIntoViewIfNeeded()
+    await page.waitForTimeout(100)
+    await trend.locator('[data-part="month"]').nth(index).hover()
+    await expect(page.getByRole('tooltip')).toBeVisible()
+    // Measured after the hover, which may scroll the page.
+    const frame = (await trend.locator('[data-part="amount-axis"]').evaluate((axis) => {
+      const box = axis.parentElement!.getBoundingClientRect()
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
+    }))
+    const panel = (await page.getByRole('tooltip').boundingBox())!
+    expect(panel.x).toBeGreaterThanOrEqual(frame.left - 1)
+    expect(panel.x + panel.width).toBeLessThanOrEqual(frame.right + 1)
+    expect(panel.y).toBeGreaterThanOrEqual(frame.top - 1)
+    expect(panel.y + panel.height).toBeLessThanOrEqual(frame.bottom + 1)
+    return panel
+  }
+
+  await mockApi(page, { ...sample, trend: ['1000000.00', ...Array.from({ length: 11 }, () => '2000000.00'), '3000000.00'] })
+  await openBalanceSheet(page)
+  for (const index of [0, 12, 1, 11]) {
+    const panel = await inside(index)
+    const point = (await trend.locator('[data-part="point"]').nth(index).boundingBox())!
+    expect(panel.x).toBeLessThanOrEqual(point.x + point.width / 2)
+    expect(panel.x + panel.width).toBeGreaterThanOrEqual(point.x + point.width / 2)
+    expect(panel.y).toBeLessThanOrEqual(point.y + point.height / 2)
+    expect(panel.y + panel.height).toBeGreaterThanOrEqual(point.y + point.height / 2)
+  }
+
+  await page.setViewportSize({ width: 600, height: 900 })
+  await trend.getByRole('region', { name: 'Net Position Trend Chart' }).evaluate((region) => { region.scrollLeft = region.scrollWidth })
+  await inside(12)
+})
+
 const many = (count: number, kind: string, name: string, top: number) =>
   Array.from({ length: count }, (_, index) => ({ kind, id: lineId(index + 100), name: `${name} ${index + 1}`, amount: `${top - index * 100}.00` }))
 
@@ -359,7 +462,9 @@ for (const mode of ['Light', 'Dark'] as const) {
     await openBalanceSheet(page)
     await page.getByRole('combobox', { name: 'Theme' }).selectOption(mode)
     await expect(page.locator('html')).toHaveClass(mode === 'Dark' ? /dark/ : /^(?!.*dark)/)
-    await page.mouse.move(600, 400)
+    // With a trend panel open, so its contrast is checked too (066).
+    await page.getByTestId('net-position-trend').locator('[data-part="month"]').nth(3).hover()
+    await expect(page.getByRole('tooltip')).toBeVisible()
 
     const accessibility = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

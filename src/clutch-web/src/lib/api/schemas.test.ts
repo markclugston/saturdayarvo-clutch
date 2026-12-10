@@ -487,9 +487,51 @@ describe('CashAtBankDeltaSchema', () => {
   })
 })
 
+describe('BalanceSheetSchema trend totals', () => {
+  const trendWith = (last: Record<string, unknown>) => ({
+    month: '2026-11',
+    sheets: [{
+      currencyCode: 'AUD',
+      latest: { month: '2026-11', totalAssets: '3.00', totalLiabilities: '1.00', netPosition: '2.00' },
+      prior: null,
+      assets: [],
+      liabilities: [],
+      trend: [
+        ...Array.from({ length: 12 }, (_, index) => ({
+          month: `2025-${String(index + 1).padStart(2, '0')}`,
+          totalAssets: null,
+          totalLiabilities: null,
+          netPosition: null,
+        })),
+        { month: '2026-11', totalAssets: '3.00', totalLiabilities: '1.00', netPosition: '2.00', ...last },
+      ],
+    }],
+  })
+
+  it('accepts a month with all three totals and a month with none', () => {
+    expect(BalanceSheetSchema.safeParse(trendWith({})).success).toBe(true)
+  })
+
+  it.each([
+    ['assets missing', { totalAssets: undefined }],
+    ['liabilities missing', { totalLiabilities: undefined }],
+    ['assets null with the others present', { totalAssets: null }],
+    ['liabilities null with the others present', { totalLiabilities: null }],
+    ['net null with the others present', { netPosition: null }],
+    ['assets that are not an amount', { totalAssets: 'abc' }],
+  ])('rejects %s', (_, changes) => {
+    expect(BalanceSheetSchema.safeParse(trendWith(changes)).success).toBe(false)
+  })
+})
+
 describe('BalanceSheetSchema line ids', () => {
   const ID = '00000000-0000-4000-8000-000000000011'
-  const trend = Array.from({ length: 13 }, (_, index) => ({ month: `2025-${String((index % 12) + 1).padStart(2, '0')}`, netPosition: null }))
+  const trend = Array.from({ length: 13 }, (_, index) => ({
+    month: `2025-${String((index % 12) + 1).padStart(2, '0')}`,
+    totalAssets: null,
+    totalLiabilities: null,
+    netPosition: null,
+  }))
   const totals = { month: '2026-11', totalAssets: '1.00', totalLiabilities: '0.00', netPosition: '1.00' }
   const sheet = (assets: unknown[]) => ({
     month: '2026-11',

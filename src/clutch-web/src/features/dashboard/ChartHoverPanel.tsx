@@ -16,6 +16,16 @@ type Props = {
   children: ReactNode
 }
 
+/** One labelled figure in a panel's list. */
+export function PanelRow({ label, value }: { label: string, value: string }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="text-fg-secondary">{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  )
+}
+
 /** The tooltip over one month's point, shared by the dashboard line charts (048). Escape closes it. */
 export function ChartHoverPanel({ id, frame, scroller, shown, y, onDismiss, children }: Props) {
   const panel = useRef<HTMLDivElement>(null)

@@ -9,7 +9,19 @@ const totals = (month: string, totalAssets: string, totalLiabilities: string, ne
 export function trendOf(values: (string | null)[]): BalanceSheetCurrency['trend'] {
   return values.map((netPosition, index) => {
     const months = 2026 * 12 + 10 - (values.length - 1 - index)
-    return { month: `${Math.floor(months / 12)}-${String((months % 12) + 1).padStart(2, '0')}`, netPosition }
+    const month = `${Math.floor(months / 12)}-${String((months % 12) + 1).padStart(2, '0')}`
+    if (netPosition === null) {
+      return { month, totalAssets: null, totalLiabilities: null, netPosition }
+    }
+    // Liabilities are a tenth of the net position (at least 1.00), so the totals add up to it.
+    const liabilities = Math.max(1, Math.round(Math.abs(Number(netPosition)) / 10))
+    const decimals = netPosition.split('.')[1]?.length ?? 0
+    return {
+      month,
+      totalAssets: (Number(netPosition) + liabilities).toFixed(decimals),
+      totalLiabilities: liabilities.toFixed(decimals),
+      netPosition,
+    }
   })
 }
 

@@ -29,7 +29,11 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
 
     private sealed record Line(string Kind, Guid? Id, string Name, string Amount);
 
-    private sealed record TrendPoint([property: JsonPropertyName("month")] string Name, string? NetPosition);
+    private sealed record TrendPoint(
+        [property: JsonPropertyName("month")] string Name,
+        string? TotalAssets,
+        string? TotalLiabilities,
+        string? NetPosition);
 
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -134,8 +138,26 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         var savings = sheet.GetProperty("assets").EnumerateArray().Single(line => line.GetProperty("kind").GetString() == "savings");
         Assert.Equal(JsonValueKind.Null, savings.GetProperty("id").ValueKind);
         Assert.Equal(
-            ["month", "netPosition"],
+            ["month", "totalAssets", "totalLiabilities", "netPosition"],
             sheet.GetProperty("trend")[0].EnumerateObject().Select(property => property.Name));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_trend_month_with_no_liabilities_sends_zero_and_another_users_data_never_appears()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        using var other = await SignedInClientAsync(fixture.Factory);
+        var foreign = await CreateAccountAsync(other, "Theirs");
+        await SeedTransactionAsync(fixture, foreign, MonthsAgo(1), -999m);
+        var own = await CreateAccountAsync(client, "Mine");
+        await SeedTransactionAsync(fixture, own, MonthsAgo(1), 5m);
+
+        var sheet = Assert.Single((await ReadAsync(client)).Sheets);
+
+        Assert.Equal("5.00", sheet.Trend[^1].TotalAssets);
+        Assert.Equal("0.00", sheet.Trend[^1].TotalLiabilities);
+        Assert.Equal("5.00", sheet.Trend[^1].NetPosition);
     }
 
     [Fact]
@@ -200,6 +222,15 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         Assert.Equal(sheet.Latest.TotalAssets, sheet.Assets.Sum(line => decimal.Parse(line.Amount)).ToString("F2"));
         Assert.Equal(sheet.Latest.TotalLiabilities, sheet.Liabilities.Sum(line => decimal.Parse(line.Amount)).ToString("F2"));
         Assert.Equal(sheet.Latest.NetPosition, sheet.Trend[^1].NetPosition);
+        Assert.Equal(sheet.Latest.TotalAssets, sheet.Trend[^1].TotalAssets);
+        Assert.Equal(sheet.Latest.TotalLiabilities, sheet.Trend[^1].TotalLiabilities);
+        Assert.Null(sheet.Trend[0].TotalAssets);
+        Assert.Null(sheet.Trend[0].TotalLiabilities);
+        Assert.All(
+            sheet.Trend.Where(point => point.NetPosition is not null),
+            point => Assert.Equal(
+                decimal.Parse(point.NetPosition!),
+                decimal.Parse(point.TotalAssets!) - decimal.Parse(point.TotalLiabilities!)));
         Assert.Equal(MonthsAgo(1).ToString("yyyy-MM"), sheet.Trend[^1].Name);
         Assert.Equal(MonthsAgo(13).ToString("yyyy-MM"), sheet.Trend[0].Name);
         Assert.Null(sheet.Trend[0].NetPosition);

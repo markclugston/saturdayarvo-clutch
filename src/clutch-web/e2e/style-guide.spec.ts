@@ -296,10 +296,15 @@ const netPositionMocks = {
 }
 
 // 064: the Balance Sheet, with its lines, trend and allocation.
-const balanceTrend = Array.from({ length: 13 }, (_, index) => ({
-  month: `${index < 2 ? 2025 : 2026}-${String(((index + 10) % 12) + 1).padStart(2, '0')}`,
-  netPosition: index < 2 ? null : `${1_700_000 + index * 65_000}.00`,
-}))
+const balanceTrend = Array.from({ length: 13 }, (_, index) => {
+  const net = 1_700_000 + index * 65_000
+  return {
+    month: `${index < 2 ? 2025 : 2026}-${String(((index + 10) % 12) + 1).padStart(2, '0')}`,
+    totalAssets: index < 2 ? null : `${net + 1_250_000}.00`,
+    totalLiabilities: index < 2 ? null : '1250000.00',
+    netPosition: index < 2 ? null : `${net}.00`,
+  }
+})
 const balanceSheetOf = (assets: unknown[], liabilities: unknown[]) => ({
   month: '2026-11',
   sheets: [{
@@ -337,7 +342,7 @@ const emptyBalanceSheet = {
   sheets: [{ ...balanceSheetOf([], []).sheets[0]!,
     latest: { month: '2026-11', totalAssets: '0.00', totalLiabilities: '0.00', netPosition: '0.00' },
     prior: null,
-    trend: balanceTrend.map((point) => ({ ...point, netPosition: null })) }],
+    trend: balanceTrend.map((point) => ({ ...point, totalAssets: null, totalLiabilities: null, netPosition: null })) }],
 }
 
 type Mock = {
@@ -1090,6 +1095,18 @@ const states: StateDef[] = [
       await page.keyboard.press('Tab')
       await expect(button).toBeFocused()
       await expect(button).toHaveCSS('outline-style', 'solid')
+    },
+  },
+  // 066: the Net Position Trend's panel open over its newest month.
+  {
+    name: 'balance-sheet-trend-hover', mock: signedIn,
+    reach: async (page) => {
+      await openBalanceSheet(page)
+      await page.getByTestId('net-position-trend').locator('[data-part="month"]').first().hover()
+      const panel = page.getByRole('tooltip')
+      await expect(panel).toContainText('Total Assets')
+      await expect(panel).toContainText('Total Liabilities')
+      await expect(panel).toContainText('Net Position')
     },
   },
   {

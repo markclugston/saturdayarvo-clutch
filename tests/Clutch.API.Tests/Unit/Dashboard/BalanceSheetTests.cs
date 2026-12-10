@@ -295,6 +295,35 @@ public sealed class BalanceSheetTests
     }
 
     [Fact]
+    public void Each_trend_month_carries_its_three_totals_and_the_latest_equals_the_boxes()
+    {
+        var sheet = Assert.Single(Calculate(
+            [Account(First, "Loan"), Account(Second, "Everyday")],
+            [Balance(First, 3, 31, -500m), Balance(Second, 3, 31, 40m), Balance(First, 4, 30, -700m), Balance(Second, 4, 30, 90m)],
+            assets: [Asset(House, "Property")],
+            valuations: [Valuation(House, 3, 15, 1_000m), Valuation(House, 4, 30, 1_100m)]));
+
+        Assert.Equal(1_040m, sheet.Trend[11]!.TotalAssets);
+        Assert.Equal(500m, sheet.Trend[11]!.TotalLiabilities);
+        Assert.Equal(540m, sheet.Trend[11]!.Net);
+        Assert.Equal(sheet.Prior, sheet.Trend[11]);
+        Assert.Equal(sheet.Latest, sheet.Trend[12]);
+        Assert.All(
+            sheet.Trend.OfType<MonthEndNetPosition>(),
+            month => Assert.Equal(month.Net, month.TotalAssets - month.TotalLiabilities));
+    }
+
+    [Fact]
+    public void A_trend_month_with_no_liabilities_has_zero_liabilities_not_null()
+    {
+        var sheet = Assert.Single(Calculate([Account(First)], [Balance(First, 1, 20, 40m)]));
+
+        Assert.All(sheet.Trend.Take(9), month => Assert.Null(month));
+        Assert.Equal(0m, sheet.Trend[9]!.TotalLiabilities);
+        Assert.Equal(40m, sheet.Trend[9]!.TotalAssets);
+    }
+
+    [Fact]
     public void With_no_data_one_empty_sheet_in_aud_is_returned()
     {
         var sheet = Assert.Single(Calculate());
