@@ -28,7 +28,8 @@ describe('BalanceSheetPage', () => {
       vi.useRealTimers()
     }
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Balance Sheet' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Loading Balance Sheet…')
     expect(vi.mocked(apiRequest).mock.calls[0]?.[0]).toBe('/api/balance-sheet?asOf=2026-01-05')
   })

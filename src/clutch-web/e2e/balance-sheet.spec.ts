@@ -125,33 +125,31 @@ async function mockApi(page: Page, sheet: Sheet = sample, yen?: Sheet) {
 
 async function openBalanceSheet(page: Page) {
   await page.goto('/')
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' }).click()
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toBeVisible()
   await page.mouse.move(600, 400)
 }
 
-test('lists Balance Sheet between Dashboard and Accounts, and marks it current when open', async ({ page }) => {
+test('shows Balance Sheet as a Dashboard tab, with Dashboard current in the navigation', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')
-  const nav = page.getByRole('navigation', { name: 'Primary' })
-  const dashboard = nav.getByRole('button', { name: 'Dashboard' })
-  const balanceSheet = nav.getByRole('button', { name: 'Balance Sheet' })
-  const accounts = nav.getByRole('button', { name: 'Accounts' })
+  const dashboard = page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' })
+  const balanceSheet = page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' })
   await expect(dashboard).toHaveAttribute('aria-current', 'page')
-  const [above, middle, below] = [await dashboard.boundingBox(), await balanceSheet.boundingBox(), await accounts.boundingBox()]
-  expect(above!.y + above!.height).toBeLessThanOrEqual(middle!.y)
-  expect(middle!.y + middle!.height).toBeLessThanOrEqual(below!.y)
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' })).toHaveCount(0)
 
   await balanceSheet.click()
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
-  await expect(balanceSheet).toHaveAttribute('aria-current', 'page')
-  await expect(dashboard).not.toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Dashboard' })).toBeVisible()
+  await expect(balanceSheet).toHaveAttribute('aria-current', 'true')
+  await expect(dashboard).toHaveAttribute('aria-current', 'page')
 })
 
 // 065: the lines with an asset or account open it.
 const assetsNav = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Assets' })
-const balanceSheetNav = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' })
+const balanceSheetNav = (page: Page) => page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' })
+const dashboardNav = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' })
 const accountsNav = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts' })
 
 test('opens an asset from its row at /assets/{id} with Assets current, and Back returns to the Balance Sheet', async ({ page }) => {
@@ -163,12 +161,13 @@ test('opens an asset from its row at /assets/{id} with Assets current, and Back 
   await expect(page).toHaveURL(`/assets/${lineId(11)}`)
   await expect(page.getByLabel('Name')).toHaveValue('Property')
   await expect(assetsNav(page)).toHaveAttribute('aria-current', 'page')
-  await expect(balanceSheetNav(page)).not.toHaveAttribute('aria-current', 'page')
+  await expect(dashboardNav(page)).not.toHaveAttribute('aria-current', 'page')
 
   await page.goBack()
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
-  await expect(balanceSheetNav(page)).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toBeVisible()
+  await expect(balanceSheetNav(page)).toHaveAttribute('aria-current', 'true')
+  await expect(dashboardNav(page)).toHaveAttribute('aria-current', 'page')
   await expect(assetsNav(page)).not.toHaveAttribute('aria-current', 'page')
 })
 
@@ -179,8 +178,8 @@ test('opens an account from its liability row with Accounts current', async ({ p
   await page.getByTestId('balance-liabilities').getByRole('button', { name: 'Home Loan Offset' }).click()
 
   await expect(accountsNav(page)).toHaveAttribute('aria-current', 'page')
-  await expect(balanceSheetNav(page)).not.toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toHaveCount(0)
+  await expect(dashboardNav(page)).not.toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toHaveCount(0)
   await expect(page).toHaveURL(/\/$/)
 })
 
@@ -205,7 +204,7 @@ test('opens the asset and account lines of a second currency', async ({ page }) 
   await yenLiabilities.getByRole('button', { name: 'Yen Card' }).click()
 
   await expect(accountsNav(page)).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toHaveCount(0)
 })
 
 test('opens once from Enter on a row button', async ({ page }) => {
@@ -235,7 +234,7 @@ test('gives Savings and Other no button, pointer or action', async ({ page }) =>
   await expect(other.getByRole('button')).toHaveCount(0)
   await expect(other).toHaveCSS('cursor', 'auto')
   await other.click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
   await expect(assets.getByRole('button', { name: 'Holding 1' }).locator('xpath=ancestor::tr')).toHaveCSS('cursor', 'pointer')
 })

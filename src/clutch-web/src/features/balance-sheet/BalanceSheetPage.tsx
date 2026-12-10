@@ -1,6 +1,5 @@
 import { CardDescription, CardTitle } from '@/components/ui/card'
 import { ListLoadError, ListLoading } from '@/components/ui/list'
-import { PageHeading } from '@/components/ui/page-heading'
 import { asOfText } from '@/features/dashboard/monthText'
 import { PositionBoxes } from '@/features/dashboard/PositionBoxes'
 import type { BalanceSheetCurrency } from '@/lib/api/schemas'
@@ -22,11 +21,8 @@ export function BalanceSheetPage({ onOpenAsset, onOpenAccount }: BalanceSheetPag
   const sheets = query.data?.sheets
 
   return (
-    <section aria-labelledby="balance-sheet-heading" className="space-y-4" data-testid="balance-sheet-page">
-      <div>
-        <PageHeading id="balance-sheet-heading">Balance Sheet</PageHeading>
-        {query.data && !query.isError && <CardDescription>{asOfText(query.data.month)}</CardDescription>}
-      </div>
+    <section aria-label="Balance Sheet" className="space-y-4" data-testid="balance-sheet-page">
+      {query.data && !query.isError && <CardDescription>{asOfText(query.data.month)}</CardDescription>}
       {query.isError && !query.isFetching ? (
         <ListLoadError onRetry={() => void query.refetch()}>
           Unable to load the Balance Sheet. Please try again.

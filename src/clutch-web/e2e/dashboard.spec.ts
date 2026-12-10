@@ -421,3 +421,16 @@ test('an asset gets a card only once it has both an income and an expense accoun
   await openDashboard()
   await expect(heading).toHaveCount(0)
 })
+
+test('opens on the Cash at Bank tab of the Dashboard tab strip (067)', async ({ page }) => {
+  const api = page.context().request
+  const credentials = { email: `dashboard-tabs-${randomUUID()}@example.test`, password: testPassword }
+  expect((await api.post('/api/security/register', { headers: await csrfHeaders(api), data: credentials })).status()).toBe(201)
+  expect((await api.post('/api/security/login', { headers: await csrfHeaders(api), data: credentials })).status()).toBe(204)
+
+  await page.goto('/')
+
+  const tabs = page.getByRole('navigation', { name: 'Dashboard' })
+  await expect(tabs.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('heading', { level: 2, name: 'Net Position' })).toBeVisible()
+})

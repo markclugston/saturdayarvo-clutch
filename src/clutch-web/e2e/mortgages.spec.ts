@@ -23,7 +23,7 @@ async function registerAndSignIn(context: BrowserContext, email: string) {
 }
 
 async function openMortgages(page: Page) {
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Mortgages' }).click()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' }).click()
   await page.mouse.move(700, 500)
   await expect(page.getByRole('heading', { name: 'Details' })).toBeVisible()
 }
@@ -337,6 +337,17 @@ test('mortgages journey: add, reload, sign out and in, switch, rename, guard and
     await tab(page, 'Home loan').click()
     await page.getByRole('dialog', { name: 'Discard Unsaved Changes?' }).getByRole('button', { name: 'Discard Changes' }).click()
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Home loan')
+
+    // A Dashboard tab change asks too (067).
+    await page.getByLabel('Name', { exact: true }).fill('Edited again')
+    await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Cash at Bank' }).click()
+    await expect(discard).toBeVisible()
+    await discard.getByRole('button', { name: 'Stay on This Page' }).click()
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Edited again')
+    await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Cash at Bank' }).click()
+    await discard.getByRole('button', { name: 'Discard Changes' }).click()
+    await expect(page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
+    await openMortgages(page)
 
     // Delete (from the Details header): cancel, then confirm.
     await tab(page, 'Shed').click()

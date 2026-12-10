@@ -2,7 +2,6 @@ import { Fragment, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
-import { PageHeading } from '@/components/ui/page-heading'
 import type { CashDeltaChart, NetPosition } from '@/lib/api/schemas'
 import { useCashAtBankDelta } from './api'
 import { AssetCard } from './AssetCard'
@@ -17,17 +16,16 @@ const DELTA_TITLE = 'Cash at Bank Delta'
 const BALANCE_TITLE = 'Cash at Bank'
 const NET_TITLE = 'Net Position'
 
-export function DashboardPage() {
+export function CashAtBankTab() {
   const query = useCashAtBankDelta()
-  const content = useRef<HTMLElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   // Each charted currency has two plots to share the screen's height.
   const plots = 2 * (query.data?.charts.filter((chart) => chart.months.length > 0).length ?? 0)
     + (query.data?.assetNetPositions.filter((asset) => asset.months.length > 0).length ?? 0)
   const plotHeight = usePlotHeight(content, plots)
 
   return (
-    <section aria-labelledby="dashboard-heading" className="space-y-5" ref={content}>
-      <PageHeading id="dashboard-heading">Dashboard</PageHeading>
+    <div className="space-y-5" ref={content}>
       {query.isError && !query.isFetching ? (
         <div className="space-y-3">
           <ErrorMessage>Unable to load the dashboard. Please try again.</ErrorMessage>
@@ -43,7 +41,7 @@ export function DashboardPage() {
       ) : (
         <p className="text-fg-secondary" role="status">Loading dashboard…</p>
       )}
-    </section>
+    </div>
   )
 }
 

@@ -143,8 +143,8 @@ vi.mock('@/features/assets/api', async (importActual) => ({
   releaseEdit: vi.fn(),
 }))
 
-vi.mock('@/features/dashboard/DashboardPage', () => ({
-  DashboardPage: () => <h1>Dashboard</h1>,
+vi.mock('@/features/dashboard/CashAtBankTab', () => ({
+  CashAtBankTab: () => <p>Cash at Bank page</p>,
 }))
 
 vi.mock('@/features/balance-sheet/BalanceSheetPage', () => ({
@@ -153,7 +153,7 @@ vi.mock('@/features/balance-sheet/BalanceSheetPage', () => ({
     onOpenAccount: (accountId: string) => void
   }) => (
     <>
-      <h1>Balance Sheet</h1>
+      <h2>Balance Sheet page</h2>
       <button onClick={() => onOpenAsset('550e8400-e29b-41d4-a716-446655440000')} type="button">Open asset line</button>
       <button onClick={() => onOpenAccount('loan-account')} type="button">Open account line</button>
     </>
@@ -169,7 +169,7 @@ vi.mock('@/features/mortgages/MortgagesPage', () => ({
     const { setDirty } = useUnsavedChanges()
     return (
       <>
-        <h1>Mortgages page</h1>
+        <h2>Mortgages page</h2>
         <button onClick={() => setDirty(true)} type="button">Make dirty</button>
         <button onClick={() => setDirty(false)} type="button">Make clean</button>
       </>
@@ -395,7 +395,7 @@ describe('session loading', () => {
     renderWithQueryClient(<App />)
 
     expect(await screen.findByRole('combobox', { name: 'Theme' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
   it('keeps the import review mounted while the session refreshes on returning to the browser', async () => {
@@ -519,20 +519,45 @@ describe('session loading', () => {
     expect(screen.getByRole('heading', { name: 'Your Accounts' })).toBeInTheDocument()
   })
 
-  it('lists Mortgages directly above Categories and marks it current when shown', async () => {
+  it('lists only Dashboard, Accounts, Assets and Categories, collapsed and expanded', async () => {
     const user = setupUser()
     vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
 
     renderWithQueryClient(<App />)
 
-    const mortgages = await screen.findByRole('button', { name: 'Mortgages' })
-    const categories = screen.getByRole('button', { name: 'Categories' })
-    expect(mortgages.compareDocumentPosition(categories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(mortgages.nextElementSibling).toBe(categories)
-    await user.click(mortgages)
-    expect(screen.getByRole('heading', { name: 'Mortgages page' })).toBeInTheDocument()
-    expect(mortgages).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: 'Accounts' })).not.toHaveAttribute('aria-current')
+    const nav = await screen.findByRole('navigation', { name: 'Primary' })
+    const names = () => within(nav).getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+      .filter((name) => name !== 'Toggle navigation')
+    expect(names()).toEqual(['Dashboard', 'Accounts', 'Assets', 'Categories'])
+    await user.click(screen.getByRole('button', { name: 'Toggle navigation' }))
+    expect(names()).toEqual(['Dashboard', 'Accounts', 'Assets', 'Categories'])
+  })
+
+  it('keeps Dashboard current on every Dashboard tab', async () => {
+    const user = setupUser()
+    vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
+    renderWithQueryClient(<App />)
+    const dashboard = await screen.findByRole('button', { name: 'Dashboard' })
+
+    for (const tab of ['Cash at Bank', 'Balance Sheet', 'Mortgages']) {
+      await user.click(screen.getByRole('button', { name: tab }))
+      expect(screen.getByRole('button', { name: tab })).toHaveAttribute('aria-current', 'true')
+      expect(dashboard).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('button', { name: 'Accounts' })).not.toHaveAttribute('aria-current')
+    }
+  })
+
+  it('shows Cash at Bank when Dashboard is chosen in the navigation', async () => {
+    const user = setupUser()
+    vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
+    renderWithQueryClient(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Mortgages' }))
+
+    await user.click(screen.getByRole('button', { name: 'Dashboard' }))
+
+    expect(screen.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Cash at Bank page')).toBeInTheDocument()
   })
 
   it('asks before leaving the Mortgages screen with unsaved changes (navigation and Sign out)', async () => {
@@ -542,6 +567,11 @@ describe('session loading', () => {
     renderWithQueryClient(<App />)
     await user.click(await screen.findByRole('button', { name: 'Mortgages' }))
     await user.click(screen.getByRole('button', { name: 'Make dirty' }))
+
+    await user.click(screen.getByRole('button', { name: 'Cash at Bank' }))
+    expect(await screen.findByText('Discard Unsaved Changes?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Stay on This Page' }))
+    expect(screen.getByRole('heading', { name: 'Mortgages page' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Accounts' }))
     expect(await screen.findByText('Discard Unsaved Changes?')).toBeInTheDocument()
@@ -778,12 +808,9 @@ describe('session loading', () => {
 
     const accounts = await screen.findByRole('button', { name: 'Accounts' })
     const categories = screen.getByRole('button', { name: 'Categories' })
-    const mortgages = screen.getByRole('button', { name: 'Mortgages' })
     accounts.focus()
     await user.tab()
     expect(screen.getByRole('button', { name: 'Assets' })).toHaveFocus()
-    await user.tab()
-    expect(mortgages).toHaveFocus()
     await user.tab()
     expect(categories).toHaveFocus()
     await user.keyboard('{Enter}')
@@ -854,7 +881,7 @@ describe('session loading', () => {
     await user.click(screen.getByRole('button', { name: 'Sign In' }))
 
     // The next sign-in lands on Dashboard, not where the last user was.
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Dashboard' })).toBeInTheDocument()
     await openAccounts(user)
     expect(screen.getByRole('heading', { name: 'Your Accounts' })).toBeInTheDocument()
     expect(screen.queryByText('Owner private account')).not.toBeInTheDocument()
@@ -881,37 +908,35 @@ describe('session loading', () => {
       await user.type(screen.getByLabelText('Password'), 'Owner-user!Password-123')
       await user.click(screen.getByRole('button', { name: 'Sign In' }))
 
-      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+      // Dashboard has no page heading (067): its tab strip leads the page.
+      if (path === '/') {
+        expect(await screen.findByRole('navigation', { name: title })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
+      } else {
+        expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+      }
     },
   )
 
-  it('lists Balance Sheet between Dashboard and Accounts, opens it in one click and marks it current', async () => {
+  it('opens Balance Sheet from a Dashboard tab and leaves Dashboard current', async () => {
     vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
     const user = setupUser()
     renderWithQueryClient(<App />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Dashboard' })).toBeInTheDocument()
     const dashboard = screen.getByRole('button', { name: 'Dashboard' })
     const balanceSheet = screen.getByRole('button', { name: 'Balance Sheet' })
-    const accounts = screen.getByRole('button', { name: 'Accounts' })
-    expect(dashboard.nextElementSibling).toBe(balanceSheet)
-    expect(balanceSheet.nextElementSibling).toBe(accounts)
     expect(balanceSheet).not.toHaveAttribute('aria-current')
-    expect(balanceSheet.querySelector('svg')).toHaveClass('lucide-scale')
 
     await user.click(balanceSheet)
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeInTheDocument()
-    expect(balanceSheet).toHaveAttribute('aria-current', 'page')
-    expect(dashboard).not.toHaveAttribute('aria-current')
-    expect(accounts).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('heading', { name: 'Balance Sheet page' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: /Balance Sheet|Dashboard/ })).not.toBeInTheDocument()
+    expect(balanceSheet).toHaveAttribute('aria-current', 'true')
+    expect(dashboard).toHaveAttribute('aria-current', 'page')
 
     await user.click(screen.getByRole('button', { name: 'Assets' }))
-    expect(balanceSheet).not.toHaveAttribute('aria-current')
-    await user.click(balanceSheet)
-    await user.click(dashboard)
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
-    expect(balanceSheet).not.toHaveAttribute('aria-current')
+    expect(dashboard).not.toHaveAttribute('aria-current')
   })
 
   it('lands on Dashboard, listed above Accounts, and returns to it in one click', async () => {
@@ -919,14 +944,14 @@ describe('session loading', () => {
     const user = setupUser()
     renderWithQueryClient(<App />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Dashboard' })).toBeInTheDocument()
     const dashboard = screen.getByRole('button', { name: 'Dashboard' })
     expect(dashboard).toHaveAttribute('aria-current', 'page')
     const accounts = screen.getByRole('button', { name: 'Accounts' })
 
     await user.click(accounts)
     await user.click(dashboard)
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Dashboard' })).toBeInTheDocument()
     expect(dashboard).toHaveAttribute('aria-current', 'page')
     expect(accounts).not.toHaveAttribute('aria-current')
 
@@ -1022,7 +1047,7 @@ describe('session loading', () => {
       expect(acquireEdit).toHaveBeenCalledWith(assetId)
     })
 
-    it.each(['Accounts', 'Mortgages', 'Categories'])('returns to the root URL for %s', async (destination) => {
+    it.each(['Accounts', 'Categories'])('returns to the root URL for %s', async (destination) => {
       const user = await signedIn('/assets')
 
       await user.click(nav(destination))
@@ -1039,7 +1064,7 @@ describe('session loading', () => {
 
       await traverseTo('/')
 
-      expect(await heading('Dashboard')).toBeInTheDocument()
+      expect(await screen.findByRole('navigation', { name: 'Dashboard' })).toBeInTheDocument()
       expect(nav('Dashboard')).toHaveAttribute('aria-current', 'page')
     })
 
@@ -1053,12 +1078,11 @@ describe('session loading', () => {
       expect(await screen.findByLabelText('Name')).toHaveValue('House')
       expect(window.location.pathname).toBe(`/assets/${assetId}`)
       expect(nav('Assets')).toHaveAttribute('aria-current', 'page')
-      expect(nav('Balance Sheet')).not.toHaveAttribute('aria-current')
-
       await traverseTo('/')
 
-      expect(await heading('Balance Sheet')).toBeInTheDocument()
-      expect(nav('Balance Sheet')).toHaveAttribute('aria-current', 'page')
+      expect(await heading('Balance Sheet page')).toBeInTheDocument()
+      expect(nav('Balance Sheet')).toHaveAttribute('aria-current', 'true')
+      expect(nav('Dashboard')).toHaveAttribute('aria-current', 'page')
       expect(nav('Assets')).not.toHaveAttribute('aria-current')
 
       await traverseTo(`/assets/${assetId}`)
@@ -1075,7 +1099,6 @@ describe('session loading', () => {
       expect(await heading('Account loan-account')).toBeInTheDocument()
       expect(window.location.pathname).toBe('/')
       expect(nav('Accounts')).toHaveAttribute('aria-current', 'page')
-      expect(nav('Balance Sheet')).not.toHaveAttribute('aria-current')
       expect(nav('Assets')).not.toHaveAttribute('aria-current')
     })
 
@@ -1086,7 +1109,7 @@ describe('session loading', () => {
       expect(await heading('Assets')).toBeInTheDocument()
 
       await traverseTo('/')
-      expect(await heading('Dashboard')).toBeInTheDocument()
+      expect(await screen.findByRole('navigation', { name: 'Dashboard' })).toBeInTheDocument()
 
       await traverseTo('/assets/new')
       expect(await heading('Add Asset')).toBeInTheDocument()
@@ -1107,7 +1130,10 @@ describe('session loading', () => {
 
         await traverseTo(target)
         await user.click(await screen.findByRole('button', { name: 'Discard Changes' }))
-        expect(await heading(title)).toBeInTheDocument()
+        // Dashboard has no page heading (067): its tab strip leads the page.
+        expect(await (title === 'Dashboard'
+          ? screen.findByRole('navigation', { name: title })
+          : heading(title))).toBeInTheDocument()
         expect(window.location.pathname).toBe(target)
       },
     )
@@ -1116,7 +1142,7 @@ describe('session loading', () => {
       const user = await signedIn('/assets/new')
       await user.type(await screen.findByLabelText('Name'), 'Car')
 
-      await user.click(nav('Mortgages'))
+      await user.click(nav('Categories'))
       await user.click(await screen.findByRole('button', { name: 'Stay on This Page' }))
 
       expect(screen.getByLabelText('Name')).toHaveValue('Car')

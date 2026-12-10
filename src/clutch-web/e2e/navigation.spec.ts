@@ -809,7 +809,7 @@ test('reaches the hamburger and every destination by keyboard in order', async (
   await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   await page.getByRole('button', { name: 'Sign Out' }).focus()
-  for (const name of ['Toggle navigation', 'Dashboard', 'Balance Sheet', 'Accounts', 'Assets', 'Mortgages', 'Categories']) {
+  for (const name of ['Toggle navigation', 'Dashboard', 'Accounts', 'Assets', 'Categories']) {
     await page.keyboard.press('Tab')
     await expect(nav.getByRole('button', { name })).toBeFocused()
   }
@@ -818,10 +818,27 @@ test('reaches the hamburger and every destination by keyboard in order', async (
   await expect(nav.getByRole('button', { name: 'Categories' })).toHaveAttribute('aria-current', 'page')
 })
 
+test('lists four destinations and a keyboard-reachable Dashboard tab strip (067)', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: 'Primary' })
+  await expect(nav.getByRole('button')).toHaveCount(5) // hamburger plus four destinations
+  await expect(nav.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
+
+  const tabs = page.getByRole('navigation', { name: 'Dashboard' })
+  await expect(tabs.getByRole('button')).toHaveText(['Cash at Bank', 'Balance Sheet', 'Mortgages'])
+  await tabs.getByRole('button', { name: 'Cash at Bank' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(tabs.getByRole('button', { name: 'Balance Sheet' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(tabs.getByRole('button', { name: 'Balance Sheet' })).toHaveAttribute('aria-current', 'true')
+  await expect(nav.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
+})
+
 test('lands on Dashboard, listed directly above Accounts', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Dashboard' })).toBeVisible()
   await openAccounts(page)
   await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Primary' })
@@ -831,7 +848,7 @@ test('lands on Dashboard, listed directly above Accounts', async ({ page }) => {
   expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y)
 
   await dashboard.click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Dashboard' })).toBeVisible()
   await expect(dashboard).toHaveAttribute('aria-current', 'page')
 })
 

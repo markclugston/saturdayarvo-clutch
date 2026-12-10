@@ -88,7 +88,7 @@ for (const mode of ['Light', 'Dark'] as const) {
       await injectFault(page, '/src/features/mortgages/MortgagesPage.tsx', 'MortgagesPage', 'failPage')
       await page.goto('/')
 
-      await page.getByRole('button', { name: 'Mortgages' }).click()
+      await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' }).click()
 
       const alert = page.getByRole('main').getByRole('alert')
       const retry = page.getByRole('button', { name: 'Try Again' })
@@ -110,7 +110,8 @@ for (const mode of ['Light', 'Dark'] as const) {
       await expect(page.getByRole('heading', { name: 'Add an Account' })).toBeVisible()
       await expect(page.getByRole('alert')).toHaveCount(0)
 
-      await page.getByRole('button', { name: 'Mortgages' }).click()
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+      await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' }).click()
       await expect(alert).toContainText('This content could not be displayed.')
       await page.evaluate(() => { (window as FaultWindow).failPage = false })
       await retry.click()

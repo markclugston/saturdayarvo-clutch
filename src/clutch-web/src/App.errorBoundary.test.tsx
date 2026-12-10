@@ -50,8 +50,8 @@ vi.mock('@/features/accounts/AccountsPage', () => ({
   },
 }))
 
-vi.mock('@/features/dashboard/DashboardPage', () => ({
-  DashboardPage: () => <h1>Dashboard</h1>,
+vi.mock('@/features/dashboard/CashAtBankTab', () => ({
+  CashAtBankTab: () => <p>Cash at Bank page</p>,
 }))
 
 vi.mock('@/features/categories/CategoriesPage', () => ({
@@ -73,7 +73,7 @@ vi.mock('@/features/mortgages/MortgagesPage', () => ({
     useEffect(() => () => setDirty(false), [setDirty])
     return (
       <>
-        <h1>Mortgages page</h1>
+        <h2>Mortgages page</h2>
         <button onClick={() => setDirty(true)} type="button">Make dirty</button>
         <button onClick={() => setCrashed(true)} type="button">Crash</button>
         {crashed && <Crash />}

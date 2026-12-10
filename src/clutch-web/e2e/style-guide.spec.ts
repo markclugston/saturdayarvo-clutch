@@ -680,7 +680,8 @@ async function openImportReview(page: Page) {
 }
 
 async function openMortgages(page: Page) {
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Mortgages' }).click()
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' }).click()
   await page.mouse.move(600, 400)
 }
 
@@ -887,9 +888,10 @@ async function openDashboard(page: Page) {
 }
 
 async function openBalanceSheet(page: Page) {
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' }).click()
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' }).click()
   await page.mouse.move(600, 400)
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toBeVisible()
 }
 
 const cashBars = (page: Page) => page.locator('section section')
@@ -1097,6 +1099,33 @@ const states: StateDef[] = [
       await expect(button).toHaveCSS('outline-style', 'solid')
     },
   },
+  // 067: the Dashboard tab strip, each tab current in turn and keyboard focus on a tab.
+  {
+    name: 'dashboard-tabs-cash-at-bank', mock: signedIn,
+    reach: async (page) => {
+      const tabs = page.getByRole('navigation', { name: 'Dashboard' })
+      await expect(tabs.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
+      await page.mouse.move(600, 400)
+    },
+  },
+  {
+    name: 'dashboard-tabs-balance-sheet', mock: signedIn,
+    reach: async (page) => {
+      await openBalanceSheet(page)
+      await expect(page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' })).toHaveAttribute('aria-current', 'true')
+    },
+  },
+  {
+    name: 'dashboard-tabs-focus', mock: signedIn,
+    reach: async (page) => {
+      const tab = page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' })
+      await tab.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await expect(tab).toBeFocused()
+      await expect(tab).toHaveCSS('outline-style', 'solid')
+    },
+  },
   // 066: the Net Position Trend's panel open over its newest month.
   {
     name: 'balance-sheet-trend-hover', mock: signedIn,
@@ -1112,7 +1141,8 @@ const states: StateDef[] = [
   {
     name: 'balance-sheet-loading', mock: { balanceSheet: 'hang' },
     reach: async (page) => {
-      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' }).click()
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+      await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' }).click()
       await page.mouse.move(600, 40)
       await expect(page.getByRole('status')).toContainText('Loading Balance Sheet')
     },
@@ -1120,7 +1150,8 @@ const states: StateDef[] = [
   {
     name: 'balance-sheet-error', mock: { balanceSheet: 'error' },
     reach: async (page) => {
-      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' }).click()
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+      await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' }).click()
       await page.mouse.move(600, 40)
       await expect(page.getByRole('alert')).toContainText('Unable to load the Balance Sheet')
     },
@@ -2021,6 +2052,24 @@ for (const theme of ['Light', 'Dark'] as const) {
     test(`${state.name} [${theme}]`, async ({ page }) => {
       await reachState(page, state, theme)
       await runChecks(page, state.name, theme)
+    })
+  }
+}
+
+// 067 SC-004: the Dashboard tab strip states at 320 px. The strip scrolls within itself to its last tab,
+// and the page never scrolls sideways.
+for (const theme of ['Light', 'Dark'] as const) {
+  for (const state of states.filter((candidate) => candidate.name.startsWith('dashboard-tabs-'))) {
+    test(`${state.name} at 320 px [${theme}]`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 800 })
+      await reachState(page, state, theme)
+      const strip = page.getByRole('navigation', { name: 'Dashboard' }).getByRole('list')
+      const before = await strip.evaluate((element) => element.scrollLeft)
+      await strip.evaluate((element) => { element.scrollLeft = element.scrollWidth })
+      await expect(page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' })).toBeInViewport()
+      await expectNoHorizontalScroll(page)
+      await strip.evaluate((element, left) => { element.scrollLeft = left }, before)
+      await runChecks(page, `${state.name}-320`, theme)
     })
   }
 }
