@@ -2,6 +2,7 @@ import { CreditCard, Ellipsis, Gem, PiggyBank, type LucideIcon } from 'lucide-re
 import { CardTitle } from '@/components/ui/card'
 import { ListBody, ListCard, ListCell, ListHead, ListHeaderCell, ListRow, ListTable } from '@/components/ui/list'
 import type { BalanceSheetLine } from '@/lib/api/schemas'
+import { cn } from '@/lib/utils'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { barPercent, shareText } from './shareText'
 import { topLines, type ShownLine } from './topLines'
@@ -23,14 +24,24 @@ type BalanceLinesCardProps = {
   currencyCode: string
   emptyMessage: string
   testId: string
+  /** Opens the asset or account of a line with an id; Savings and Other have none, so they are not clickable (065). */
+  onOpen: (id: string) => void
 }
 
 /**
  * The Assets or Liabilities list of one currency's balance sheet. It follows the list standard (§12)
- * except for the three approved differences in the 064 plan: no visible header row, its Total beside
- * the title, and an empty Liabilities card that states the fact.
+ * except for the three approved differences in the 064 plan (no visible header row, its Total beside
+ * the title, and an empty Liabilities card that states the fact) and the 065 clickable row.
  */
-export function BalanceLinesCard({ title, lines, total, currencyCode, emptyMessage, testId }: BalanceLinesCardProps) {
+export function BalanceLinesCard({
+  title,
+  lines,
+  total,
+  currencyCode,
+  emptyMessage,
+  testId,
+  onOpen,
+}: BalanceLinesCardProps) {
   return (
     <div className="h-full min-w-0" data-testid={testId}>
       {/* The Assets and Liabilities cards are as tall as each other, whatever their content. */}
@@ -66,17 +77,36 @@ export function BalanceLinesCard({ title, lines, total, currencyCode, emptyMessa
             {topLines(lines).map((line, index) => {
               const Icon = ICONS[line.kind]
               const share = shareText(line.amount, total)
+              const id = line.id
+              // The hover tint is on the cells, rounded at the row's ends like the navigation tabs (a row cannot round).
+              const tint = id === null ? undefined : 'group-hover:bg-hover'
+              const first = id === null ? undefined : 'rounded-l-control group-hover:bg-hover'
+              const last = id === null ? undefined : 'rounded-r-control group-hover:bg-hover'
               return (
-                <ListRow key={`${index}:${line.kind}:${line.name}`}>
-                  <ListCell className="w-0 pr-0">
+                // The row's click also receives the button's, so Enter and Space open it once (065 approved difference).
+                <ListRow
+                  className={id === null ? undefined : 'group cursor-pointer'}
+                  key={`${index}:${line.kind}:${line.name}`}
+                  onClick={id === null ? undefined : () => onOpen(id)}
+                >
+                  <ListCell className={cn('w-0 pr-0', first)}>
                     <Icon aria-hidden="true" className="size-5 text-fg-secondary" />
                   </ListCell>
-                  <ListCell className="w-full">
-                    <span className="block whitespace-nowrap font-medium">{line.name}</span>
+                  <ListCell className={cn('w-full', tint)}>
+                    {id === null ? (
+                      <span className="block whitespace-nowrap font-medium">{line.name}</span>
+                    ) : (
+                      <button
+                        className="block whitespace-nowrap rounded-control text-left font-medium focus-visible:focus-ring"
+                        type="button"
+                      >
+                        {line.name}
+                      </button>
+                    )}
                   </ListCell>
-                  <ListCell numeric>{formatCurrencyAmount(line.amount, currencyCode)}</ListCell>
-                  <ListCell numeric>{share}</ListCell>
-                  <ListCell>
+                  <ListCell className={tint} numeric>{formatCurrencyAmount(line.amount, currencyCode)}</ListCell>
+                  <ListCell className={tint} numeric>{share}</ListCell>
+                  <ListCell className={last}>
                     <div
                       aria-label={`${line.name} ${share} of Total ${title}`}
                       className="h-2 w-24 overflow-hidden rounded-full bg-chart-track"

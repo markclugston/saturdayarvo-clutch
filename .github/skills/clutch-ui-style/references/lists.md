@@ -110,3 +110,4 @@ what it names, and none is a pattern to copy. Do not change them unasked (ARC-00
 | `balance-sheet/BalanceLinesCard.tsx` | The Total sits beside the card title, not in a raised footer row | 2026-12-10: "Approve mockup as is" (064) |
 | `balance-sheet/BalanceLinesCard.tsx` | The empty Liabilities card states the fact ("There are no liabilities at this month end.") instead of what to do next | 2026-12-10: "Yes, apply fixes" in /speckit-analyze, finding D1 (064) |
 | `balance-sheet/BalanceLinesCard.tsx` | At most 6 rows, the 5 largest and an Other adding up the rest, so the list never scrolls | 2026-12-10: requested by the user (064) |
+| `balance-sheet/BalanceLinesCard.tsx` | A row with an asset or account is clickable as a whole, with pointer and a `hover` tint across the row, in place of an Edit button column; Savings and Other are not clickable | 2026-12-10: chose "Whole row clickable" (065) |

@@ -6,6 +6,7 @@ import {
   ImportUploadLimitsSchema,
   AssetListSchema,
   AvailableBalanceItemSchema,
+  BalanceSheetSchema,
   CashAtBankDeltaSchema,
   ConfirmImportResponseSchema,
   CurrencySchema,
@@ -483,5 +484,34 @@ describe('CashAtBankDeltaSchema', () => {
     ['a missing total', { total: undefined }],
   ])('rejects %s', (_, changes) => {
     expect(CashAtBankDeltaSchema.safeParse(response(changes)).success).toBe(false)
+  })
+})
+
+describe('BalanceSheetSchema line ids', () => {
+  const ID = '00000000-0000-4000-8000-000000000011'
+  const trend = Array.from({ length: 13 }, (_, index) => ({ month: `2025-${String((index % 12) + 1).padStart(2, '0')}`, netPosition: null }))
+  const totals = { month: '2026-11', totalAssets: '1.00', totalLiabilities: '0.00', netPosition: '1.00' }
+  const sheet = (assets: unknown[]) => ({
+    month: '2026-11',
+    sheets: [{ currencyCode: 'AUD', latest: totals, prior: null, assets, liabilities: [], trend }],
+  })
+
+  it('accepts an asset with its id and savings with null', () => {
+    const result = BalanceSheetSchema.safeParse(sheet([
+      { kind: 'asset', id: ID, name: 'Property', amount: '1.00' },
+      { kind: 'savings', id: null, name: 'Savings', amount: '0.00' },
+    ]))
+
+    expect(result.success).toBe(true)
+  })
+
+  it.each([
+    ['an asset with no id', { kind: 'asset', id: null, name: 'Property', amount: '1.00' }],
+    ['an account with no id', { kind: 'account', id: null, name: 'Loan', amount: '1.00' }],
+    ['savings with an id', { kind: 'savings', id: ID, name: 'Savings', amount: '1.00' }],
+    ['an id that is not a uuid', { kind: 'asset', id: 'nope', name: 'Property', amount: '1.00' }],
+    ['a line with no id field', { kind: 'asset', name: 'Property', amount: '1.00' }],
+  ])('rejects %s', (_, line) => {
+    expect(BalanceSheetSchema.safeParse(sheet([line])).success).toBe(false)
   })
 })

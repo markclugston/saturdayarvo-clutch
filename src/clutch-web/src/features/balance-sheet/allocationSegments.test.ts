@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BalanceSheetLine } from '@/lib/api/schemas'
 import { allocationSegments, MAX_SEGMENTS } from './allocationSegments'
 
-const line = (name: string, amount: string): BalanceSheetLine => ({ kind: 'asset', name, amount })
+const line = (name: string, amount: string): BalanceSheetLine => ({ kind: 'asset', id: '00000000-0000-4000-8000-000000000001', name, amount })
 
 /** Amounts of n assets from largest to smallest. */
 const assets = (amounts: string[]) => amounts.map((amount, index) => line(`Asset ${index + 1}`, amount))

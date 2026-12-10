@@ -27,7 +27,7 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         string TotalLiabilities,
         string NetPosition);
 
-    private sealed record Line(string Kind, string Name, string Amount);
+    private sealed record Line(string Kind, Guid? Id, string Name, string Amount);
 
     private sealed record TrendPoint([property: JsonPropertyName("month")] string Name, string? NetPosition);
 
@@ -41,17 +41,17 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
     private static async Task<Response> ReadAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<Response>(Url(Today)))!;
 
-    private static Task CreateAssetAsync(
+    private static async Task<Guid> CreateAssetAsync(
         HttpClient client,
         string name,
         string currencyCode,
         params (decimal Value, DateOnly Date)[] valuations) =>
-        AssetTestSupport.CreateAsync(client, AssetTestSupport.Body(
+        (await AssetTestSupport.CreateAsync(client, AssetTestSupport.Body(
             name: name,
             currencyCode: currencyCode,
             valuations: valuations
                 .Select(item => AssetTestSupport.Valuation(item.Value, item.Date.ToString("yyyy-MM-dd")))
-                .ToArray()));
+                .ToArray()))).Id;
 
     [Fact]
     [Trait("Category", "SqlServer")]
@@ -60,7 +60,7 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         using var client = await SignedInClientAsync(fixture.Factory);
         var loan = await CreateAccountAsync(client, "Home Loan Offset");
         await SeedTransactionAsync(fixture, loan, MonthsAgo(1), -872_416.32m);
-        await CreateAssetAsync(client, "Property", "AUD", (2_574_842.80m, MonthsAgo(1)), (9m, MonthsAgo(0)));
+        var property = await CreateAssetAsync(client, "Property", "AUD", (2_574_842.80m, MonthsAgo(1)), (9m, MonthsAgo(0)));
 
         var body = await ReadAsync(client);
 
@@ -68,9 +68,9 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         var sheet = Assert.Single(body.Sheets);
         Assert.Equal("AUD", sheet.CurrencyCode);
         Assert.Equal(
-            [new Line("asset", "Property", "2574842.80"), new Line("savings", "Savings", "0.00")],
+            [new Line("asset", property, "Property", "2574842.80"), new Line("savings", null, "Savings", "0.00")],
             sheet.Assets);
-        Assert.Equal([new Line("account", "Home Loan Offset", "872416.32")], sheet.Liabilities);
+        Assert.Equal([new Line("account", loan, "Home Loan Offset", "872416.32")], sheet.Liabilities);
         Assert.Equal(13, sheet.Trend.Count);
     }
 
@@ -82,14 +82,17 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         using var other = await SignedInClientAsync(fixture.Factory);
         var foreign = await CreateAccountAsync(other, "Theirs");
         await SeedTransactionAsync(fixture, foreign, MonthsAgo(1), -999m);
-        await CreateAssetAsync(other, "Their Asset", "AUD", (999m, MonthsAgo(1)));
+        var foreignAsset = await CreateAssetAsync(other, "Their Asset", "AUD", (999m, MonthsAgo(1)));
         var own = await CreateAccountAsync(client, "Mine");
         await SeedTransactionAsync(fixture, own, MonthsAgo(1), 5m);
 
         var sheet = Assert.Single((await ReadAsync(client)).Sheets);
 
-        Assert.Equal([new Line("savings", "Savings", "5.00")], sheet.Assets);
+        Assert.Equal([new Line("savings", null, "Savings", "5.00")], sheet.Assets);
         Assert.Empty(sheet.Liabilities);
+        Assert.DoesNotContain(
+            sheet.Assets.Concat(sheet.Liabilities),
+            line => line.Id == foreign || line.Id == foreignAsset);
     }
 
     [Fact]
@@ -126,8 +129,10 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
             ["month", "totalAssets", "totalLiabilities", "netPosition"],
             sheet.GetProperty("latest").EnumerateObject().Select(property => property.Name));
         Assert.Equal(
-            ["kind", "name", "amount"],
+            ["kind", "id", "name", "amount"],
             sheet.GetProperty("assets")[0].EnumerateObject().Select(property => property.Name));
+        var savings = sheet.GetProperty("assets").EnumerateArray().Single(line => line.GetProperty("kind").GetString() == "savings");
+        Assert.Equal(JsonValueKind.Null, savings.GetProperty("id").ValueKind);
         Assert.Equal(
             ["month", "netPosition"],
             sheet.GetProperty("trend")[0].EnumerateObject().Select(property => property.Name));
@@ -231,11 +236,11 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         if (counted)
         {
             Assert.Empty(sheet.Liabilities);
-            Assert.Equal([new Line("savings", "Savings", amount)], sheet.Assets);
+            Assert.Equal([new Line("savings", null, "Savings", amount)], sheet.Assets);
         }
         else
         {
-            Assert.Equal([new Line("account", "Offset", amount)], sheet.Liabilities);
+            Assert.Equal([new Line("account", account, "Offset", amount)], sheet.Liabilities);
         }
     }
 

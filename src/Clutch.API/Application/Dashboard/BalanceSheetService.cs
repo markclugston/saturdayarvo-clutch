@@ -15,7 +15,7 @@ public sealed record BalanceSheetItem(
     IReadOnlyList<BalanceSheetLineItem> Liabilities,
     IReadOnlyList<BalanceSheetTrendItem> Trend);
 
-public sealed record BalanceSheetLineItem(string Kind, string Name, string Amount);
+public sealed record BalanceSheetLineItem(string Kind, Guid? Id, string Name, string Amount);
 
 public sealed record BalanceSheetTrendItem(string Month, string? NetPosition);
 
@@ -84,6 +84,7 @@ public sealed class BalanceSheetService(
                 BalanceSheetLineKind.Savings => "savings",
                 _ => "account",
             },
+            line.Id,
             line.Name,
             amount(line.Amount));
         var firstTrendMonth = sheet.Latest.Month.AddMonths(1 - sheet.Trend.Count);

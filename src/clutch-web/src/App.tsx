@@ -67,9 +67,8 @@ function AppContent() {
     shownPath.current = assetRoute ? assetPath(assetRoute) : '/'
   }, [assetRoute])
 
-  // Dashboard stays chosen underneath Assets, so Back to the root URL returns to it.
+  // Dashboard and Balance Sheet stay chosen underneath Assets, so Back to the root URL returns to them (065 R1).
   function openAssets(route: AssetRoute) {
-    setShowBalanceSheet(false)
     setShowCategories(false)
     setShowMortgages(false)
     setShowAdminSettings(false)
@@ -98,7 +97,6 @@ function AppContent() {
         pushPath(target)
         const route = parseAssetRoute(target)
         if (route) {
-          setShowBalanceSheet(false)
           setShowCategories(false)
           setShowMortgages(false)
           setShowAdminSettings(false)
@@ -369,7 +367,18 @@ function AppContent() {
               onExit={() => openAssets({ page: 'list' })}
             />
           ) : showBalanceSheet ? (
-            <BalanceSheetPage />
+            <BalanceSheetPage
+              onOpenAccount={(accountId) => run(() => {
+                setShowDashboard(false)
+                setShowBalanceSheet(false)
+                setShowCategories(false)
+                setShowMortgages(false)
+                setShowAdminSettings(false)
+                setIsImporting(false)
+                setSelectedAccountId(accountId)
+              })}
+              onOpenAsset={(assetId) => run(() => openAssets({ page: 'asset', assetId }))}
+            />
           ) : showDashboard ? (
             <DashboardPage />
           ) : showMortgages ? (

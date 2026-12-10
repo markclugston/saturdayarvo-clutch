@@ -393,8 +393,13 @@ export const CashAtBankDeltaSchema = z.object({
 
 const BalanceSheetLineSchema = z.object({
   kind: z.enum(['asset', 'savings', 'account']),
+  /** The asset's or account's id; null for Savings, which is not one record. */
+  id: z.string().uuid().nullable(),
   name: z.string().min(1),
   amount: SignedAmountSchema,
+}).refine((line) => (line.kind === 'savings') === (line.id === null), {
+  message: 'Only a savings line has no id.',
+  path: ['id'],
 })
 
 const BalanceSheetCurrencySchema = NetPositionSchema.extend({

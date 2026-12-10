@@ -3,12 +3,17 @@ import { expect, test, type Page } from '@playwright/test'
 
 // 064 Balance Sheet against a mocked API.
 
+type Line = { kind: string, id: string | null, name: string, amount: string }
+
 type Sheet = {
-  assets: { kind: string, name: string, amount: string }[]
-  liabilities: { kind: string, name: string, amount: string }[]
+  assets: Line[]
+  liabilities: Line[]
   trend: (string | null)[]
   prior: boolean
 }
+
+/** A stable asset or account id for a fixture line. */
+const lineId = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
 
 const MONTHS = ['2025-11', '2025-12', ...Array.from({ length: 11 }, (_, index) => `2026-${String(index + 1).padStart(2, '0')}`)]
 
@@ -16,42 +21,58 @@ const fullTrend = MONTHS.map((_, index) => `${1_700_000 + index * 65_000}.00`)
 
 const sample: Sheet = {
   assets: [
-    { kind: 'asset', name: 'Property', amount: '2574842.80' },
-    { kind: 'asset', name: 'Shares', amount: '654280.56' },
-    { kind: 'asset', name: 'Superannuation', amount: '654280.55' },
-    { kind: 'savings', name: 'Savings', amount: '126877.84' },
-    { kind: 'asset', name: 'Wine', amount: '110.00' },
+    { kind: 'asset', id: lineId(11), name: 'Property', amount: '2574842.80' },
+    { kind: 'asset', id: lineId(12), name: 'Shares', amount: '654280.56' },
+    { kind: 'asset', id: lineId(13), name: 'Superannuation', amount: '654280.55' },
+    { kind: 'savings', id: null, name: 'Savings', amount: '126877.84' },
+    { kind: 'asset', id: lineId(14), name: 'Wine', amount: '110.00' },
   ],
   liabilities: [
-    { kind: 'account', name: 'Home Loan Offset', amount: '872416.32' },
-    { kind: 'account', name: 'Credit Card', amount: '385082.87' },
+    { kind: 'account', id: lineId(15), name: 'Home Loan Offset', amount: '872416.32' },
+    { kind: 'account', id: lineId(16), name: 'Credit Card', amount: '385082.87' },
   ],
   trend: fullTrend,
   prior: true,
 }
 
-const total = (lines: Sheet['assets']) => lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100
+const total = (lines: Line[]) => lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100
 
-function response(sheet: Sheet) {
+function currencySheet(currencyCode: string, sheet: Sheet, decimals: number) {
   const assets = total(sheet.assets)
   const liabilities = total(sheet.liabilities)
   const totals = (month: string, a: number, l: number) => ({
-    month, totalAssets: a.toFixed(2), totalLiabilities: l.toFixed(2), netPosition: (a - l).toFixed(2),
+    month, totalAssets: a.toFixed(decimals), totalLiabilities: l.toFixed(decimals), netPosition: (a - l).toFixed(decimals),
   })
   return {
-    month: '2026-11',
-    sheets: [{
-      currencyCode: 'AUD',
-      latest: totals('2026-11', assets, liabilities),
-      prior: sheet.prior ? totals('2026-10', assets + 5262.67, liabilities + 1000) : null,
-      assets: sheet.assets,
-      liabilities: sheet.liabilities,
-      trend: MONTHS.map((month, index) => ({ month, netPosition: sheet.trend[index] ?? null })),
-    }],
+    currencyCode,
+    latest: totals('2026-11', assets, liabilities),
+    prior: sheet.prior ? totals('2026-10', assets + 5262.67, liabilities + 1000) : null,
+    assets: sheet.assets,
+    liabilities: sheet.liabilities,
+    trend: MONTHS.map((month, index) => ({ month, netPosition: sheet.trend[index] ?? null })),
   }
 }
 
-async function mockApi(page: Page, sheet: Sheet = sample) {
+/** The Balance Sheet response: an AUD sheet, and a JPY sheet when `yen` is given (065: every currency's lines open). */
+function response(sheet: Sheet, yen?: Sheet) {
+  return {
+    month: '2026-11',
+    sheets: [currencySheet('AUD', sheet, 2), ...(yen ? [currencySheet('JPY', yen, 0)] : [])],
+  }
+}
+
+const yenSheet: Sheet = {
+  assets: [
+    { kind: 'asset', id: lineId(21), name: 'Gold', amount: '5000000' },
+    { kind: 'savings', id: null, name: 'Savings', amount: '120000' },
+  ],
+  liabilities: [{ kind: 'account', id: lineId(22), name: 'Yen Card', amount: '80000' }],
+  trend: MONTHS.map(() => '5040000'),
+  prior: false,
+}
+
+async function mockApi(page: Page, sheet: Sheet = sample, yen?: Sheet) {
+  const names = new Map([...sheet.assets, ...(yen?.assets ?? [])].map((line) => [line.id, line.name]))
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/security/session') await route.fulfill({ json: { id: 'browser-user', roles: [] } })
@@ -59,9 +80,30 @@ async function mockApi(page: Page, sheet: Sheet = sample) {
     else if (path === '/api/preferences/theme') await route.fulfill({ json: { mode: 'Light' } })
     else if (path === '/api/security/csrf-token') await route.fulfill({ json: { requestToken: 'test-token' } })
     else if (path === '/api/accounts') await route.fulfill({ json: [] })
+    else if (path === '/api/currencies') {
+      const format = { id: 'dot', decimalSeparator: '.', groupSeparator: ',', reference: 'CLDR', version: '44.0' }
+      await route.fulfill({ json: [
+        { code: 'AUD', name: 'Australian Dollar', minorUnits: 2, amountFormats: [format] },
+        { code: 'JPY', name: 'Japanese Yen', minorUnits: 0, amountFormats: [format] },
+      ] })
+    }
     else if (path === '/api/dashboard/cash-at-bank-delta') {
       await route.fulfill({ json: { charts: [], netPositions: [], assetNetPositions: [] } })
-    } else if (path === '/api/balance-sheet') await route.fulfill({ json: response(sheet) })
+    } else if (path === '/api/balance-sheet') await route.fulfill({ json: response(sheet, yen) })
+    else if (path.startsWith('/api/assets/') && path.endsWith('/edits') && route.request().method() === 'POST') {
+      const assetId = path.split('/')[3]!
+      const now = Date.now()
+      await route.fulfill({ status: 201, json: {
+        editId: lineId(900),
+        serverTimeUtc: new Date(now).toISOString(),
+        expiresAtUtc: new Date(now + 300_000).toISOString(),
+        asset: {
+          id: assetId, name: names.get(assetId) ?? 'Property', description: null, currencyCode: 'AUD',
+          valuations: [{ id: lineId(901), value: 100, valuationDate: '2026-01-01' }],
+          incomeAccounts: [], expenseAccounts: [],
+        },
+      } })
+    } else if (path.startsWith('/api/assets/')) await route.fulfill({ status: 204 })
     else await route.fulfill({ status: 404, json: { title: `Unexpected request: ${path}` } })
   })
 }
@@ -90,6 +132,106 @@ test('lists Balance Sheet between Dashboard and Accounts, and marks it current w
   await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
   await expect(balanceSheet).toHaveAttribute('aria-current', 'page')
   await expect(dashboard).not.toHaveAttribute('aria-current', 'page')
+})
+
+// 065: the lines with an asset or account open it.
+const assetsNav = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Assets' })
+const balanceSheetNav = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Balance Sheet' })
+const accountsNav = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts' })
+
+test('opens an asset from its row at /assets/{id} with Assets current, and Back returns to the Balance Sheet', async ({ page }) => {
+  await mockApi(page)
+  await openBalanceSheet(page)
+
+  await page.getByTestId('balance-assets').getByRole('row', { name: /Property/ }).getByText('$2,574,842.80').click()
+
+  await expect(page).toHaveURL(`/assets/${lineId(11)}`)
+  await expect(page.getByLabel('Name')).toHaveValue('Property')
+  await expect(assetsNav(page)).toHaveAttribute('aria-current', 'page')
+  await expect(balanceSheetNav(page)).not.toHaveAttribute('aria-current', 'page')
+
+  await page.goBack()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
+  await expect(balanceSheetNav(page)).toHaveAttribute('aria-current', 'page')
+  await expect(assetsNav(page)).not.toHaveAttribute('aria-current', 'page')
+})
+
+test('opens an account from its liability row with Accounts current', async ({ page }) => {
+  await mockApi(page)
+  await openBalanceSheet(page)
+
+  await page.getByTestId('balance-liabilities').getByRole('button', { name: 'Home Loan Offset' }).click()
+
+  await expect(accountsNav(page)).toHaveAttribute('aria-current', 'page')
+  await expect(balanceSheetNav(page)).not.toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('opens the asset and account lines of a second currency', async ({ page }) => {
+  await mockApi(page, sample, yenSheet)
+  await openBalanceSheet(page)
+  // The JPY sheet follows the AUD one, so its cards are the second of each.
+  const yenAssets = page.getByTestId('balance-assets').nth(1)
+  const yenLiabilities = page.getByTestId('balance-liabilities').nth(1)
+  await expect(page.getByRole('heading', { level: 2, name: 'JPY' })).toBeVisible()
+  await expect(yenAssets.getByRole('row', { name: /Savings/ }).getByRole('button')).toHaveCount(0)
+
+  await yenAssets.getByRole('button', { name: 'Gold' }).click()
+
+  await expect(page).toHaveURL(`/assets/${lineId(21)}`)
+  await expect(page.getByLabel('Name')).toHaveValue('Gold')
+  await expect(assetsNav(page)).toHaveAttribute('aria-current', 'page')
+
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 2, name: 'JPY' })).toBeVisible()
+
+  await yenLiabilities.getByRole('button', { name: 'Yen Card' }).click()
+
+  await expect(accountsNav(page)).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toHaveCount(0)
+})
+
+test('opens once from Enter on a row button', async ({ page }) => {
+  await mockApi(page)
+  let opened = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/edits')) opened += 1
+  })
+  await openBalanceSheet(page)
+
+  await page.getByTestId('balance-assets').getByRole('button', { name: 'Superannuation' }).focus()
+  await page.keyboard.press('Enter')
+
+  await expect(page).toHaveURL(`/assets/${lineId(13)}`)
+  await expect(page.getByLabel('Name')).toBeVisible()
+  expect(opened).toBe(1)
+})
+
+test('gives Savings and Other no button, pointer or action', async ({ page }) => {
+  await mockApi(page, { ...sample, assets: [...many(6, 'asset', 'Holding', 1000), sample.assets[3]!] })
+  await openBalanceSheet(page)
+
+  const assets = page.getByTestId('balance-assets')
+  await expect(assets.getByRole('button')).toHaveCount(5)
+  const other = assets.getByRole('row', { name: /Other/ })
+  await expect(other).toBeVisible()
+  await expect(other.getByRole('button')).toHaveCount(0)
+  await expect(other).toHaveCSS('cursor', 'auto')
+  await other.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(assets.getByRole('button', { name: 'Holding 1' }).locator('xpath=ancestor::tr')).toHaveCSS('cursor', 'pointer')
+})
+
+test('shows the shown lines of the Savings row without a button', async ({ page }) => {
+  await mockApi(page)
+  await openBalanceSheet(page)
+
+  const savings = page.getByTestId('balance-assets').getByRole('row', { name: /Savings/ })
+  await expect(savings.getByRole('button')).toHaveCount(0)
+  await expect(savings).toHaveCSS('cursor', 'auto')
 })
 
 test('shows the title, the As of date and boxes equal to the Totals of the cards', async ({ page }) => {
@@ -141,7 +283,7 @@ test('plots a trend point per month with data and breaks the line before the fir
 })
 
 const many = (count: number, kind: string, name: string, top: number) =>
-  Array.from({ length: count }, (_, index) => ({ kind, name: `${name} ${index + 1}`, amount: `${top - index * 100}.00` }))
+  Array.from({ length: count }, (_, index) => ({ kind, id: lineId(index + 100), name: `${name} ${index + 1}`, amount: `${top - index * 100}.00` }))
 
 test('shows the 5 largest lines and an Other that adds up the rest, in both lists', async ({ page }) => {
   await mockApi(page, { ...sample, assets: many(9, 'asset', 'Holding', 1000), liabilities: many(7, 'account', 'Card', 900) })
@@ -201,7 +343,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]
 }
 
 test('ends the ring with Other above six assets', async ({ page }) => {
-  const many = Array.from({ length: 8 }, (_, index) => ({ kind: 'asset', name: `Holding ${index + 1}`, amount: `${1000 - index * 100}.00` }))
+  const many = Array.from({ length: 8 }, (_, index) => ({ kind: 'asset', id: lineId(17), name: `Holding ${index + 1}`, amount: `${1000 - index * 100}.00` }))
   await mockApi(page, { ...sample, assets: many })
   await openBalanceSheet(page)
 

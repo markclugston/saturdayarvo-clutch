@@ -311,24 +311,26 @@ const balanceSheetOf = (assets: unknown[], liabilities: unknown[]) => ({
     trend: balanceTrend,
   }],
 })
+/** A stable asset or account id for a fixture line. */
+const lineId = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
 const balanceAssets = [
-  { kind: 'asset', name: 'Property', amount: '2574842.80' },
-  { kind: 'asset', name: 'Superannuation', amount: '654280.55' },
-  { kind: 'savings', name: 'Savings', amount: '126877.84' },
-  { kind: 'asset', name: 'Shares', amount: '38000.00' },
-  { kind: 'asset', name: 'Art', amount: '240.00' },
-  { kind: 'asset', name: 'Wine', amount: '110.00' },
-  { kind: 'asset', name: 'Coins', amount: '3.75' },
+  { kind: 'asset', id: lineId(11), name: 'Property', amount: '2574842.80' },
+  { kind: 'asset', id: lineId(12), name: 'Superannuation', amount: '654280.55' },
+  { kind: 'savings', id: null, name: 'Savings', amount: '126877.84' },
+  { kind: 'asset', id: lineId(13), name: 'Shares', amount: '38000.00' },
+  { kind: 'asset', id: lineId(14), name: 'Art', amount: '240.00' },
+  { kind: 'asset', id: lineId(15), name: 'Wine', amount: '110.00' },
+  { kind: 'asset', id: lineId(16), name: 'Coins', amount: '3.75' },
 ]
 const balanceLiabilities = [
-  { kind: 'account', name: 'Home Loan Offset', amount: '872416.32' },
-  { kind: 'account', name: `Credit Card ${'with a very long account description '.repeat(3)}`, amount: '385082.87' },
+  { kind: 'account', id: lineId(17), name: 'Home Loan Offset', amount: '872416.32' },
+  { kind: 'account', id: lineId(18), name: `Credit Card ${'with a very long account description '.repeat(3)}`, amount: '385082.87' },
 ]
 const balanceSheet = balanceSheetOf(balanceAssets, balanceLiabilities)
 const longBalanceSheet = balanceSheetOf(
   // Enough rows that a page-sized key press stays within the rows left to scroll.
-  Array.from({ length: 100 }, (_, index) => ({ kind: 'asset', name: `Holding ${index + 1}`, amount: `${1000 - index}.00` })),
-  Array.from({ length: 100 }, (_, index) => ({ kind: 'account', name: `Card ${index + 1}`, amount: `${500 - index}.00` })),
+  Array.from({ length: 100 }, (_, index) => ({ kind: 'asset', id: lineId(index + 100), name: `Holding ${index + 1}`, amount: `${1000 - index}.00` })),
+  Array.from({ length: 100 }, (_, index) => ({ kind: 'account', id: lineId(index + 300), name: `Card ${index + 1}`, amount: `${500 - index}.00` })),
 )
 const emptyBalanceSheet = {
   ...balanceSheetOf([], []),
@@ -1062,6 +1064,32 @@ const states: StateDef[] = [
       await openBalanceSheet(page)
       await expect(page.getByRole('heading', { level: 2, name: 'Asset Allocation' })).toBeVisible()
       await expect(page.getByRole('list', { name: 'Asset Allocation Legend' })).toContainText('Other')
+    },
+  },
+  // 065: a clickable row hovered, and its button focused from the keyboard.
+  {
+    name: 'balance-sheet-row-hover', mock: signedIn,
+    reach: async (page) => {
+      await openBalanceSheet(page)
+      const row = page.getByTestId('balance-assets').getByRole('row', { name: /Property/ })
+      await row.hover()
+      await expect(row).toHaveCSS('cursor', 'pointer')
+      // Tinted like a navigation tab: the cells carry the tint, rounded at the row's ends.
+      await expect(row.locator('td').first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(row.locator('td').first()).toHaveCSS('border-top-left-radius', /^[1-9]/)
+      await expect(row.locator('td').last()).toHaveCSS('border-top-right-radius', /^[1-9]/)
+    },
+  },
+  {
+    name: 'balance-sheet-row-focus', mock: signedIn,
+    reach: async (page) => {
+      await openBalanceSheet(page)
+      const button = page.getByTestId('balance-assets').getByRole('button', { name: 'Property' })
+      await button.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await expect(button).toBeFocused()
+      await expect(button).toHaveCSS('outline-style', 'solid')
     },
   },
   {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { BalanceSheetLine } from '@/lib/api/schemas'
 import { AssetAllocationCard } from './AssetAllocationCard'
 
-const asset = (name: string, amount: string): BalanceSheetLine => ({ kind: 'asset', name, amount })
+const asset = (name: string, amount: string): BalanceSheetLine => ({ kind: 'asset', id: '00000000-0000-4000-8000-000000000001', name, amount })
 
 const SIX = [
   asset('Property', '2574842.80'),

@@ -9,8 +9,15 @@ import { AssetAllocationCard } from './AssetAllocationCard'
 import { BalanceLinesCard } from './BalanceLinesCard'
 import { NetPositionTrendChart } from './NetPositionTrendChart'
 
+type BalanceSheetPageProps = {
+  /** Opens the edit screen of an asset line's asset (065). */
+  onOpenAsset: (assetId: string) => void
+  /** Opens the edit screen of a liability line's account (065). */
+  onOpenAccount: (accountId: string) => void
+}
+
 /** The month-end assets and liabilities behind the Dashboard Net Position card, per currency (064). */
-export function BalanceSheetPage() {
+export function BalanceSheetPage({ onOpenAsset, onOpenAccount }: BalanceSheetPageProps) {
   const query = useBalanceSheet()
   const sheets = query.data?.sheets
 
@@ -26,7 +33,13 @@ export function BalanceSheetPage() {
         </ListLoadError>
       ) : sheets ? (
         sheets.map((sheet) => (
-          <SheetSection heading={sheets.length > 1} key={sheet.currencyCode} sheet={sheet} />
+          <SheetSection
+            heading={sheets.length > 1}
+            key={sheet.currencyCode}
+            onOpenAccount={onOpenAccount}
+            onOpenAsset={onOpenAsset}
+            sheet={sheet}
+          />
         ))
       ) : (
         <ListLoading>Loading Balance Sheet…</ListLoading>
@@ -35,7 +48,7 @@ export function BalanceSheetPage() {
   )
 }
 
-function SheetSection({ sheet, heading }: { sheet: BalanceSheetCurrency, heading: boolean }) {
+function SheetSection({ sheet, heading, onOpenAsset, onOpenAccount }: { sheet: BalanceSheetCurrency, heading: boolean } & BalanceSheetPageProps) {
   const { currencyCode, latest } = sheet
 
   return (
@@ -47,6 +60,7 @@ function SheetSection({ sheet, heading }: { sheet: BalanceSheetCurrency, heading
           currencyCode={currencyCode}
           emptyMessage="Add an account or an asset to see it here."
           lines={sheet.assets}
+          onOpen={onOpenAsset}
           testId="balance-assets"
           title="Assets"
           total={latest.totalAssets}
@@ -55,6 +69,7 @@ function SheetSection({ sheet, heading }: { sheet: BalanceSheetCurrency, heading
           currencyCode={currencyCode}
           emptyMessage="There are no liabilities at this month end."
           lines={sheet.liabilities}
+          onOpen={onOpenAccount}
           testId="balance-liabilities"
           title="Liabilities"
           total={latest.totalLiabilities}

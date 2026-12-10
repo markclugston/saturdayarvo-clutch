@@ -15,19 +15,24 @@ export function trendOf(values: (string | null)[]): BalanceSheetCurrency['trend'
 
 const FULL_TREND = trendOf(Array.from({ length: 13 }, (_, index) => `${1_760_000 + index * 60_000}.00`))
 
+export const PROPERTY_ID = '00000000-0000-4000-8000-000000000011'
+export const SUPER_ID = '00000000-0000-4000-8000-000000000012'
+export const LOAN_ID = '00000000-0000-4000-8000-000000000021'
+export const CARD_ID = '00000000-0000-4000-8000-000000000022'
+
 /** The 064 spec's sample: Nov 2026 totals of $3,774,354.94 and $1,257,499.19 against Oct 2026. */
 export const sampleSheet: BalanceSheetCurrency = {
   currencyCode: 'AUD',
   latest: totals('2026-11', '3774354.94', '1257499.19', '2516855.75'),
   prior: totals('2026-10', '3779617.61', '1314061.59', '2465556.02'),
   assets: [
-    { kind: 'asset', name: 'Property', amount: '2574842.80' },
-    { kind: 'asset', name: 'Superannuation', amount: '654280.55' },
-    { kind: 'savings', name: 'Savings', amount: '126877.84' },
+    { kind: 'asset', id: PROPERTY_ID, name: 'Property', amount: '2574842.80' },
+    { kind: 'asset', id: SUPER_ID, name: 'Superannuation', amount: '654280.55' },
+    { kind: 'savings', id: null, name: 'Savings', amount: '126877.84' },
   ],
   liabilities: [
-    { kind: 'account', name: 'Home Loan Offset', amount: '872416.32' },
-    { kind: 'account', name: 'Credit Card', amount: '385082.87' },
+    { kind: 'account', id: LOAN_ID, name: 'Home Loan Offset', amount: '872416.32' },
+    { kind: 'account', id: CARD_ID, name: 'Credit Card', amount: '385082.87' },
   ],
   trend: FULL_TREND,
 }

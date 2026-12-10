@@ -15,8 +15,9 @@ public enum BalanceSheetLineKind
     Account,
 }
 
+// Id is the asset's id for an Asset line, the account's id for an Account line, and null for Savings.
 // Amount is never negative: a liability holds its account value negated.
-public sealed record BalanceSheetLine(BalanceSheetLineKind Kind, string Name, decimal Amount);
+public sealed record BalanceSheetLine(BalanceSheetLineKind Kind, Guid? Id, string Name, decimal Amount);
 
 // Trend holds a month end for every month from the first data (at least 13 months) to Latest, oldest first;
 // a month before the currency's first data is null.
@@ -104,20 +105,23 @@ public sealed record BalanceSheet(
                 var assetLines = assets
                     .Where(asset => string.Equals(asset.CurrencyCode, card.CurrencyCode, StringComparison.Ordinal)
                         && valueByAsset.ContainsKey(asset.Id))
-                    .Select(asset => (
+                    .Select(asset => new BalanceSheetLine(
+                        BalanceSheetLineKind.Asset,
                         asset.Id,
-                        Line: new BalanceSheetLine(BalanceSheetLineKind.Asset, asset.Name, valueByAsset[asset.Id])))
-                    .Append((
-                        Guid.Empty,
-                        new BalanceSheetLine(
-                            BalanceSheetLineKind.Savings,
-                            Savings.Name,
-                            Savings.Total(accountValues.Select(item => item.Value)))));
+                        asset.Name,
+                        valueByAsset[asset.Id]))
+                    .Append(new BalanceSheetLine(
+                        BalanceSheetLineKind.Savings,
+                        null,
+                        Savings.Name,
+                        Savings.Total(accountValues.Select(item => item.Value))));
                 var liabilityLines = accountValues
                     .Where(item => item.Value < 0m)
-                    .Select(item => (
+                    .Select(item => new BalanceSheetLine(
+                        BalanceSheetLineKind.Account,
                         item.Account.Id,
-                        Line: new BalanceSheetLine(BalanceSheetLineKind.Account, item.Account.Description, -item.Value)));
+                        item.Account.Description,
+                        -item.Value));
 
                 return new BalanceSheet(
                     card.CurrencyCode,
@@ -154,10 +158,10 @@ public sealed record BalanceSheet(
     }
 
     // Largest first, then by name, then by id, so ties keep a stable order.
-    private static List<BalanceSheetLine> Ordered(IEnumerable<(Guid Id, BalanceSheetLine Line)> lines) => lines
-        .OrderByDescending(item => item.Line.Amount)
-        .ThenBy(item => item.Line.Name, StringComparer.Ordinal)
-        .ThenBy(item => item.Id)
-        .Select(item => item.Line)
+    // Savings has no id and sorts as Guid.Empty does.
+    private static List<BalanceSheetLine> Ordered(IEnumerable<BalanceSheetLine> lines) => lines
+        .OrderByDescending(line => line.Amount)
+        .ThenBy(line => line.Name, StringComparer.Ordinal)
+        .ThenBy(line => line.Id ?? Guid.Empty)
         .ToList();
 }

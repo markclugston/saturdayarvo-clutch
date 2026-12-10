@@ -18,5 +18,5 @@ export function topLines(lines: BalanceSheetLine[]): ShownLine[] {
   const rest = lines.slice(MAX_LINES - 1)
   const decimals = rest[0]!.amount.split('.')[1]?.length ?? 0
   const amount = amountOf(rest.reduce((sum, line) => sum + minorUnits(line.amount), 0n), decimals)
-  return [...shown, { kind: 'other', name: 'Other', amount }]
+  return [...shown, { kind: 'other', id: null, name: 'Other', amount }]
 }

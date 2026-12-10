@@ -107,8 +107,9 @@ vi.mock('@/features/accounts/AccountsPage', () => ({
 }))
 
 vi.mock('@/features/accounts/AccountDetails', () => ({
-  AccountDetails: ({ onDeleted, onImport }: { onDeleted: () => void; onImport: () => void }) => (
+  AccountDetails: ({ accountId, onDeleted, onImport }: { accountId: string; onDeleted: () => void; onImport: () => void }) => (
     <>
+      <h1>Account {accountId}</h1>
       <button onClick={onImport} type="button">Import Transactions</button>
       <button onClick={onDeleted} type="button">Report account deleted</button>
     </>
@@ -147,7 +148,16 @@ vi.mock('@/features/dashboard/DashboardPage', () => ({
 }))
 
 vi.mock('@/features/balance-sheet/BalanceSheetPage', () => ({
-  BalanceSheetPage: () => <h1>Balance Sheet</h1>,
+  BalanceSheetPage: ({ onOpenAsset, onOpenAccount }: {
+    onOpenAsset: (assetId: string) => void
+    onOpenAccount: (accountId: string) => void
+  }) => (
+    <>
+      <h1>Balance Sheet</h1>
+      <button onClick={() => onOpenAsset('550e8400-e29b-41d4-a716-446655440000')} type="button">Open asset line</button>
+      <button onClick={() => onOpenAccount('loan-account')} type="button">Open account line</button>
+    </>
+  ),
 }))
 
 vi.mock('@/features/categories/CategoriesPage', () => ({
@@ -1031,6 +1041,42 @@ describe('session loading', () => {
 
       expect(await heading('Dashboard')).toBeInTheDocument()
       expect(nav('Dashboard')).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('opens an asset from the Balance Sheet at its URL with Assets current, and Back returns to the Balance Sheet', async () => {
+      holdEdit()
+      const user = await signedIn()
+      await user.click(nav('Balance Sheet'))
+
+      await user.click(await screen.findByRole('button', { name: 'Open asset line' }))
+
+      expect(await screen.findByLabelText('Name')).toHaveValue('House')
+      expect(window.location.pathname).toBe(`/assets/${assetId}`)
+      expect(nav('Assets')).toHaveAttribute('aria-current', 'page')
+      expect(nav('Balance Sheet')).not.toHaveAttribute('aria-current')
+
+      await traverseTo('/')
+
+      expect(await heading('Balance Sheet')).toBeInTheDocument()
+      expect(nav('Balance Sheet')).toHaveAttribute('aria-current', 'page')
+      expect(nav('Assets')).not.toHaveAttribute('aria-current')
+
+      await traverseTo(`/assets/${assetId}`)
+      expect(await screen.findByLabelText('Name')).toHaveValue('House')
+      expect(nav('Assets')).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('opens an account from the Balance Sheet with Accounts current', async () => {
+      const user = await signedIn()
+      await user.click(nav('Balance Sheet'))
+
+      await user.click(await screen.findByRole('button', { name: 'Open account line' }))
+
+      expect(await heading('Account loan-account')).toBeInTheDocument()
+      expect(window.location.pathname).toBe('/')
+      expect(nav('Accounts')).toHaveAttribute('aria-current', 'page')
+      expect(nav('Balance Sheet')).not.toHaveAttribute('aria-current')
+      expect(nav('Assets')).not.toHaveAttribute('aria-current')
     })
 
     it('follows Back and Forward while there is nothing to lose', async () => {

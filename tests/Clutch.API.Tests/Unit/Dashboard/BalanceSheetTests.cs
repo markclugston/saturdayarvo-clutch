@@ -50,14 +50,44 @@ public sealed class BalanceSheetTests
 
         Assert.Equal(
             [
-                new BalanceSheetLine(BalanceSheetLineKind.Asset, "Property", 2_574_842.80m),
-                new BalanceSheetLine(BalanceSheetLineKind.Asset, "Superannuation", 654_280.55m),
-                new BalanceSheetLine(BalanceSheetLineKind.Savings, "Savings", 0m),
+                new BalanceSheetLine(BalanceSheetLineKind.Asset, House, "Property", 2_574_842.80m),
+                new BalanceSheetLine(BalanceSheetLineKind.Asset, Super, "Superannuation", 654_280.55m),
+                new BalanceSheetLine(BalanceSheetLineKind.Savings, null, "Savings", 0m),
             ],
             sheet.AssetLines);
         Assert.Equal(
-            [new BalanceSheetLine(BalanceSheetLineKind.Account, "Home Loan Offset", 872_416.32m)],
+            [new BalanceSheetLine(BalanceSheetLineKind.Account, First, "Home Loan Offset", 872_416.32m)],
             sheet.LiabilityLines);
+    }
+
+    [Fact]
+    public void Asset_lines_carry_the_asset_id_liability_lines_the_account_id_and_savings_none()
+    {
+        var sheet = Assert.Single(Calculate(
+            [Account(First, "Loan"), Account(Second, "Bills")],
+            [Balance(First, 4, 30, -50m), Balance(Second, 4, 30, 20m)],
+            assets: [Asset(House, "Property")],
+            valuations: [Valuation(House, 4, 30, 900m)]));
+
+        Assert.Equal(
+            [House, null],
+            sheet.AssetLines.Select(line => line.Id));
+        Assert.Equal(
+            [BalanceSheetLineKind.Asset, BalanceSheetLineKind.Savings],
+            sheet.AssetLines.Select(line => line.Kind));
+        Assert.Equal([First], sheet.LiabilityLines.Select(line => line.Id));
+    }
+
+    [Fact]
+    public void Savings_sorts_before_an_equal_line_with_the_same_name_by_its_empty_id()
+    {
+        var sheet = Assert.Single(Calculate(
+            [Account(First)],
+            [Balance(First, 4, 30, 100m)],
+            assets: [Asset(House, "Savings")],
+            valuations: [Valuation(House, 4, 30, 100m)]));
+
+        Assert.Equal([null, House], sheet.AssetLines.Select(line => line.Id));
     }
 
     [Fact]
@@ -68,7 +98,7 @@ public sealed class BalanceSheetTests
             [Balance(First, 4, 30, 1_000m), Balance(Second, 4, 30, 250.50m)]));
 
         Assert.Equal(
-            [new BalanceSheetLine(BalanceSheetLineKind.Savings, "Savings", 1_250.50m)],
+            [new BalanceSheetLine(BalanceSheetLineKind.Savings, null, "Savings", 1_250.50m)],
             sheet.AssetLines);
         Assert.Empty(sheet.LiabilityLines);
     }
@@ -101,6 +131,7 @@ public sealed class BalanceSheetTests
             [Balance(First, 4, 30, -100m), Balance(Second, 4, 30, -100m), Balance(Third, 4, 30, -300m)]));
 
         Assert.Equal(["Card B", "Card A", "Card A"], sheet.LiabilityLines.Select(line => line.Name));
+        Assert.Equal([Third, First, Second], sheet.LiabilityLines.Select(line => line.Id));
         Assert.Equal([300m, 100m, 100m], sheet.LiabilityLines.Select(line => line.Amount));
     }
 
@@ -186,14 +217,14 @@ public sealed class BalanceSheetTests
 
         if (side == "Liability")
         {
-            Assert.Equal([new BalanceSheetLine(BalanceSheetLineKind.Account, "Offset", amount)], sheet.LiabilityLines);
+            Assert.Equal([new BalanceSheetLine(BalanceSheetLineKind.Account, First, "Offset", amount)], sheet.LiabilityLines);
             Assert.Equal(amount, sheet.Latest.TotalLiabilities);
             Assert.Equal(0m, sheet.Latest.TotalAssets);
         }
         else
         {
             Assert.Empty(sheet.LiabilityLines);
-            Assert.Equal([new BalanceSheetLine(BalanceSheetLineKind.Savings, "Savings", amount)], sheet.AssetLines);
+            Assert.Equal([new BalanceSheetLine(BalanceSheetLineKind.Savings, null, "Savings", amount)], sheet.AssetLines);
             Assert.Equal(amount, sheet.Latest.TotalAssets);
         }
     }
