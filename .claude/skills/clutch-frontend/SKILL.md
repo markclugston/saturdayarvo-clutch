@@ -61,14 +61,24 @@ assuming names. Add quiet reporter flags (`--reporter=dot` for Vitest, `--report
 | End of each phase | The typecheck, lint and unit test scripts, once each |
 | Completion | All quality gates below, once |
 
-- Don't rerun a gate unless code it covers changed since it last passed.
+- Before completion, don't rerun a gate unless code it covers changed since it last passed.
+- Once the completion gates have run, any change (a gate fix, or the user's feedback after
+  implementation) means every completion gate reruns on the final code, with the affected specs
+  recomputed over the whole feature diff (ENG-001, `clutch-constitution-check` §4).
 - Browser tests, the production build and the dependency audit run at completion, not per task.
 - Browser tests are slow. Never run a whole browser suite (`test:e2e`, `test:e2e:integration`,
   `test:e2e:style-guide`). Always pass the spec files the feature changed or whose screens it
-  touches (including screens that use a shared component it changed), and for `test:e2e:style-guide` also a `-g` filter on those screens' names. Use
-  `playwright.config.ts` for mocked-API specs and `playwright.integration.config.ts` (Docker, real
-  API) for specs that need a backend. Run a whole suite only when the user asks.
-- After a browser test fails and you fix it, rerun only the failed tests (`--last-failed`), not the specs again.
+  touches (including screens that use a shared component it changed), and for `test:e2e:style-guide` also a `-g` filter on those screens' names. Run a whole suite only when the user asks.
+- Choose the config by the spec, not by guess: a spec listed in `playwright.integration.config.ts`
+  `testMatch` runs only with that config (Docker, real API); every other journey spec runs with
+  `playwright.config.ts`, which ignores the integration specs. Playwright says nothing when a named
+  spec is ignored and others still run, so check that every spec you named appears in the output.
+  A named spec with no results is a failure, not a pass.
+- When a change removes or renames an element, heading, label, landmark or navigation item, or
+  moves a screen, search `e2e/` for its selectors (for example `getByRole(... name: 'X')`,
+  `main h1`) and add every spec that uses them to the affected specs, whatever screen it is about.
+- After a browser test fails and you fix it, rerun the failed tests (`--last-failed`) to confirm
+  the fix, then rerun every completion gate as above.
 
 ## Quality gates (CI and completion)
 
@@ -80,6 +90,10 @@ Quiet output, failures only:
 4. Build script. If it already runs the TypeScript compiler, skip the separate typecheck.
 5. Dependency audit: `npm audit --omit=dev`
 
-Never paste passing test lists or full logs into the chat. After a fix, rerun only the gates whose
-covered code changed, then report every result. Never report a gate as passed when it failed or
+Never paste passing test lists or full logs into the chat. After any change once these gates have
+run, rerun all of them on the final code, then report every result. Never report a gate as passed when it failed or
 could not run.
+
+A browser gate recorded as NOT RUN (for example an integration spec that needs Docker) blocks
+completion (ENG-001). Run it, or ask the user; only their waiver, recorded in validation.md with
+the spec names, lets the feature complete without it.

@@ -67,8 +67,11 @@ runs. They are marked with a `Trait`; read it from the integration tests rather 
 - Affected test classes are those the feature added or changed, plus those that test the
   endpoints, services and domain types it changed, and their callers when it changed shared code.
   Never run the whole test project; run it only when the user asks.
-- Don't rerun a gate unless code it covers changed since it last passed. A fix reruns only the
-  test classes covering the fixed code, not the completion gates.
+- Before completion, don't rerun a gate unless code it covers changed since it last passed. A fix
+  reruns only the test classes covering the fixed code.
+- Once the completion gates have run, any change (a gate fix, or the user's feedback after
+  implementation) means every completion gate reruns on the final code (ENG-001,
+  `clutch-constitution-check` §4).
 - The affected Docker-backed tests and the dependency scan run at completion, not per task.
 
 ## Quality gates (completion)
@@ -79,6 +82,6 @@ Use quiet output and report failures only:
 2. `dotnet test <test project> --no-build -v q --logger "console;verbosity=minimal" --filter "FullyQualifiedName~<Class1>|FullyQualifiedName~<Class2>"` (affected test classes, Docker-backed ones included)
 3. `dotnet list <solution> package --vulnerable --include-transitive`
 
-Never paste passing test lists or full logs into the chat. After a fix, rerun only the gates whose
-covered code changed, then report every result. Never report a gate as passed when it failed or
+Never paste passing test lists or full logs into the chat. After any change once these gates have
+run, rerun all of them on the final code, then report every result. Never report a gate as passed when it failed or
 could not run.

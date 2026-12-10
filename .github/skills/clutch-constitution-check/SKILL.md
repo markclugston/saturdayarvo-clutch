@@ -84,7 +84,12 @@ Reporting rules:
 - Validation must be agent-executable. Manual testing is not a required gate. Browser,
   accessibility, integration and other automated validation replace manual verification.
 - Participant usability studies are not acceptance criteria.
-- After a fix, rerun the gates whose covered code changed. Follow the test cadence in the domain skills.
+- Gates hold only for the code they ran against (ENG-001). The final gate run starts after the last
+  change. If anything changes after a gate passed, rerun every completion gate on the final code:
+  a fix for a failing gate, and every change the user asks for after `/speckit-implement` (feedback
+  from their own testing), even a one-line style tweak. Recompute the affected browser specs over the
+  whole feature diff first. Record the rerun in validation.md, replacing the earlier results, and
+  only then report the work complete or commit it. Follow the test cadence in the domain skills.
 - Report every failed or blocked check. Never claim a check passed when it failed or could not run.
 
 ## Spec Kit order

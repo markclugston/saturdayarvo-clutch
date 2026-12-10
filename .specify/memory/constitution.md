@@ -1,15 +1,6 @@
-<!--
-Sync Impact Report
-- Version: 1.12.0 → 1.13.0 (MINOR: adds an obligation)
-- Changed: Performance & Observability. Every metric carries a plain-English description; the
-  heading now names `clutch-dotnet-service`. Rationale: user decision (063), so a metric can be
-  understood from the dashboard without reading the code
-- Added/removed sections: none
-- Follow-up: clutch-dotnet-service rule line, docs/code-map.md row, .github sync (all done in 063)
--->
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.13.0 | **Last Amended**: 2026-12-09
+**Version**: 1.14.0 | **Last Amended**: 2026-12-11
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
@@ -41,6 +32,7 @@ Each heading names the skill holding the process for that requirement. The proce
 - Behaviour changes require automated tests.
 - Every feature explicitly requests tests: tasks.md must include test tasks for every behaviour change.
 - Completion requires all applicable tests and checks to pass; blocking findings prevent completion.
+- Gate results hold only for the code they ran against. Any change after the gates ran, including changes the user requests from their own testing after implementation, requires every completion gate to rerun on the final code before the work is reported complete or committed.
 - Agent-executable validation is required; manual testing is not a required gate.
 - Failed or blocked checks must be reported.
 
