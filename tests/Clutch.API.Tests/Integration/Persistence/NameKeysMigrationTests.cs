@@ -1,13 +1,10 @@
-using System.Net;
 using Clutch.API.Domain.Imports;
-using Clutch.API.Domain.Mortgages;
 using Clutch.API.Domain.Shared;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using static Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
 namespace Clutch.API.Tests.Integration.Persistence;
 
@@ -19,53 +16,6 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
     private const string NameKeysMigration = "20261130095746_NameKeys";
 
     private static readonly string[] ExistingNames = ["Home", "Café", "Cafe", "ı", "i", "ſ", "Food 🍕x"];
-
-    [Theory]
-    [Trait("Category", "SqlServer")]
-    [InlineData("Strasse", "Straße")]
-    [InlineData("Home 🏠", "Home 🏡")]
-    public async Task Mortgage_names_differing_by_more_than_letter_case_are_both_saved(
-        string first,
-        string second)
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        await CreateAsync(client, Body(first));
-
-        await CreateAsync(client, Body(second));
-
-        Assert.Equal([first, second], (await ListAsync(client)).Select(mortgage => mortgage.Name));
-    }
-
-    [Theory]
-    [Trait("Category", "SqlServer")]
-    [InlineData("Straße", " STRAßE ")]
-    [InlineData("Home", "HOME")]
-    public async Task Mortgage_names_differing_only_by_letter_case_are_refused_on_the_name(
-        string first,
-        string second)
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        await CreateAsync(client, Body(first));
-
-        using var response = await SendAsync(client, HttpMethod.Post, "/api/mortgages", Body(second));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await ProblemAsync(response);
-        Assert.Equal(["A mortgage with this name already exists"], problem.Errors!["name"]);
-    }
-
-    [Fact]
-    [Trait("Category", "SqlServer")]
-    public async Task A_mortgage_can_change_the_case_of_its_own_name()
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        var mortgage = await CreateAsync(client, Body("Home"));
-
-        using var response = await SendAsync(
-            client, HttpMethod.Put, $"/api/mortgages/{mortgage.Id}", Body("HOME", version: mortgage.Version));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
 
     [Fact]
     [Trait("Category", "SqlServer")]
@@ -92,14 +42,19 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
             }
 
             Assert.Contains("ı", mortgages);
-            await dbContext.Database.MigrateAsync();
+            // Later migrations replace the mortgage table, so read it where this migration leaves it.
+            await dbContext.Database.MigrateAsync(NameKeysMigration);
             dbContext.ChangeTracker.Clear();
 
-            var storedMortgages = await dbContext.Mortgages.AsNoTracking().ToListAsync();
+            var storedMortgages = await dbContext.Database
+                .SqlQuery<StoredName>($"SELECT [Name], [NameKey] FROM [Mortgages]")
+                .ToListAsync();
             Assert.Equal(
                 mortgages.Order(StringComparer.Ordinal),
                 storedMortgages.Select(item => item.Name).Order(StringComparer.Ordinal));
             Assert.All(storedMortgages, item => Assert.Equal(NameKey.For(item.Name), item.NameKey));
+            await dbContext.Database.MigrateAsync();
+            dbContext.ChangeTracker.Clear();
             var stored = await dbContext.CsvFileConfigurations.AsNoTracking().ToListAsync();
             Assert.Equal(
                 configurations.Append("Bankwest").Append("Macquarie Bank").Order(StringComparer.Ordinal),
@@ -114,10 +69,11 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
     {
         await WithDatabaseAsync(async dbContext =>
         {
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(NameKeysMigration);
             var owner = await AddOwnerAsync(dbContext);
-            dbContext.Mortgages.AddRange(NewMortgage(owner, "Home"), NewMortgage(owner, "HOME"));
-            await Assert.ThrowsAsync<DbUpdateException>(() => dbContext.SaveChangesAsync());
+            await InsertKeyedMortgageAsync(dbContext, owner, "Home");
+            await Assert.ThrowsAsync<SqlException>(() => InsertKeyedMortgageAsync(dbContext, owner, "HOME"));
+            await dbContext.Database.MigrateAsync();
             dbContext.ChangeTracker.Clear();
 
             dbContext.CsvFileConfigurations.AddRange(
@@ -135,7 +91,6 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
         {
             await dbContext.Database.MigrateAsync();
             var owner = await AddOwnerAsync(dbContext);
-            dbContext.Mortgages.Add(NewMortgage(owner, "Home"));
             dbContext.CsvFileConfigurations.Add(NewConfiguration(owner, "Bank"));
             await dbContext.SaveChangesAsync();
 
@@ -146,7 +101,6 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
                 await NameIndexesAsync(dbContext));
             await dbContext.Database.MigrateAsync();
             dbContext.ChangeTracker.Clear();
-            Assert.Equal("HOME", (await dbContext.Mortgages.AsNoTracking().SingleAsync()).NameKey);
             Assert.Equal(3, await dbContext.CsvFileConfigurations.CountAsync());
         });
     }
@@ -166,15 +120,15 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
             var owner = await AddOwnerAsync(dbContext);
             if (mortgage)
             {
-                dbContext.Mortgages.AddRange(NewMortgage(owner, "Strasse"), NewMortgage(owner, "Straße"));
+                await InsertKeyedMortgageAsync(dbContext, owner, "Strasse");
+                await InsertKeyedMortgageAsync(dbContext, owner, "Straße");
             }
             else
             {
                 dbContext.CsvFileConfigurations.AddRange(
                     NewConfiguration(owner, "Strasse"), NewConfiguration(owner, "Straße"));
+                await dbContext.SaveChangesAsync();
             }
-
-            await dbContext.SaveChangesAsync();
 
             await Assert.ThrowsAsync<SqlException>(
                 () => dbContext.Database.MigrateAsync(PrecedingMigration));
@@ -185,11 +139,6 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
             Assert.Equal(pending, await dbContext.Database.GetPendingMigrationsAsync());
         });
     }
-
-    private static Mortgage NewMortgage(string owner, string name) =>
-        Mortgage.Create(
-            owner, name, 1000m, 12, new DateOnly(2025, 1, 1), PaymentFrequency.Monthly, [], null,
-            DateTimeOffset.UtcNow);
 
     private static CsvFileConfiguration NewConfiguration(string owner, string name) =>
         CsvFileConfiguration.CreateUserConfiguration(owner, name, 1, "{}", DateTimeOffset.UtcNow);
@@ -210,6 +159,12 @@ public sealed class NameKeysMigrationTests(SqlServerFixture fixture)
     private static Task InsertMortgageAsync(AppDbContext dbContext, string owner, string name) =>
         dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO Mortgages (Id, OwnerUserId, Name, OpeningBalance, Duration, DisbursalDate, PaymentFrequency, CreatedAtUtc, Version) VALUES ({Guid.NewGuid()}, {owner}, {name}, {1000m}, {12}, {new DateOnly(2025, 1, 1)}, {"Monthly"}, {DateTimeOffset.UtcNow}, {1})");
+
+    private sealed record StoredName(string Name, string NameKey);
+
+    private static Task InsertKeyedMortgageAsync(AppDbContext dbContext, string owner, string name) =>
+        dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO Mortgages (Id, OwnerUserId, Name, NameKey, OpeningBalance, Duration, DisbursalDate, PaymentFrequency, CreatedAtUtc, Version) VALUES ({Guid.NewGuid()}, {owner}, {name}, {NameKey.For(name)}, {1000m}, {12}, {new DateOnly(2025, 1, 1)}, {"Monthly"}, {DateTimeOffset.UtcNow}, {1})");
 
     private static Task InsertConfigurationAsync(AppDbContext dbContext, string owner, string name) =>
         dbContext.Database.ExecuteSqlInterpolatedAsync(

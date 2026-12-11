@@ -212,22 +212,34 @@ export const InterestRateChangeSchema = z.object({
 })
 
 export const MortgageInputSchema = z.object({
-  name: z.string().min(1).max(100),
   openingBalance: z.number().positive().max(999999999999.99),
   duration: z.number().int().min(1),
   disbursalDate: z.iso.date(),
   paymentFrequency: PaymentFrequencySchema,
   interestRateChanges: z.array(InterestRateChangeSchema).max(60),
-  /** The linked account, or null/absent for none. */
-  accountId: z.uuid().nullable().optional(),
 })
 
-export const MortgageResponseSchema = MortgageInputSchema.extend({
-  id: z.uuid(),
+/** An account's mortgage details: the four detail values are null together when it has none. */
+export const AccountMortgageSchema = z.object({
+  accountId: z.uuid(),
+  openingBalance: z.number().positive().max(999999999999.99).nullable(),
+  duration: z.number().int().min(1).nullable(),
+  disbursalDate: z.iso.date().nullable(),
+  paymentFrequency: PaymentFrequencySchema.nullable(),
+  interestRateChanges: z.array(InterestRateChangeSchema).max(60),
+  /** 0 until the first save. */
+  version: z.number().int().min(0),
+})
+
+/** An account with complete mortgage details, as the Mortgages tab lists it. */
+export const MortgageListItemSchema = MortgageInputSchema.extend({
+  accountId: z.uuid(),
+  /** The account's description. */
+  accountName: z.string().min(1),
   version: z.number().int().min(1),
 })
 
-export const MortgageListSchema = z.array(MortgageResponseSchema)
+export const MortgageListSchema = z.array(MortgageListItemSchema)
 
 /** End-of-period balances; a missing or null entry is blank, and trailing blanks are omitted. */
 export const PeriodBalancesSchema = z.object({
@@ -440,7 +452,8 @@ export type EditStatus = z.infer<typeof EditStatusSchema>
 
 export type InterestRateChange = z.infer<typeof InterestRateChangeSchema>
 export type MortgageInput = z.infer<typeof MortgageInputSchema>
-export type Mortgage = z.infer<typeof MortgageResponseSchema>
+export type AccountMortgage = z.infer<typeof AccountMortgageSchema>
+export type MortgageListItem = z.infer<typeof MortgageListItemSchema>
 export type PeriodBalances = z.infer<typeof PeriodBalancesSchema>
 
 export type CategoryNode = z.infer<typeof CategoryNodeSchema>

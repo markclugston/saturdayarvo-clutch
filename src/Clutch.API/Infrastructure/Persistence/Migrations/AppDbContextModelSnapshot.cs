@@ -17,7 +17,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -48,6 +48,25 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastSuccessfulImportAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateOnly?>("MortgageDisbursalDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("MortgageDuration")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("MortgageOpeningBalance")
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("MortgagePaymentFrequency")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("MortgageVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("OwnerUserId")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
@@ -64,6 +83,8 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Accounts", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Accounts_MortgageDetailsAllOrNone", "([MortgageOpeningBalance] IS NULL AND [MortgageDisbursalDate] IS NULL AND [MortgageDuration] IS NULL AND [MortgagePaymentFrequency] IS NULL) OR ([MortgageOpeningBalance] IS NOT NULL AND [MortgageDisbursalDate] IS NOT NULL AND [MortgageDuration] IS NOT NULL AND [MortgagePaymentFrequency] IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_Accounts_NonBlankDescription", "LEN(LTRIM(RTRIM([Description]))) > 0");
 
                             t.HasCheckConstraint("CK_Accounts_SupportedCurrency", "[CurrencyCode] IN ('AUD', 'CAD', 'EUR', 'GBP', 'HKD', 'INR', 'JPY', 'NZD', 'SGD', 'USD')");
@@ -617,83 +638,21 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly>("EffectiveDate")
                         .HasColumnType("date");
-
-                    b.Property<Guid>("MortgageId")
-                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("NewInterestRate")
                         .HasColumnType("decimal(5,2)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MortgageId", "EffectiveDate")
+                    b.HasIndex("AccountId", "EffectiveDate")
                         .IsUnique();
 
                     b.ToTable("MortgageInterestRateChanges", (string)null);
-                });
-
-            modelBuilder.Entity("Clutch.API.Domain.Mortgages.Mortgage", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("AccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateOnly>("DisbursalDate")
-                        .HasColumnType("date");
-
-                    b.Property<int>("Duration")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .UseCollation("Latin1_General_100_CI_AS");
-
-                    b.Property<string>("NameKey")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .UseCollation("Latin1_General_100_BIN2");
-
-                    b.Property<decimal>("OpeningBalance")
-                        .HasColumnType("decimal(19,2)");
-
-                    b.Property<string>("OwnerUserId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<string>("PaymentFrequency")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(20)");
-
-                    b.Property<int>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AccountId");
-
-                    b.HasIndex("OwnerUserId", "CreatedAtUtc");
-
-                    b.HasIndex("OwnerUserId", "NameKey")
-                        .IsUnique();
-
-                    b.ToTable("Mortgages", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_Mortgages_NonBlankName", "LEN(LTRIM(RTRIM([Name]))) > 0");
-                        });
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Transactions.Transaction", b =>
@@ -1218,24 +1177,10 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Clutch.API.Domain.Mortgages.InterestRateChange", b =>
                 {
-                    b.HasOne("Clutch.API.Domain.Mortgages.Mortgage", null)
-                        .WithMany("InterestRateChanges")
-                        .HasForeignKey("MortgageId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Clutch.API.Domain.Mortgages.Mortgage", b =>
-                {
                     b.HasOne("Clutch.API.Domain.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("OwnerUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -1357,11 +1302,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Clutch.API.Domain.Imports.ImportReview", b =>
                 {
                     b.Navigation("Rows");
-                });
-
-            modelBuilder.Entity("Clutch.API.Domain.Mortgages.Mortgage", b =>
-                {
-                    b.Navigation("InterestRateChanges");
                 });
 #pragma warning restore 612, 618
         }

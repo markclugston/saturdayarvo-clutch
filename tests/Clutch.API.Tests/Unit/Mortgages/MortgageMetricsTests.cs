@@ -37,13 +37,10 @@ public sealed class MortgageMetricsTests
         listener.Start();
 
         MortgageMetrics.RecordSave("create", "success", MortgageMetrics.Start());
-        MortgageMetrics.RecordDelete("conflict", MortgageMetrics.Start());
 
         Assert.Equal("Clutch.API.Mortgages", MortgageMetrics.MeterName);
         Assert.Contains("clutch.mortgage.save.outcomes", names);
         Assert.Contains("clutch.mortgage.save.duration", names);
-        Assert.Contains("clutch.mortgage.delete.outcomes", names);
-        Assert.Contains("clutch.mortgage.delete.duration", names);
         Assert.All(tagKeys, key => Assert.Contains(key, new[] { "operation", "outcome" }));
     }
 

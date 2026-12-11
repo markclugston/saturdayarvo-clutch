@@ -16,7 +16,7 @@ import {
   ImportReviewSchema,
   InterestRateChangeSchema,
   MortgageInputSchema,
-  MortgageResponseSchema,
+  AccountMortgageSchema,
   PeriodBalancesSchema,
   ProblemDetailsSchema,
 } from './schemas'
@@ -218,12 +218,26 @@ describe('API schemas', () => {
       interestRateChanges: [{ newInterestRate: 5.25, effectiveDate: '2000-01-01' }],
     }
 
-    it('accepts a valid mortgage and response with id and version', () => {
+    it('accepts a valid mortgage and an account mortgage with version', () => {
       expect(MortgageInputSchema.safeParse(input).success).toBe(true)
-      expect(MortgageResponseSchema.safeParse({
+      expect(AccountMortgageSchema.safeParse({
         ...input,
-        id: '550e8400-e29b-41d4-a716-446655440000',
+        accountId: '550e8400-e29b-41d4-a716-446655440000',
+        accountName: 'Home',
         version: 1,
+      }).success).toBe(true)
+    })
+
+    it('accepts an account with no mortgage details at version 0', () => {
+      expect(AccountMortgageSchema.safeParse({
+        accountId: '550e8400-e29b-41d4-a716-446655440000',
+        accountName: 'Home',
+        openingBalance: null,
+        duration: null,
+        disbursalDate: null,
+        paymentFrequency: null,
+        interestRateChanges: [],
+        version: 0,
       }).success).toBe(true)
     })
 

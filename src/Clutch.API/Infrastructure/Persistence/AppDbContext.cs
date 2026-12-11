@@ -43,8 +43,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<UserLoanPayoffTimelinePreference> UserLoanPayoffTimelinePreferences =>
         Set<UserLoanPayoffTimelinePreference>();
 
-    public DbSet<Mortgage> Mortgages => Set<Mortgage>();
-
     public DbSet<InterestRateChange> MortgageInterestRateChanges => Set<InterestRateChange>();
 
     public DbSet<Asset> Assets => Set<Asset>();
@@ -238,58 +236,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        builder.Entity<Mortgage>(entity =>
-        {
-            entity.ToTable("Mortgages", table =>
-                table.HasCheckConstraint(
-                    "CK_Mortgages_NonBlankName",
-                    "LEN(LTRIM(RTRIM([Name]))) > 0"));
-            entity.HasKey(mortgage => mortgage.Id);
-            entity.Property(mortgage => mortgage.Id).ValueGeneratedNever();
-            entity.Property(mortgage => mortgage.OwnerUserId)
-                .HasMaxLength(450)
-                .IsRequired();
-            entity.Property(mortgage => mortgage.Name)
-                .HasMaxLength(Mortgage.MaximumNameLength)
-                .UseCollation("Latin1_General_100_CI_AS")
-                .IsRequired();
-            entity.Property(mortgage => mortgage.NameKey)
-                .HasMaxLength(Mortgage.MaximumNameLength)
-                .UseCollation("Latin1_General_100_BIN2")
-                .IsRequired();
-            entity.Property(mortgage => mortgage.OpeningBalance)
-                .HasColumnType("decimal(19,2)");
-            entity.Property(mortgage => mortgage.DisbursalDate)
-                .HasColumnType("date");
-            entity.Property(mortgage => mortgage.PaymentFrequency)
-                .HasConversion<string>()
-                .HasMaxLength(20)
-                .IsUnicode(false)
-                .IsRequired();
-            entity.Property(mortgage => mortgage.CreatedAtUtc)
-                .HasColumnType("datetimeoffset");
-            entity.Property(mortgage => mortgage.Version)
-                .IsConcurrencyToken();
-            entity.HasOne<ApplicationUser>()
-                .WithMany()
-                .HasForeignKey(mortgage => mortgage.OwnerUserId)
-                .OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<Account>()
-                .WithMany()
-                .HasForeignKey(mortgage => mortgage.AccountId)
-                .OnDelete(DeleteBehavior.SetNull);
-            entity.HasIndex(mortgage => mortgage.AccountId);
-            entity.HasIndex(mortgage => new { mortgage.OwnerUserId, mortgage.NameKey })
-                .IsUnique();
-            entity.HasIndex(mortgage => new { mortgage.OwnerUserId, mortgage.CreatedAtUtc });
-            entity.HasMany(mortgage => mortgage.InterestRateChanges)
-                .WithOne()
-                .HasForeignKey(change => change.MortgageId)
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.Navigation(mortgage => mortgage.InterestRateChanges)
-                .UsePropertyAccessMode(PropertyAccessMode.Field);
-        });
-
         builder.Entity<InterestRateChange>(entity =>
         {
             entity.ToTable("MortgageInterestRateChanges");
@@ -299,7 +245,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasColumnType("decimal(5,2)");
             entity.Property(change => change.EffectiveDate)
                 .HasColumnType("date");
-            entity.HasIndex(change => new { change.MortgageId, change.EffectiveDate })
+            entity.HasOne<Account>()
+                .WithMany()
+                .HasForeignKey(change => change.AccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(change => new { change.AccountId, change.EffectiveDate })
                 .IsUnique();
         });
 
@@ -313,8 +263,25 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 table.HasCheckConstraint(
                     "CK_Accounts_SupportedCurrency",
                     "[CurrencyCode] IN ('AUD', 'CAD', 'EUR', 'GBP', 'HKD', 'INR', 'JPY', 'NZD', 'SGD', 'USD')");
+                table.HasCheckConstraint(
+                    "CK_Accounts_MortgageDetailsAllOrNone",
+                    "([MortgageOpeningBalance] IS NULL AND [MortgageDisbursalDate] IS NULL "
+                    + "AND [MortgageDuration] IS NULL AND [MortgagePaymentFrequency] IS NULL) "
+                    + "OR ([MortgageOpeningBalance] IS NOT NULL AND [MortgageDisbursalDate] IS NOT NULL "
+                    + "AND [MortgageDuration] IS NOT NULL AND [MortgagePaymentFrequency] IS NOT NULL)");
             });
             entity.HasKey(account => account.Id);
+            entity.Property(account => account.MortgageOpeningBalance)
+                .HasColumnType("decimal(19,2)");
+            entity.Property(account => account.MortgageDisbursalDate)
+                .HasColumnType("date");
+            entity.Property(account => account.MortgagePaymentFrequency)
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .IsUnicode(false);
+            // Not a concurrency token: the mortgage service checks it with a conditional update.
+            entity.Property(account => account.MortgageVersion)
+                .HasDefaultValue(0);
             entity.Property(account => account.Description)
                 .HasMaxLength(AccountDescriptionValidator.MaximumLength)
                 .IsRequired();

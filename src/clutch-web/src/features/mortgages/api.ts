@@ -1,15 +1,17 @@
-import { useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiRequest } from '@/lib/api/client'
 import {
+  AccountMortgageSchema,
   MortgageListSchema,
-  MortgageResponseSchema,
   PeriodBalancesSchema,
-  type Mortgage,
+  type AccountMortgage,
   type MortgageInput,
+  type MortgageListItem,
 } from '@/lib/api/schemas'
 
 export const mortgagesQueryKey = ['mortgages'] as const
+
+export const accountMortgageQueryKey = (accountId: string) => ['account-mortgage', accountId] as const
 
 /** The session ended (401). Not a load failure: the screen returns to sign-in or asks the user. */
 export class MortgageUnauthorizedError extends Error {
@@ -19,10 +21,10 @@ export class MortgageUnauthorizedError extends Error {
   }
 }
 
-/** The mortgage no longer exists for this user (404). */
+/** The account (or its mortgage details) no longer exists for this user (404). */
 export class MortgageGoneError extends Error {
   constructor() {
-    super('This mortgage was deleted elsewhere')
+    super('This account no longer has these mortgage details')
     this.name = 'MortgageGoneError'
   }
 }
@@ -82,30 +84,25 @@ async function request<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-export function listMortgages(): Promise<Mortgage[]> {
+export function listMortgages(): Promise<MortgageListItem[]> {
   return request(() => apiRequest('/api/mortgages', MortgageListSchema))
 }
 
-export function createMortgage(input: MortgageInput): Promise<Mortgage> {
-  return request(() => apiRequest('/api/mortgages', MortgageResponseSchema, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  }))
+const mortgagePath = (accountId: string) => `/api/accounts/${encodeURIComponent(accountId)}/mortgage`
+
+export function getAccountMortgage(accountId: string): Promise<AccountMortgage> {
+  return request(() => apiRequest(mortgagePath(accountId), AccountMortgageSchema))
 }
 
-export function updateMortgage(id: string, version: number, input: MortgageInput): Promise<Mortgage> {
-  return request(() => apiRequest(`/api/mortgages/${encodeURIComponent(id)}`, MortgageResponseSchema, {
+export function saveAccountMortgage(
+  accountId: string,
+  version: number,
+  input: MortgageInput,
+): Promise<AccountMortgage> {
+  return request(() => apiRequest(mortgagePath(accountId), AccountMortgageSchema, {
     method: 'PUT',
     body: JSON.stringify({ ...input, version }),
   }))
-}
-
-export function deleteMortgage(id: string, version: number): Promise<void> {
-  return request(() => apiRequest(
-    `/api/mortgages/${encodeURIComponent(id)}?version=${version}`,
-    z.undefined(),
-    { method: 'DELETE' },
-  ))
 }
 
 export const periodBalancesQueryKey = ['mortgage-period-balances'] as const
@@ -136,4 +133,20 @@ export function usePeriodBalances(request: PeriodBalanceRequest | null) {
 
 export function useMortgages() {
   return useQuery({ queryKey: mortgagesQueryKey, queryFn: listMortgages })
+}
+
+export function useAccountMortgage(accountId: string) {
+  return useQuery({
+    queryKey: accountMortgageQueryKey(accountId),
+    queryFn: () => getAccountMortgage(accountId),
+  })
+}
+
+/** After a save: the Mortgages tab and the period balances read the details too. */
+export function useInvalidateMortgageViews() {
+  const queryClient = useQueryClient()
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: mortgagesQueryKey })
+    void queryClient.invalidateQueries({ queryKey: periodBalancesQueryKey })
+  }
 }

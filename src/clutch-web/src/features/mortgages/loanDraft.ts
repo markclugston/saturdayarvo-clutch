@@ -1,6 +1,4 @@
-import type { Mortgage, MortgageInput } from '@/lib/api/schemas'
-import { nameKey } from '@/lib/nameKey'
-import { trimLikeServer } from '@/lib/serverText'
+import type { AccountMortgage, MortgageInput } from '@/lib/api/schemas'
 import type { ScheduleInputs } from './scheduleCalculation'
 import {
   finalRepaymentDate,
@@ -11,24 +9,26 @@ import {
 } from './repaymentDates'
 
 export const MAX_RATE_CHANGES = 60
-export const MAX_MORTGAGES = 20
 const MAX_BALANCE = 999999999999.99
 const MAX_PERIODS = 2147483647
 
 export type RateRowDraft = { key: string; rate: string; date: string }
 
 export type LoanDraft = {
-  name: string
   openingBalance: string
   duration: string
   disbursalDate: string
   paymentFrequency: PaymentFrequency | ''
-  /** The linked account's id; '' for none. */
-  accountId: string
   rows: RateRowDraft[]
 }
 
-/** Messages keyed like the API: `name`, `openingBalance`, ..., `interestRateChanges`, `{rowKey}.newInterestRate`. */
+/** The saved values of a mortgage, whether or not the account has any (all null together when not). */
+export type MortgageValues = Pick<
+  AccountMortgage,
+  'openingBalance' | 'duration' | 'disbursalDate' | 'paymentFrequency' | 'interestRateChanges'
+>
+
+/** Messages keyed like the API: `openingBalance`, ..., `interestRateChanges`, `{rowKey}.newInterestRate`. */
 export type DraftErrors = Record<string, string>
 
 let rowCounter = 0
@@ -40,36 +40,39 @@ export function newRow(rate = '', date = ''): RateRowDraft {
 
 export function emptyDraft(): LoanDraft {
   return {
-    name: '',
     openingBalance: '',
     duration: '',
     disbursalDate: '',
     paymentFrequency: '',
-    accountId: '',
     rows: [],
   }
 }
 
-export function mortgageToDraft(mortgage: Mortgage): LoanDraft {
+/** An account with no saved details gives the empty draft. */
+export function mortgageToDraft(mortgage: MortgageValues): LoanDraft {
+  if (
+    mortgage.openingBalance === null
+    || mortgage.duration === null
+    || mortgage.disbursalDate === null
+    || mortgage.paymentFrequency === null
+  ) {
+    return emptyDraft()
+  }
   return {
-    name: mortgage.name,
     openingBalance: String(mortgage.openingBalance),
     duration: String(mortgage.duration),
     disbursalDate: mortgage.disbursalDate,
     paymentFrequency: mortgage.paymentFrequency,
-    accountId: mortgage.accountId ?? '',
     rows: mortgage.interestRateChanges.map((change) =>
       newRow(String(change.newInterestRate), change.effectiveDate)),
   }
 }
 
 export function draftsEqual(left: LoanDraft, right: LoanDraft): boolean {
-  return left.name === right.name
-    && left.openingBalance === right.openingBalance
+  return left.openingBalance === right.openingBalance
     && left.duration === right.duration
     && left.disbursalDate === right.disbursalDate
     && left.paymentFrequency === right.paymentFrequency
-    && left.accountId === right.accountId
     && left.rows.length === right.rows.length
     && left.rows.every((row, index) =>
       row.rate === right.rows[index]?.rate && row.date === right.rows[index]?.date)
@@ -112,18 +115,8 @@ function decimalPlaces(value: string): number {
   return fraction.replace(/0+$/, '').length
 }
 
-/** `otherNames` are the names of the owner's other mortgages, which this one must differ from. */
-export function validateDraft(draft: LoanDraft, today: string, otherNames: string[] = []): DraftErrors {
+export function validateDraft(draft: LoanDraft, today: string): DraftErrors {
   const errors: DraftErrors = {}
-
-  const name = trimLikeServer(draft.name)
-  if (name === '') {
-    errors.name = 'Enter a name'
-  } else if (name.length > 100) {
-    errors.name = 'Enter a name of up to 100 characters'
-  } else if (otherNames.some((other) => nameKey(trimLikeServer(other)) === nameKey(name))) {
-    errors.name = 'A mortgage with this name already exists'
-  }
 
   const balance = parseNumber(draft.openingBalance)
   if (balance === null || balance <= 0) {
@@ -219,12 +212,10 @@ export function draftToInput(draft: LoanDraft): { input: MortgageInput; rowKeys:
   const rows = draft.rows.filter((row) => !isEmptyRow(row))
   return {
     input: {
-      name: trimLikeServer(draft.name),
       openingBalance: Number(draft.openingBalance.trim()),
       duration: Number(draft.duration.trim()),
       disbursalDate: draft.disbursalDate,
       paymentFrequency: draft.paymentFrequency as PaymentFrequency,
-      accountId: draft.accountId === '' ? null : draft.accountId,
       interestRateChanges: rows.map((row) => ({
         newInterestRate: Number(row.rate.trim()),
         effectiveDate: row.date,
@@ -308,13 +299,9 @@ function toCents(value: string): number {
   return Number(whole === '' ? '0' : whole) * 100 + Number(fraction.padEnd(2, '0').slice(0, 2))
 }
 
-/**
- * The calculation inputs of the draft; null when any of them is invalid. The Name is not a calculation
- * input, so an invalid Name alone still yields inputs.
- */
+/** The calculation inputs of the draft; null when any of them is invalid. */
 export function scheduleInputs(draft: LoanDraft, today: string): ScheduleInputs | null {
   const errors = validateDraft(draft, today)
-  delete errors.name
   if (Object.keys(errors).length > 0 || draft.paymentFrequency === '') {
     return null
   }
@@ -329,11 +316,10 @@ export function scheduleInputs(draft: LoanDraft, today: string): ScheduleInputs 
 
 /**
  * The draft's rate changes, oldest first, for the Forecast Balance; null when they or the Details they depend
- * on are invalid. Neither the Name nor the Opening Balance is one of those.
+ * on are invalid. The Opening Balance is not one of those.
  */
 export function rateChangeInputs(draft: LoanDraft, today: string): ScheduleInputs['rateChanges'] | null {
   const errors = validateDraft(draft, today)
-  delete errors.name
   delete errors.openingBalance
   return Object.keys(errors).length > 0 ? null : sortedRateChanges(draft)
 }

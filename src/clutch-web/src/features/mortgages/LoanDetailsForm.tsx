@@ -1,34 +1,24 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { FloatingField } from '@/components/ui/floating-field'
 import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
-import { getAccounts } from '@/features/accounts/api'
-import type { Mortgage } from '@/lib/api/schemas'
-import type { PaymentFrequency } from './repaymentDates'
-import type { ScheduleInputs } from './scheduleCalculation'
+import type { AccountMortgage } from '@/lib/api/schemas'
 import {
   MortgageChangedError,
   MortgageGoneError,
   MortgageUnauthorizedError,
   MortgageValidationError,
-  createMortgage,
-  updateMortgage,
+  saveAccountMortgage,
 } from './api'
-import { DeleteMortgageControl } from './DeleteMortgageControl'
 import { FormattedNumberField, formatCurrency, formatWholeNumber } from './FormattedNumberField'
-import { CurrentInterestRate } from './CurrentInterestRate'
+import { InterestRatesControl } from './InterestRatesControl'
 import {
   canEditDisbursalDate,
   draftToInput,
   draftsEqual,
-  emptyDraft,
-  headerIsValid,
   localToday,
   openingRowKey,
-  rateChangeInputs,
-  scheduleInputs,
   mapServerErrors,
   mortgageToDraft,
   validateDraft,
@@ -42,56 +32,37 @@ export const CONFLICT_MESSAGE = 'This mortgage was changed elsewhere; reload to 
 export const RELOAD_FAILED_MESSAGE = 'The latest version could not be loaded. Please try again.'
 
 type LoanDetailsFormProps = {
-  /** The saved mortgage being edited; omit for a new one. */
-  mortgage?: Mortgage
-  /** The names of the owner's other mortgages, which this one's name must differ from. */
-  otherNames?: string[]
-  onSaved: (mortgage: Mortgage, created: boolean) => void
-  /** A delete succeeded. */
-  onDeleted: (id: string) => void
-  /** The mortgage is gone (404 on save or delete). */
+  accountId: string
+  /** The account's saved mortgage details, or the empty details (all null, version 0). */
+  mortgage: AccountMortgage
+  /** A save succeeded; receives the saved details with their new version. */
+  onSaved:(mortgage: AccountMortgage) => void
+  /** The account is gone (404 on save). */
   onGone: () => void
-  /** Refetches the mortgages after a delete clash. Rejects when they cannot be loaded. */
-  onReloadAll: () => Promise<void>
   /** A save returned 401. */
   onUnauthorized: () => void
-  /** Fetches the latest saved version. Resolves null when the mortgage is gone. */
-  onReload: () => Promise<Mortgage | null>
-  /** The drop-down's current account id ('' for none), reported on load and on every change. */
-  onAccountChange?: (accountId: string) => void
-  /** The draft's Duration, Disbursal Date and Payment Frequency while all are valid; undefined otherwise. */
-  onScheduleChange?: (schedule: DraftSchedule | undefined) => void
-  /** The draft's calculation inputs while all are valid (the Name is ignored); undefined otherwise. */
-  onCalculationInputsChange?: (inputs: ScheduleInputs | undefined) => void
-  /** The draft's rate changes while they and the Details are valid (the Opening Balance is ignored too). */
-  onRateChangesChange?: (rateChanges: ScheduleInputs['rateChanges'] | undefined) => void
+  /** Fetches the latest saved details. Rejects when they cannot be loaded. */
+  onReload: () => Promise<AccountMortgage>
 }
-
-export type DraftSchedule = { duration: number; disbursalDate: string; paymentFrequency: PaymentFrequency }
 
 // Errors without a field of their own; the set-level interestRateChanges message also shows in the
 // Interest Rates dialog.
-const nonFieldKeys = ['mortgages', 'version', 'interestRateChanges']
+const nonFieldKeys = ['version', 'interestRateChanges']
 const rateRowKey = /\.(newInterestRate|effectiveDate)$/
 
+/** The Mortgage Details card of an account: its details, the Interest Rates dialog and Save. */
 export function LoanDetailsForm({
+  accountId,
   mortgage,
-  otherNames,
   onSaved,
-  onDeleted,
   onGone,
-  onReloadAll,
   onUnauthorized,
   onReload,
-  onAccountChange,
-  onScheduleChange,
-  onCalculationInputsChange,
-  onRateChangesChange,
 }: LoanDetailsFormProps) {
   const idPrefix = useId()
   const { isDirty: guardDirty, setDirty, run } = useUnsavedChanges()
-  const [baseline, setBaseline] = useState<Mortgage | undefined>(mortgage)
-  const [draft, setDraft] = useState<LoanDraft>(() => (mortgage ? mortgageToDraft(mortgage) : emptyDraft()))
+  const [baseline, setBaseline] = useState<AccountMortgage>(mortgage)
+  const [draft, setDraft] = useState<LoanDraft>(() => mortgageToDraft(mortgage))
   const [seenMortgage, setSeenMortgage] = useState(mortgage)
   const [errors, setErrors] = useState<DraftErrors>({})
   const [saving, setSaving] = useState(false)
@@ -100,14 +71,13 @@ export function LoanDetailsForm({
   const [reloading, setReloading] = useState(false)
   const [reloadFailed, setReloadFailed] = useState(false)
 
-  const savedDraft = baseline ? mortgageToDraft(baseline) : emptyDraft()
-  const dirty = !draftsEqual(draft, savedDraft)
+  const dirty = !draftsEqual(draft, mortgageToDraft(baseline))
 
-  // Saved values load only on first load, tab switch, Cancel, a successful save or Reload. A background
-  // refetch replaces them only while nothing is being edited, so it never overwrites the user's entries.
+  // Saved values load on first load, a successful save or Reload. A background refetch replaces
+  // them only while nothing is being edited, so it never overwrites the user's entries.
   if (mortgage !== seenMortgage) {
     setSeenMortgage(mortgage)
-    if (!dirty && mortgage) {
+    if (!dirty) {
       setBaseline(mortgage)
       setDraft(mortgageToDraft(mortgage))
     }
@@ -120,49 +90,13 @@ export function LoanDetailsForm({
 
   const today = localToday()
 
-  // A failed load leaves only None; the form stays usable.
-  const accountsQuery = useQuery({ queryKey: ['accounts'], queryFn: getAccounts })
-  const accountOptions = useMemo(
-    () => [...(accountsQuery.data ?? [])].sort((left, right) =>
-      left.description.localeCompare(right.description, undefined, { sensitivity: 'base' })),
-    [accountsQuery.data],
-  )
-  // A linked id missing from the list shows as none; saving is not blocked.
-  const shownAccountId = accountOptions.some((account) => account.id === draft.accountId)
-    ? draft.accountId
-    : ''
-  useEffect(() => {
-    onAccountChange?.(draft.accountId)
-  }, [draft.accountId, onAccountChange])
-
-  const headerValid = headerIsValid(draft, today)
-  useEffect(() => {
-    onScheduleChange?.(headerValid
-      ? {
-          duration: Number(draft.duration.trim()),
-          disbursalDate: draft.disbursalDate,
-          paymentFrequency: draft.paymentFrequency as PaymentFrequency,
-        }
-      : undefined)
-  }, [headerValid, draft.duration, draft.disbursalDate, draft.paymentFrequency, onScheduleChange])
-
-  const calculationInputs = useMemo(() => scheduleInputs(draft, today) ?? undefined, [draft, today])
-  useEffect(() => {
-    onCalculationInputsChange?.(calculationInputs)
-  }, [calculationInputs, onCalculationInputsChange])
-
-  const rateChanges = useMemo(() => rateChangeInputs(draft, today) ?? undefined, [draft, today])
-  useEffect(() => {
-    onRateChangesChange?.(rateChanges)
-  }, [rateChanges, onRateChangesChange])
-
   function change(patch: Partial<LoanDraft>) {
     setDraft((current) => ({ ...current, ...patch }))
   }
 
-  function adopt(saved: Mortgage | undefined) {
+  function adopt(saved: AccountMortgage) {
     setBaseline(saved)
-    setDraft(saved ? mortgageToDraft(saved) : emptyDraft())
+    setDraft(mortgageToDraft(saved))
     setErrors({})
     setSaveFailed(false)
     setConflict(false)
@@ -171,7 +105,7 @@ export function LoanDetailsForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const clientErrors = validateDraft(draft, today, otherNames)
+    const clientErrors = validateDraft(draft, today)
     setSaveFailed(false)
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors)
@@ -182,12 +116,10 @@ export function LoanDetailsForm({
     setSaving(true)
     const { input, rowKeys } = draftToInput(draft)
     try {
-      const saved = baseline
-        ? await updateMortgage(baseline.id, baseline.version, input)
-        : await createMortgage(input)
+      const saved = await saveAccountMortgage(accountId, baseline.version, input)
       setSaving(false)
       adopt(saved)
-      onSaved(saved, baseline === undefined)
+      onSaved(saved)
     } catch (error) {
       setSaving(false)
       if (error instanceof MortgageValidationError) {
@@ -210,9 +142,7 @@ export function LoanDetailsForm({
     try {
       const latest = await onReload()
       setReloading(false)
-      if (latest) {
-        adopt(latest)
-      }
+      adopt(latest)
     } catch (error) {
       setReloading(false)
       if (error instanceof MortgageUnauthorizedError) {
@@ -240,29 +170,10 @@ export function LoanDetailsForm({
       onSubmit={(event) => void submit(event)}
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold" id={`${idPrefix}-heading`}>Details</h2>
-        {baseline && (
-          <DeleteMortgageControl
-            mortgage={baseline}
-            onDeleted={onDeleted}
-            onGone={() => onGone()}
-            onReload={onReloadAll}
-            onUnauthorized={onUnauthorized}
-          />
-        )}
+        <h2 className="text-base font-semibold" id={`${idPrefix}-heading`}>Mortgage Details</h2>
       </div>
 
       <div className="flex flex-wrap items-start gap-3">
-        <FloatingField
-          autoComplete="off"
-          className="w-full sm:w-72"
-          disabled={saving}
-          error={errors.name}
-          id={`${idPrefix}-name`}
-          label="Name"
-          onChange={(event) => change({ name: event.currentTarget.value })}
-          value={draft.name}
-        />
         <FormattedNumberField
           autoComplete="off"
           className="w-full sm:w-56"
@@ -316,40 +227,28 @@ export function LoanDetailsForm({
           <option value="Fortnightly">Fortnightly</option>
           <option value="Monthly">Monthly</option>
         </FloatingField>
-        <FloatingField
-          as="select"
-          className="w-full sm:w-64"
-          disabled={saving}
-          error={errors.accountId}
-          id={`${idPrefix}-account`}
-          label="Mortgage Account"
-          onChange={(event) => change({ accountId: event.currentTarget.value })}
-          value={shownAccountId}
-        >
-          <option value="">None</option>
-          {accountOptions.map((account) => (
-            <option key={account.id} value={account.id}>{account.description}</option>
-          ))}
-        </FloatingField>
+        <div className="flex min-h-10 items-center">
+          <InterestRatesControl
+            draft={draft}
+            errors={errors}
+            onRowsChange={(rows) => {
+              change({ rows })
+              // The "add the opening interest rate" message goes as soon as that rate exists.
+              if (openingRowKey({ ...draft, rows }) !== undefined) {
+                setErrors((current) => {
+                  const rest = { ...current }
+                  delete rest.interestRateChanges
+                  return rest
+                })
+              }
+            }}
+            saving={saving}
+            today={today}
+          >
+            <Button disabled={saving} type="submit">{saving ? 'Saving…' : 'Save'}</Button>
+          </InterestRatesControl>
+        </div>
       </div>
-
-      <CurrentInterestRate
-        draft={draft}
-        errors={errors}
-        onRowsChange={(rows) => {
-          change({ rows })
-          // The "add the opening interest rate" message goes as soon as that rate exists.
-          if (openingRowKey({ ...draft, rows }) !== undefined) {
-            setErrors((current) => {
-              const rest = { ...current }
-              delete rest.interestRateChanges
-              return rest
-            })
-          }
-        }}
-        saving={saving}
-        today={today}
-      />
 
       {showSummary && (
         <div className="space-y-1 text-sm text-danger" role="alert">
@@ -378,18 +277,6 @@ export function LoanDetailsForm({
       )}
       {reloadFailed && <ErrorMessage>{RELOAD_FAILED_MESSAGE}</ErrorMessage>}
       {saveFailed && <ErrorMessage>{SAVE_FAILED_MESSAGE}</ErrorMessage>}
-
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={saving} type="submit">{saving ? 'Saving…' : 'Save'}</Button>
-        <Button
-          disabled={saving}
-          onClick={() => adopt(baseline)}
-          type="button"
-          variant="secondary"
-        >
-          Cancel
-        </Button>
-      </div>
     </form>
   )
 }

@@ -201,8 +201,7 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
         using var client = await SignedInClientAsync(factory);
         var accountId = await Shared.CreateAccountAsync(client, "Wombat Account");
         var reviewId = await SeedDataAsync(factory, client, accountId);
-        var mortgage = await Shared.CreateAsync(
-            client, Shared.Body($"Linked {Guid.NewGuid():N}", accountId: accountId.ToString()));
+        var mortgage = await Shared.SaveAsync(client, accountId);
 
         // The audit insert is saved after every delete and unlink.
         await ExecuteOnAsync(fixture.ConnectionString, $"""
@@ -230,7 +229,7 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
 
         Assert.Equal(new Counts(1, 2, 1, 1, 1), await CountsAsync(accountId, reviewId));
         var kept = Assert.Single(await Shared.ListAsync(client));
-        Assert.Equal((accountId, mortgage.Version), (kept.AccountId!.Value, kept.Version));
+        Assert.Equal((accountId, mortgage.Version), (kept.AccountId, kept.Version));
         Assert.Contains(
             provider.Entries,
             log => log.Category == typeof(AccountService).FullName
@@ -274,57 +273,35 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
 
     [Theory]
     [Trait("Category", "SqlServer")]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(3)]
-    public async Task Delete_unlinks_every_linked_mortgage_and_changes_nothing_else_on_it(int linked)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_removes_the_mortgage_details_and_rate_changes_and_audits_them(bool withDetails)
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        var accountId = await Shared.CreateAccountAsync(client, "Offset to delete");
-        var otherId = await Shared.CreateAccountAsync(client, "Other offset");
-        var before = new List<Shared.MortgageDto>();
-        for (var index = 0; index < linked; index++)
+        var accountId = await Shared.CreateAccountAsync(client, "Account to delete");
+        var otherId = await Shared.CreateAccountAsync(client, "Other account");
+        if (withDetails)
         {
-            before.Add(await Shared.CreateAsync(
-                client, Shared.Body($"Linked {index}", accountId: accountId.ToString())));
+            await Shared.SaveAsync(client, accountId);
         }
 
-        var unrelated = await Shared.CreateAsync(
-            client, Shared.Body("Unrelated", accountId: otherId.ToString()));
+        var unrelated = await Shared.SaveAsync(client, otherId);
 
         using var response = await DeleteAsync(client, accountId);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var after = (await Shared.ListAsync(client)).ToDictionary(mortgage => mortgage.Id);
-        Assert.Equal(linked + 1, after.Count);
-        foreach (var mortgage in before)
-        {
-            var current = after[mortgage.Id];
-            Assert.Null(current.AccountId);
-            Assert.Equal(mortgage.Version + 1, current.Version);
-            Assert.Equal(
-                (mortgage.Name, mortgage.OpeningBalance, mortgage.Duration, mortgage.DisbursalDate, mortgage.PaymentFrequency),
-                (current.Name, current.OpeningBalance, current.Duration, current.DisbursalDate, current.PaymentFrequency));
-            Assert.Equal(mortgage.InterestRateChanges, current.InterestRateChanges);
-        }
-
-        Assert.Equal((otherId, unrelated.Version), (after[unrelated.Id].AccountId!.Value, after[unrelated.Id].Version));
+        var remaining = Assert.Single(await Shared.ListAsync(client));
+        Assert.Equal((otherId, unrelated.Version), (remaining.AccountId, remaining.Version));
+        Assert.Equal(
+            0,
+            await QueryAsync(fixture, db => db.MortgageInterestRateChanges.CountAsync(change => change.AccountId == accountId)));
+        Assert.Equal(
+            1,
+            await QueryAsync(fixture, db => db.MortgageInterestRateChanges.CountAsync(change => change.AccountId == otherId)));
         var audit = Assert.Single(await AuditsAsync(accountId), row => row.EventCode == "AccountDelete");
-        var ids = linked == 0
-            ? "none"
-            : string.Join(", ", before.Select(mortgage => mortgage.Id).Order());
-        Assert.EndsWith($" Mortgages unlinked: {ids}. Assets unlinked: none.", audit.Description);
-
-        // An edit opened before the delete gets the existing version conflict.
-        if (linked > 0)
-        {
-            using var stale = await SendAsync(
-                client,
-                HttpMethod.Put,
-                $"/api/mortgages/{before[0].Id}",
-                Shared.Body("Stale edit", version: before[0].Version));
-            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        }
+        Assert.EndsWith(
+            $" Mortgage details: {(withDetails ? "removed" : "none")}. Assets unlinked: none.",
+            audit.Description);
     }
 
     [Theory]

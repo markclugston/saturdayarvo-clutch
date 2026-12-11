@@ -20,19 +20,6 @@ public static class MortgageMetrics
             "ms",
             "How long saving a mortgage takes, in milliseconds, split by create or update and by outcome. "
             + "Slow saves keep people waiting.");
-    private static readonly Counter<long> DeleteOutcomes =
-        Meter.CreateCounter<long>(
-            "clutch.mortgage.delete.outcomes",
-            "{delete}",
-            "Counts each attempt to delete a mortgage, split by outcome. "
-            + "Failures mean people cannot remove mortgages.");
-    private static readonly Histogram<double> DeleteDuration =
-        Meter.CreateHistogram<double>(
-            "clutch.mortgage.delete.duration",
-            "ms",
-            "How long deleting a mortgage takes, in milliseconds, split by outcome. "
-            + "Slow deletes keep people waiting.");
-
     private static readonly Counter<long> BalanceOutcomes =
         Meter.CreateCounter<long>(
             "clutch.mortgage.balances.outcomes",
@@ -71,12 +58,5 @@ public static class MortgageMetrics
         };
         BalanceOutcomes.Add(1, tags);
         BalanceDuration.Record(Stopwatch.GetElapsedTime(startedAtTimestamp).TotalMilliseconds, tags);
-    }
-
-    public static void RecordDelete(string outcome, long startedAtTimestamp)
-    {
-        var tags = new KeyValuePair<string, object?>("outcome", outcome);
-        DeleteOutcomes.Add(1, tags);
-        DeleteDuration.Record(Stopwatch.GetElapsedTime(startedAtTimestamp).TotalMilliseconds, tags);
     }
 }

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
+import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
+import { AccountMortgageDetails } from '@/features/mortgages/AccountMortgageDetails'
 import { ApiError } from '@/lib/api/client'
 import { AccountDetailsForm } from './AccountDetailsForm'
 import { getAccount, getCurrencies } from './api'
@@ -17,6 +19,8 @@ type AccountDetailsProps = {
 }
 
 export function AccountDetails({ accountId, onBack, onDeleted, onImport }: AccountDetailsProps) {
+  // The Mortgage Details card is the one source of unsaved changes on this screen.
+  const { run } = useUnsavedChanges()
   const accountQuery = useQuery({
     queryKey: ['account', accountId],
     queryFn: () => getAccount(accountId),
@@ -49,10 +53,10 @@ export function AccountDetails({ accountId, onBack, onDeleted, onImport }: Accou
   return (
     <section aria-labelledby="account-details-heading" className="space-y-4">
       <div className="flex flex-wrap gap-3">
-        <Button onClick={onBack} type="button" variant="secondary">
+        <Button onClick={() => run(onBack)} type="button" variant="secondary">
           Back to Accounts
         </Button>
-        <Button onClick={onImport} type="button" variant="secondary">
+        <Button onClick={() => run(onImport)} type="button" variant="secondary">
           Import Transactions
         </Button>
       </div>
@@ -74,6 +78,7 @@ export function AccountDetails({ accountId, onBack, onDeleted, onImport }: Accou
         </p>
       </div>
       <AccountDetailsForm account={account} currency={currency} key={accountId} onDeleted={onDeleted} />
+      <AccountMortgageDetails accountId={accountId} key={`mortgage-${accountId}`} />
       {/* Side by side only where the transactions keep enough room; the balances take a third. */}
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start" data-testid="account-lists-row">
         <div className="min-w-0 xl:flex-1">

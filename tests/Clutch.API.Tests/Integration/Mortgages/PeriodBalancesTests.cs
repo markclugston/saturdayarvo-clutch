@@ -79,24 +79,22 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
     [Trait("Category", "SqlServer")]
     public async Task A_mortgage_saved_under_the_old_rule_past_31_Dec_9999_is_refused_with_the_duration_message()
     {
-        using var late = fixture.Factory.WithWebHostBuilder(
-            builder => MortgageCreateTests.UseClock(builder, MortgageCreateTests.LateClock));
+        using var late = fixture.Factory.WithWebHostBuilder(builder => UseClock(builder, LateClock));
         using var client = await SignedInClientAsync(late);
-        var accountId = await CreateAccountAsync(client);
-        var created = await CreateAsync(client, MortgageCreateTests.LateWeeklyBody("Old rule loan", duration: 3));
+        var (accountId, _) = await CreateMortgageAccountAsync(client, "Old rule loan", LateWeeklyBody(duration: 3));
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             // Duration 4 was valid under the old rule (9999-12-10 + 3 weeks); seeded past validation.
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await db.Mortgages
-                .Where(mortgage => mortgage.Id == created.Id)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(mortgage => mortgage.Duration, 4));
+            await db.Accounts
+                .Where(account => account.Id == accountId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.MortgageDuration, 4));
         }
 
         var saved = Assert.Single(await ListAsync(client));
         using var response = await GetAsync(
             client,
-            $"accountId={accountId}&{Schedule(saved.DisbursalDate, saved.PaymentFrequency, saved.Duration)}");
+            $"accountId={accountId}&{Schedule(saved.DisbursalDate!, saved.PaymentFrequency!, saved.Duration!.Value)}");
 
         Assert.Equal(4, saved.Duration);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

@@ -104,20 +104,6 @@ public sealed class NameKeyTests
     }
 
     [Fact]
-    public void A_mortgage_keys_its_trimmed_name_on_create_and_change()
-    {
-        var mortgage = Mortgage.Create(
-            "user", "  Home ", 1m, 1, new DateOnly(2025, 1, 1), PaymentFrequency.Monthly, [], null,
-            DateTimeOffset.UtcNow);
-        Assert.Equal("HOME", mortgage.NameKey);
-
-        mortgage.Update(
-            " Straße ", 1m, 1, new DateOnly(2025, 1, 1), PaymentFrequency.Monthly, [], null);
-
-        Assert.Equal("STRAßE", mortgage.NameKey);
-    }
-
-    [Fact]
     public void A_configuration_keys_its_trimmed_name_on_create_and_change()
     {
         var configuration = CsvFileConfiguration.CreateUserConfiguration(

@@ -5,7 +5,6 @@ import {
   draftsEqual,
   emptyDraft,
   formatDisplayDate,
-  mapServerErrors,
   mortgageToDraft,
   newRow,
   canEditDisbursalDate,
@@ -53,38 +52,6 @@ describe('Duration validation', () => {
   })
 })
 
-describe('mortgage name validation', () => {
-  const nameError = (name: string, others: string[]) =>
-    validateDraft({ ...emptyDraft(), name }, today, others).name
-  const duplicate = 'A mortgage with this name already exists'
-
-  it.each([
-    ['Home', 'Home'],
-    ['HOME', 'Home'],
-    ['  home  ', 'Home'],
-    ['\u0085Home\u0085', 'Home'],
-    ['straße', 'STRAßE'],
-  ])('refuses %j beside %j', (name, other) => {
-    expect(nameError(name, ['Holiday house', other])).toBe(duplicate)
-  })
-
-  it.each([
-    ['Straße', 'Strasse'],
-    ['Café', 'Cafe'],
-    ['Home 🏠', 'Home 🏡'],
-    // White space to JavaScript but not to the server, so part of the name.
-    ['﻿Home', 'Home'],
-  ])('accepts %j beside %j', (name, other) => {
-    expect(nameError(name, [other])).toBeUndefined()
-  })
-
-  it('judges blank and length as the server trims', () => {
-    expect(nameError('\u0085', [])).toBe('Enter a name')
-    expect(nameError(`\u0085${'a'.repeat(100)}`, [])).toBeUndefined()
-    expect(draftToInput({ ...emptyDraft(), name: '\u0085Home ' }).input.name).toBe('Home')
-  })
-})
-
 describe('formatDisplayDate', () => {
   it('formats as day, short month and year without a UTC day shift', () => {
     expect(formatDisplayDate('2025-01-01')).toBe('1 Jan 2025')
@@ -96,7 +63,6 @@ describe('validateNewRateChange', () => {
   function draft(rows = [newRow('5.25', '2000-01-01')]): LoanDraft {
     return {
       ...emptyDraft(),
-      name: 'Home',
       openingBalance: '500000',
       duration: '120',
       disbursalDate: '2000-01-01',
@@ -137,7 +103,6 @@ describe('final repayment date boundary (disbursal date plus Duration intervals)
   function header(overrides: Partial<LoanDraft>): LoanDraft {
     return {
       ...emptyDraft(),
-      name: 'Home',
       openingBalance: '500000',
       duration: '360',
       disbursalDate: '2000-01-01',
@@ -195,46 +160,33 @@ describe('final repayment date boundary (disbursal date plus Duration intervals)
   })
 })
 
-describe('accountId in the draft', () => {
-  const mortgage = {
-    id: '00000000-0000-4000-8000-000000000001',
-    name: 'Home',
+describe('mortgageToDraft', () => {
+  const values = {
     openingBalance: 100,
     duration: 12,
     disbursalDate: '2000-01-01',
     paymentFrequency: 'Monthly' as const,
     interestRateChanges: [{ newInterestRate: 5, effectiveDate: '2000-01-01' }],
-    version: 1,
   }
-  const accountId = '11111111-1111-4111-8111-111111111111'
 
-  it('is empty for a new draft and for a mortgage without an account', () => {
-    expect(emptyDraft().accountId).toBe('')
-    expect(mortgageToDraft(mortgage).accountId).toBe('')
-    expect(mortgageToDraft({ ...mortgage, accountId: null }).accountId).toBe('')
+  it('reads the saved details', () => {
+    const draft = mortgageToDraft(values)
+
+    expect(draft.openingBalance).toBe('100')
+    expect(draft.duration).toBe('12')
+    expect(draft.rows).toHaveLength(1)
   })
 
-  it('is read from the saved mortgage', () => {
-    expect(mortgageToDraft({ ...mortgage, accountId }).accountId).toBe(accountId)
+  it('is the empty draft when the account has no details', () => {
+    const none = { ...values, openingBalance: null, duration: null, disbursalDate: null, paymentFrequency: null, interestRateChanges: [] }
+    expect(draftsEqual(mortgageToDraft(none), emptyDraft())).toBe(true)
   })
 
-  it('takes part in the dirty comparison', () => {
-    const saved = mortgageToDraft(mortgage)
+  it('maps to an input without a name or account', () => {
+    const input = draftToInput(mortgageToDraft(values)).input
 
-    expect(draftsEqual(saved, { ...saved, accountId })).toBe(false)
-    expect(draftsEqual(saved, { ...saved })).toBe(true)
-  })
-
-  it('maps to the input as the id, or null for none', () => {
-    const saved = mortgageToDraft(mortgage)
-
-    expect(draftToInput({ ...saved, accountId }).input.accountId).toBe(accountId)
-    expect(draftToInput(saved).input.accountId).toBeNull()
-  })
-
-  it('keeps the server accountId error under its own key', () => {
-    expect(mapServerErrors({ accountId: 'Choose one of your accounts' }, []))
-      .toEqual({ accountId: 'Choose one of your accounts' })
+    expect(input).not.toHaveProperty('name')
+    expect(input).not.toHaveProperty('accountId')
   })
 })
 
@@ -261,7 +213,6 @@ describe('canEditDisbursalDate', () => {
 describe('scheduleInputs', () => {
   const valid = (): LoanDraft => ({
     ...emptyDraft(),
-    name: 'Home',
     openingBalance: '500000.10',
     duration: '360',
     disbursalDate: '2024-01-01',
@@ -298,13 +249,9 @@ describe('scheduleInputs', () => {
     expect(scheduleInputs({ ...valid(), rows: [newRow('5', '2025-01-01')] }, today)).toBeNull()
   })
 
-  it('ignores an invalid Name', () => {
-    expect(scheduleInputs({ ...valid(), name: '' }, today)).not.toBeNull()
-  })
-
   describe('rateChangeInputs', () => {
-    it('gives the sorted rate changes whatever the Name and Opening Balance hold', () => {
-      expect(rateChangeInputs({ ...valid(), name: '', openingBalance: '' }, today)).toEqual([
+    it('gives the sorted rate changes whatever the Opening Balance holds', () => {
+      expect(rateChangeInputs({ ...valid(), openingBalance: '' }, today)).toEqual([
         { annualRatePercent: 6, effectiveDate: '2024-01-01' },
         { annualRatePercent: 5.5, effectiveDate: '2025-01-01' },
       ])

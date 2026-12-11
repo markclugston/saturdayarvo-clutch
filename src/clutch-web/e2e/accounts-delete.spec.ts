@@ -5,8 +5,6 @@ import { test, expect, openAccounts } from './fixtures.js'
 
 const testPassword = 'Clutch-E2e!Password-2026'
 
-type Mortgage = { id: string; name: string; accountId: string | null; version: number }
-
 // A new user, signed in, with the anti-forgery header for its API calls.
 async function registerAndSignIn(context: BrowserContext, email: string) {
   const token = async () => {
@@ -23,7 +21,7 @@ async function registerAndSignIn(context: BrowserContext, email: string) {
 }
 
 test.describe('delete account', () => {
-  test('cancels, then deletes an account linked to a mortgage and unlinks it', async ({ browser }) => {
+  test('cancels, then deletes an account with mortgage details and removes them with it', async ({ browser }) => {
     const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:5173'
     const context = await browser.newContext({ baseURL: baseUrl, storageState: { cookies: [], origins: [] } })
     const headers = await registerAndSignIn(context, `delete-account-${randomUUID()}@example.test`)
@@ -39,20 +37,19 @@ test.describe('delete account', () => {
     await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
 
     const accounts = await (await context.request.get('/api/accounts')).json() as { id: string }[]
-    const created = await context.request.post('/api/mortgages', {
+    const saved = await context.request.put(`/api/accounts/${accounts[0]!.id}/mortgage`, {
       headers: await headers(),
       data: {
-        name: 'Home loan',
+        version: 0,
         openingBalance: 250000,
         duration: 360,
         disbursalDate: '2000-01-01',
         paymentFrequency: 'Monthly',
         interestRateChanges: [{ newInterestRate: 5.25, effectiveDate: '2000-01-01' }],
-        accountId: accounts[0]!.id,
       },
     })
-    expect(created.status(), await created.text()).toBe(201)
-    const linked = await created.json() as Mortgage
+    expect(saved.status(), await saved.text()).toBe(200)
+    expect(await (await context.request.get('/api/mortgages')).json()).toHaveLength(1)
 
     const trigger = page.getByRole('button', { name: 'Delete Account' })
     const dialog = page.getByRole('alertdialog', { name: 'Delete Account' })
@@ -76,10 +73,7 @@ test.describe('delete account', () => {
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
     await expect(page.getByRole('button', { name: description })).toHaveCount(0)
     expect(await (await context.request.get('/api/accounts')).json()).toHaveLength(0)
-    const mortgages = await (await context.request.get('/api/mortgages')).json() as Mortgage[]
-    expect(mortgages).toMatchObject([
-      { id: linked.id, name: 'Home loan', accountId: null, version: linked.version + 1 },
-    ])
+    expect(await (await context.request.get('/api/mortgages')).json()).toEqual([])
     await context.close()
   })
 })

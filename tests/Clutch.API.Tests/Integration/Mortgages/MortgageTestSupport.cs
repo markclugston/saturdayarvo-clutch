@@ -14,15 +14,14 @@ internal static class MortgageTestSupport
     public sealed record RateChange(decimal NewInterestRate, string EffectiveDate);
 
     public sealed record MortgageDto(
-        Guid Id,
-        string Name,
-        decimal OpeningBalance,
-        int Duration,
-        string DisbursalDate,
-        string PaymentFrequency,
+        Guid AccountId,
+        decimal? OpeningBalance,
+        int? Duration,
+        string? DisbursalDate,
+        string? PaymentFrequency,
         List<RateChange> InterestRateChanges,
         int Version,
-        Guid? AccountId = null);
+        string? AccountName = null);
 
     public sealed record ProblemDto(
         string? Type,
@@ -79,24 +78,20 @@ internal static class MortgageTestSupport
     }
 
     public static object Body(
-        string name = "Home loan",
         object? openingBalance = null,
         object? duration = null,
         string? disbursalDate = "2000-01-01",
         string? paymentFrequency = "Monthly",
         object? rates = null,
-        int? version = null,
-        string? accountId = null) =>
+        int? version = null) =>
         new Dictionary<string, object?>
         {
-            ["name"] = name,
             ["openingBalance"] = openingBalance ?? 250000.5m,
             ["duration"] = duration ?? 360,
             ["disbursalDate"] = disbursalDate,
             ["paymentFrequency"] = paymentFrequency,
             ["interestRateChanges"] = rates ?? new[] { new { newInterestRate = 5.25m, effectiveDate = "2000-01-01" } },
             ["version"] = version,
-            ["accountId"] = accountId,
         };
 
     private sealed record AccountDto(Guid Id);
@@ -147,11 +142,38 @@ internal static class MortgageTestSupport
         await db.SaveChangesAsync();
     }
 
-    public static async Task<MortgageDto> CreateAsync(HttpClient client, object body)
+    public static string MortgagePath(Guid accountId) => $"/api/accounts/{accountId}/mortgage";
+
+    // Saves mortgage details on the account (version 0 for an account with none) and returns them.
+    public static async Task<MortgageDto> SaveAsync(
+        HttpClient client,
+        Guid accountId,
+        object? body = null,
+        int version = 0)
     {
-        using var response = await SendAsync(client, HttpMethod.Post, "/api/mortgages", body);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.NotNull(response.Headers.Location);
+        using var response = await SendAsync(
+            client,
+            HttpMethod.Put,
+            MortgagePath(accountId),
+            body ?? Body(version: version));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<MortgageDto>())!;
+    }
+
+    // An account and its saved mortgage details, in one step.
+    public static async Task<(Guid AccountId, MortgageDto Mortgage)> CreateMortgageAccountAsync(
+        HttpClient client,
+        string description = "Home loan",
+        object? body = null)
+    {
+        var accountId = await CreateAccountAsync(client, description);
+        return (accountId, await SaveAsync(client, accountId, body));
+    }
+
+    public static async Task<MortgageDto> GetAsync(HttpClient client, Guid accountId)
+    {
+        using var response = await client.GetAsync(MortgagePath(accountId));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<MortgageDto>())!;
     }
 
@@ -160,6 +182,30 @@ internal static class MortgageTestSupport
         using var response = await client.GetAsync("/api/mortgages");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<List<MortgageDto>>())!;
+    }
+
+    internal static readonly TimeProvider LateClock =
+        new FixedTimeProvider(new DateTimeOffset(9999, 12, 20, 0, 0, 0, TimeSpan.Zero));
+
+    internal static object LateWeeklyBody(int duration, int? version = 0) =>
+        Body(
+            duration: duration,
+            disbursalDate: "9999-12-10",
+            paymentFrequency: "Weekly",
+            rates: new[] { new { newInterestRate = 5m, effectiveDate = "9999-12-10" } },
+            version: version);
+
+    internal static void UseClock(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder, TimeProvider clock) =>
+        builder.ConfigureServices(services =>
+        {
+            Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions
+                .RemoveAll<TimeProvider>(services);
+            services.AddSingleton(clock);
+        });
+
+    internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     public static async Task<ProblemDto> ProblemAsync(HttpResponseMessage response) =>

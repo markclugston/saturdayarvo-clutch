@@ -9,6 +9,7 @@ namespace Clutch.API.Api.Endpoints;
 public static class MortgageEndpoints
 {
     public const int MaximumRequestBytes = 32 * 1024;
+    private const string AccountIdMessage = "Choose one of your accounts";
 
     public static IEndpointRouteBuilder MapMortgageEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -28,7 +29,7 @@ public static class MortgageEndpoints
             }
 
             var mortgages = await service.ListAsync(ownerUserId, cancellationToken);
-            return Results.Ok(mortgages.Select(MortgageResponse.From));
+            return Results.Ok(mortgages.Select(MortgageListItem.From));
         });
 
         group.MapGet("/period-balances", async (
@@ -51,7 +52,7 @@ public static class MortgageEndpoints
                     StatusCodes.Status400BadRequest,
                     "The period balance request is invalid.",
                     "Correct the highlighted fields and try again.",
-                    new Dictionary<string, string[]> { ["accountId"] = [MortgageValidator.AccountIdMessage] });
+                    new Dictionary<string, string[]> { ["accountId"] = [AccountIdMessage] });
             }
 
             var result = await service.GetAsync(
@@ -59,8 +60,13 @@ public static class MortgageEndpoints
             return Results.Ok(result);
         });
 
-        group.MapPost("", async (
-            HttpRequest request,
+        var accountGroup = endpoints.MapGroup("/api/accounts/{accountId:guid}/mortgage")
+            .WithTags("Mortgages")
+            .RequireAuthorization()
+            .WithRequestBodyLimit(MaximumRequestBytes);
+
+        accountGroup.MapGet("", async (
+            Guid accountId,
             ClaimsPrincipal principal,
             MortgageService service,
             CancellationToken cancellationToken) =>
@@ -70,14 +76,12 @@ public static class MortgageEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var (candidate, _) = await ReadRequestAsync(request, cancellationToken);
-            var mortgage = await service.CreateAsync(ownerUserId, candidate, cancellationToken);
-            return Results.Created($"/api/mortgages/{mortgage.Id}", MortgageResponse.From(mortgage));
-        })
-        .Accepts<MortgageRequest>("application/json");
+            var mortgage = await service.GetAsync(ownerUserId, accountId, cancellationToken);
+            return Results.Ok(MortgageResponse.From(mortgage));
+        });
 
-        group.MapPut("/{id:guid}", async (
-            Guid id,
+        accountGroup.MapPut("", async (
+            Guid accountId,
             HttpRequest request,
             ClaimsPrincipal principal,
             MortgageService service,
@@ -94,36 +98,10 @@ public static class MortgageEndpoints
                 throw MissingVersion();
             }
 
-            var mortgage = await service.UpdateAsync(
-                ownerUserId,
-                id,
-                version,
-                candidate,
-                cancellationToken);
+            var mortgage = await service.SaveAsync(ownerUserId, accountId, version, candidate, cancellationToken);
             return Results.Ok(MortgageResponse.From(mortgage));
         })
         .Accepts<MortgageRequest>("application/json");
-
-        group.MapDelete("/{id:guid}", async (
-            Guid id,
-            string? version,
-            ClaimsPrincipal principal,
-            MortgageService service,
-            CancellationToken cancellationToken) =>
-        {
-            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
-            {
-                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
-            }
-
-            if (QueryValue.WholeNumber(version, "version") is not { } expectedVersion)
-            {
-                throw MissingVersion();
-            }
-
-            await service.DeleteAsync(ownerUserId, id, expectedVersion, cancellationToken);
-            return Results.NoContent();
-        });
 
         return endpoints;
     }
@@ -144,7 +122,6 @@ public static class MortgageEndpoints
     {
         var body = await JsonBody.ReadAsync(request, cancellationToken);
         var candidate = new MortgageCandidate(
-            body.Text("name"),
             body.Number("openingBalance"),
             body.Number("duration"),
             body.Text("disbursalDate"),
@@ -153,8 +130,7 @@ public static class MortgageEndpoints
                 "interestRateChanges",
                 change => new RateChangeCandidate(
                     change?.Number("newInterestRate"),
-                    change?.Text("effectiveDate"))) ?? [],
-            body.Text("accountId"));
+                    change?.Text("effectiveDate"))) ?? []);
         var version = body.WholeNumber("version");
         body.ThrowIfWrongTypes();
         return (candidate, version);
@@ -162,47 +138,66 @@ public static class MortgageEndpoints
 
     // The body's shape, for the API description; ReadRequestAsync reads it.
     private sealed record MortgageRequest(
-        string? Name,
         decimal? OpeningBalance,
         decimal? Duration,
         string? DisbursalDate,
         string? PaymentFrequency,
         List<RateChangeRequest?>? InterestRateChanges,
-        int? Version,
-        string? AccountId);
+        int? Version);
 
     private sealed record RateChangeRequest(decimal? NewInterestRate, string? EffectiveDate);
 
     private sealed record InterestRateChangeResponse(decimal NewInterestRate, string EffectiveDate);
 
     private sealed record MortgageResponse(
-        Guid Id,
-        string Name,
-        decimal OpeningBalance,
-        int Duration,
-        string DisbursalDate,
-        string PaymentFrequency,
+        Guid AccountId,
+        decimal? OpeningBalance,
+        int? Duration,
+        string? DisbursalDate,
+        string? PaymentFrequency,
         List<InterestRateChangeResponse> InterestRateChanges,
-        int Version,
-        Guid? AccountId)
+        int Version)
     {
-        public static MortgageResponse From(Mortgage mortgage) =>
+        public static MortgageResponse From(AccountMortgage mortgage) =>
             new(
-                mortgage.Id,
-                mortgage.Name,
+                mortgage.AccountId,
                 mortgage.OpeningBalance,
                 mortgage.Duration,
-                FormatDate(mortgage.DisbursalDate),
-                mortgage.PaymentFrequency.ToString(),
-                mortgage.InterestRateChanges
-                    .OrderBy(change => change.EffectiveDate)
-                    .Select(change => new InterestRateChangeResponse(
-                        change.NewInterestRate,
-                        FormatDate(change.EffectiveDate)))
-                    .ToList(),
-                mortgage.Version,
-                mortgage.AccountId);
+                mortgage.DisbursalDate is { } date ? FormatDate(date) : null,
+                mortgage.PaymentFrequency?.ToString(),
+                Changes(mortgage),
+                mortgage.Version);
     }
+
+    private sealed record MortgageListItem(
+        Guid AccountId,
+        string AccountName,
+        decimal? OpeningBalance,
+        int? Duration,
+        string? DisbursalDate,
+        string? PaymentFrequency,
+        List<InterestRateChangeResponse> InterestRateChanges,
+        int Version)
+    {
+        public static MortgageListItem From(AccountMortgage mortgage) =>
+            new(
+                mortgage.AccountId,
+                mortgage.AccountName,
+                mortgage.OpeningBalance,
+                mortgage.Duration,
+                mortgage.DisbursalDate is { } date ? FormatDate(date) : null,
+                mortgage.PaymentFrequency?.ToString(),
+                Changes(mortgage),
+                mortgage.Version);
+    }
+
+    private static List<InterestRateChangeResponse> Changes(AccountMortgage mortgage) =>
+        mortgage.InterestRateChanges
+            .OrderBy(change => change.EffectiveDate)
+            .Select(change => new InterestRateChangeResponse(
+                change.NewInterestRate,
+                FormatDate(change.EffectiveDate)))
+            .ToList();
 
     private static string FormatDate(DateOnly date) =>
         date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

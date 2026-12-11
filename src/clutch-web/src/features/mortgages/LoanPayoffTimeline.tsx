@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useId, useMemo } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -25,6 +25,8 @@ const SHOWING: Record<LoanPayoffTimelineView, string> = {
 }
 
 type LoanPayoffTimelineProps = {
+  /** The card heading; defaults to "Amortization Schedule". */
+  title?: string
   view: LoanPayoffTimelineView
   /** The switch button was activated; the parent changes `view`. */
   onSwitch: () => void
@@ -50,6 +52,7 @@ type LoanPayoffTimelineProps = {
  * With the schedule, the card stops at the top of the page while its rows scroll.
  */
 export function LoanPayoffTimeline({
+  title = 'Amortization Schedule',
   view,
   onSwitch,
   saved,
@@ -68,11 +71,14 @@ export function LoanPayoffTimeline({
   const label = SWITCH_LABEL[view]
   const { trackRef, listRef, spacerRef } = usePinnedList()
   const burndown = { calculation, currentRate, saved, schedule }
+  // Several cards can share a page, so each heading has an id of its own.
+  const headingId = useId()
 
   return (
     <div className="flex min-w-0 flex-1 flex-col [overflow-anchor:none]" ref={trackRef}>
       <section
-        aria-labelledby="loan-payoff-timeline-heading"
+        aria-labelledby={headingId}
+        data-slot="amortization-card"
         className={cn(
           'flex min-w-0 flex-1 flex-col rounded-card bg-card p-4 xl:p-5',
           view === 'Schedule' && 'sticky top-0',
@@ -83,9 +89,9 @@ export function LoanPayoffTimeline({
           <div className="flex items-center justify-between gap-3">
             <h2
               className={cn('font-semibold', view === 'Burndown' ? 'text-xl' : 'text-base')}
-              id="loan-payoff-timeline-heading"
+              id={headingId}
             >
-              Amortization Schedule
+              {title}
             </h2>
             <Tooltip content={label}>
               <Button aria-label={label} onClick={onSwitch} size="icon" type="button" variant="icon">

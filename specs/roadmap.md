@@ -19,12 +19,12 @@
 [] need to have resiliance in the front end if the server is not available
 [] need to have resiliance on the server if the database is not available
 [x] run converge over the entire workspace to enforce compliance.
-[] remove name from mortgage and just require linking to an account.  use the account name as the name of the mortgage.
+[x] remove name from mortgage and just require linking to an account.  use the account name as the name of the mortgage.
 [x] improve ui around saved transaction import settings.  viewing, creating new, button labels is all a bit confusing.
 [] implement bread crumbs rather than standard buttons
 [] create the ability to delete an account.
 [] investigate why mortgage forecast apperas to flattern out in graph in the middle
-[] make it manditory that a mortgate has an acocunt.  this is so that there is no confusion in liability calculations.
+[x] make it manditory that a mortgate has an acocunt.  this is so that there is no confusion in liability calculations.
 [x] add a system asset called "Cash at Bank" that sums all the account's positive cash balances including negative balance + positive available balance that takes it over zero. this line item can not be deleted. this can not be negative.
 [] fix up the open api specification at /openapi/v1.json so that it is complete and correct.  it must be professional, covers scenarios and provides examples.
 - Response bodies: there are no response schemas.

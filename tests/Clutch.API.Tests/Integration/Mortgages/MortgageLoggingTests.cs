@@ -13,7 +13,7 @@ public sealed class MortgageLoggingTests(SqlServerFixture fixture)
 {
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Logs_carry_mortgage_ids_and_never_the_balance_or_rates()
+    public async Task Logs_carry_account_ids_and_never_the_balance_rates_or_description()
     {
         var provider = new CapturingLoggerProvider();
         using var factory = fixture.Factory.WithWebHostBuilder(builder =>
@@ -23,26 +23,27 @@ public sealed class MortgageLoggingTests(SqlServerFixture fixture)
         // Distinctive numbers so any leak is unmistakable.
         const decimal balance = 7654321.09m;
         const decimal rate = 3.14m;
-        var created = await CreateAsync(client, Body("Logged", openingBalance: balance, rates: new[] { new { newInterestRate = rate, effectiveDate = "2000-01-01" } }));
-        using var invalid = await SendAsync(client, HttpMethod.Post, "/api/mortgages", Body("Logged", openingBalance: balance));
-        using var update = await SendAsync(client, HttpMethod.Put, $"/api/mortgages/{created.Id}", Body("Logged", openingBalance: balance, version: 1, rates: new[] { new { newInterestRate = rate, effectiveDate = "2000-01-01" } }));
-        using var stale = await SendAsync(client, HttpMethod.Put, $"/api/mortgages/{created.Id}", Body("Logged", openingBalance: balance, version: 1));
-        using var delete = await SendAsync(client, HttpMethod.Delete, $"/api/mortgages/{created.Id}?version=2", null);
+        var accountId = await CreateAccountAsync(client, "Logged mortgage account");
+        var rates = new[] { new { newInterestRate = rate, effectiveDate = "2000-01-01" } };
+        await SaveAsync(client, accountId, Body(openingBalance: balance, rates: rates, version: 0));
+        using var invalid = await SendAsync(client, HttpMethod.Put, MortgagePath(accountId), Body(openingBalance: 0m, version: 1));
+        using var update = await SendAsync(client, HttpMethod.Put, MortgagePath(accountId), Body(openingBalance: balance, version: 1, rates: rates));
+        using var stale = await SendAsync(client, HttpMethod.Put, MortgagePath(accountId), Body(openingBalance: balance, version: 1));
 
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
 
         var mortgageLogs = provider.Entries
             .Where(entry => entry.Category.Contains("MortgageService"))
             .ToList();
-        Assert.Contains(mortgageLogs, entry => entry.Text.Contains(created.Id.ToString()));
-        Assert.True(mortgageLogs.Count >= 5);
+        Assert.Contains(mortgageLogs, entry => entry.Text.Contains(accountId.ToString()));
+        Assert.True(mortgageLogs.Count >= 4);
         Assert.All(provider.Entries, entry =>
         {
             Assert.DoesNotContain("7654321", entry.Text);
             Assert.DoesNotContain("3.14", entry.Text);
+            Assert.DoesNotContain("Logged mortgage account", entry.Text);
         });
     }
 

@@ -5,22 +5,18 @@ namespace Clutch.API.Domain.Mortgages;
 public sealed record RateChangeCandidate(decimal? NewInterestRate, string? EffectiveDate);
 
 public sealed record MortgageCandidate(
-    string? Name,
     decimal? OpeningBalance,
     decimal? Duration,
     string? DisbursalDate,
     string? PaymentFrequency,
-    IReadOnlyList<RateChangeCandidate> InterestRateChanges,
-    string? AccountId = null);
+    IReadOnlyList<RateChangeCandidate> InterestRateChanges);
 
 public sealed record ValidMortgage(
-    string Name,
     decimal OpeningBalance,
     int Duration,
     DateOnly DisbursalDate,
     PaymentFrequency PaymentFrequency,
-    IReadOnlyList<RateChangeValue> RateChanges,
-    Guid? AccountId);
+    IReadOnlyList<RateChangeValue> RateChanges);
 
 // One message per field key: the first applicable row of the contract's message table.
 public sealed record MortgageValidationResult(
@@ -35,21 +31,19 @@ public static class MortgageValidator
     public static MortgageValidationResult Validate(MortgageCandidate candidate, TimeProvider timeProvider)
     {
         var errors = new Dictionary<string, string>(StringComparer.Ordinal);
-        var name = ValidateName(candidate.Name, errors);
         var balance = ValidateOpeningBalance(candidate.OpeningBalance, errors);
         var firstDate = ValidateDisbursalDate(candidate.DisbursalDate, timeProvider, errors);
         var frequency = ValidateFrequency(candidate.PaymentFrequency, errors);
         var periods = ValidatePeriods(candidate.Duration, firstDate, frequency, errors);
-        var accountId = ValidateAccountId(candidate.AccountId, errors);
 
         var rows = candidate.InterestRateChanges
             .Select((row, index) => (row, index))
             .Where(item => item.row.NewInterestRate is not null || item.row.EffectiveDate is not null)
             .ToList();
-        if (rows.Count > Mortgage.MaximumInterestRateChanges)
+        if (rows.Count > InterestRateChange.MaximumPerAccount)
         {
             errors["interestRateChanges"] =
-                $"A mortgage can have up to {Mortgage.MaximumInterestRateChanges} interest rate changes";
+                $"A mortgage can have up to {InterestRateChange.MaximumPerAccount} interest rate changes";
         }
 
         var parsedDates = rows.ToDictionary(item => item.index, item => ParseDate(item.row.EffectiveDate));
@@ -114,54 +108,15 @@ public static class MortgageValidator
         return new MortgageValidationResult(
             errors,
             new ValidMortgage(
-                name!,
                 balance!.Value,
                 periods!.Value,
                 firstDate!.Value,
                 frequency!.Value,
-                changes,
-                accountId));
+                changes));
     }
-
-    public const string AccountIdMessage = "Choose one of your accounts";
 
     public static string FormatDate(DateOnly date) =>
         date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
-
-    // Blank means no linked account; ownership is checked by the service.
-    private static Guid? ValidateAccountId(string? value, Dictionary<string, string> errors)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        if (Guid.TryParse(value, out var id) && id != Guid.Empty)
-        {
-            return id;
-        }
-
-        errors["accountId"] = AccountIdMessage;
-        return null;
-    }
-
-    private static string? ValidateName(string? value, Dictionary<string, string> errors)
-    {
-        var trimmed = value?.Trim();
-        if (string.IsNullOrEmpty(trimmed))
-        {
-            errors["name"] = "Enter a name";
-            return null;
-        }
-
-        if (trimmed.Length > Mortgage.MaximumNameLength)
-        {
-            errors["name"] = "Enter a name of up to 100 characters";
-            return null;
-        }
-
-        return trimmed;
-    }
 
     private static decimal? ValidateOpeningBalance(decimal? value, Dictionary<string, string> errors)
     {

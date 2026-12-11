@@ -157,9 +157,11 @@ public sealed class AccountService(
                         Reviews = dbContext.ImportReviews.Count(item => item.AccountId == accountId),
                     })
                     .SingleAsync(cancellationToken);
-                var linked = dbContext.Mortgages.Where(mortgage => mortgage.AccountId == accountId);
-                var mortgageIds = await linked.Select(mortgage => mortgage.Id).ToListAsync(cancellationToken);
-                var unlinked = mortgageIds.Count == 0 ? "none" : string.Join(", ", mortgageIds.Order());
+                var mortgageDetails = await owned
+                    .Select(account => account.MortgageOpeningBalance != null)
+                    .SingleAsync(cancellationToken)
+                    ? "removed"
+                    : "none";
 
                 // Read for the audit text only. Union leaves each asset once.
                 var assetIds = await dbContext.Set<AssetIncomeAccount>()
@@ -179,13 +181,7 @@ public sealed class AccountService(
                 await dbContext.AccountAvailableBalances
                     .Where(item => item.AccountId == accountId)
                     .ExecuteDeleteAsync(cancellationToken);
-                // The version moves so an open edit of the mortgage gets the version conflict.
-                await linked.ExecuteUpdateAsync(
-                    setters => setters
-                        .SetProperty(mortgage => mortgage.AccountId, (Guid?)null)
-                        .SetProperty(mortgage => mortgage.Version, mortgage => mortgage.Version + 1),
-                    cancellationToken);
-
+                // The mortgage details are columns of the account and its rate changes cascade with it.
                 // Asset links, and each link's descriptions, go with the account through the
                 // database cascade (specs/056-asset-multiple-accounts/research.md R1).
                 dbContext.Audits.Add(new Audit(
@@ -194,7 +190,7 @@ public sealed class AccountService(
                     "AccountDelete",
                     $"Account {accountId} ({details.Description}, {details.CurrencyCode}) was deleted with "
                     + $"{details.Transactions} transactions, {details.Balances} available balances "
-                    + $"and {details.Reviews} import reviews. Mortgages unlinked: {unlinked}."
+                    + $"and {details.Reviews} import reviews. Mortgage details: {mortgageDetails}."
                     + $" Assets unlinked: {unlinkedAssets}."));
                 await owned.ExecuteDeleteAsync(cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);

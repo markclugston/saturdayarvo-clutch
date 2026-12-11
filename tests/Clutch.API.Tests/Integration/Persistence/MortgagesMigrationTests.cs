@@ -9,6 +9,7 @@ namespace Clutch.API.Tests.Integration.Persistence;
 public sealed class MortgagesMigrationTests(SqlServerFixture fixture)
 {
     private const string PrecedingMigration = "20261117081713_ActiveImportCoordination";
+    private const string MortgagesMigration = "20261120231959_Mortgages";
 
     [Fact]
     [Trait("Category", "SqlServer")]
@@ -33,7 +34,7 @@ public sealed class MortgagesMigrationTests(SqlServerFixture fixture)
             await dbContext.Database.MigrateAsync(PrecedingMigration);
             var auditBefore = await dbContext.Audits.CountAsync();
 
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(MortgagesMigration);
 
             Assert.Equal(2, await dbContext.Database.SqlQuery<int>(
                 $"SELECT COUNT(*) AS [Value] FROM sys.tables WHERE [name] IN ('Mortgages', 'MortgageInterestRateChanges')")

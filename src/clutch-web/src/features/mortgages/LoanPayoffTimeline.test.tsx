@@ -22,6 +22,21 @@ describe('LoanPayoffTimeline', () => {
     expect(screen.queryByRole('heading', { name: 'Mortgage Burndown' })).not.toBeInTheDocument()
   })
 
+  it('uses the title it is given as its heading, and each card has its own heading id', () => {
+    render(
+      <>
+        <LoanPayoffTimeline duration={12} onSwitch={vi.fn()} saved title="Home Amortization Schedule" view="Burndown" />
+        <LoanPayoffTimeline duration={12} onSwitch={vi.fn()} saved title="Beach House Amortization Schedule" view="Burndown" />
+      </>,
+    )
+
+    const headings = screen.getAllByRole('heading', { level: 2 })
+    expect(headings.map((heading) => heading.textContent))
+      .toEqual(['Home Amortization Schedule', 'Beach House Amortization Schedule'])
+    expect(new Set(headings.map((heading) => heading.id)).size).toBe(2)
+    expect(screen.getByRole('region', { name: 'Beach House Amortization Schedule' })).toBeInTheDocument()
+  })
+
   it('shows only the burndown chart with a switch to the schedule', () => {
     render(<LoanPayoffTimeline duration={12} onSwitch={vi.fn()} saved view="Burndown" />)
 

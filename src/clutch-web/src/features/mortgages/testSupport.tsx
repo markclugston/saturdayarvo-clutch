@@ -5,18 +5,21 @@ import { expect, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/toast'
 import { UnsavedChangesProvider } from '@/components/unsaved-changes/UnsavedChangesProvider'
 import { ApiError, apiRequest } from '@/lib/api/client'
-import type { Account, LoanPayoffTimelineView, Mortgage, PeriodBalances } from '@/lib/api/schemas'
+import type {
+  Account, AccountMortgage, LoanPayoffTimelineView, MortgageListItem, PeriodBalances,
+} from '@/lib/api/schemas'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
 
 // Test-only helpers. The calling test file must `vi.mock('@/lib/api/client', ...)` so apiRequest is a mock.
 
 let counter = 0
 
-export function makeMortgage(overrides: Partial<Mortgage> = {}): Mortgage {
+/** An account with complete mortgage details, as `GET /api/mortgages` lists it. */
+export function makeMortgage(overrides: Partial<MortgageListItem> = {}): MortgageListItem {
   counter += 1
   return {
-    id: `00000000-0000-4000-8000-${String(counter).padStart(12, '0')}`,
-    name: `Mortgage ${counter}`,
+    accountId: `00000000-0000-4000-8000-${String(counter).padStart(12, '0')}`,
+    accountName: `Account ${counter}`,
     openingBalance: 500000,
     duration: 360,
     disbursalDate: '2000-01-01',
@@ -24,6 +27,32 @@ export function makeMortgage(overrides: Partial<Mortgage> = {}): Mortgage {
     interestRateChanges: [{ newInterestRate: 5.25, effectiveDate: '2000-01-01' }],
     version: 1,
     ...overrides,
+  }
+}
+
+/** The account's own mortgage details, as `GET /api/accounts/{id}/mortgage` returns them. */
+export function toAccountMortgage(item: MortgageListItem): AccountMortgage {
+  return {
+    accountId: item.accountId,
+    openingBalance: item.openingBalance,
+    duration: item.duration,
+    disbursalDate: item.disbursalDate,
+    paymentFrequency: item.paymentFrequency,
+    interestRateChanges: item.interestRateChanges,
+    version: item.version,
+  }
+}
+
+/** An account with no mortgage details yet. */
+export function emptyAccountMortgage(accountId: string, version = 0): AccountMortgage {
+  return {
+    accountId,
+    openingBalance: null,
+    duration: null,
+    disbursalDate: null,
+    paymentFrequency: null,
+    interestRateChanges: [],
+    version,
   }
 }
 
@@ -49,7 +78,8 @@ export function problem(status: number, extra: Record<string, unknown> = {}): Ap
 export const conflictError = () => problem(409, { type: '/problems/mortgage-changed' })
 
 export type FakeServer = {
-  mortgages: Mortgage[]
+  /** The accounts with complete details; `GET /api/mortgages` lists them. */
+  mortgages: MortgageListItem[]
   /** Accounts returned by `GET /api/accounts`. */
   accounts: Account[]
   /** Error thrown by `GET /api/accounts` while set. */
@@ -62,7 +92,7 @@ export type FakeServer = {
   holdBalances: () => () => void
   /** Query strings of the balances requests, as received. */
   balanceRequests: string[]
-  /** Failures to throw for the next matching request, keyed `GET`, `POST`, `PUT` or `DELETE`. */
+  /** Failures to throw for the next matching request, keyed `GET` or `PUT`. */
   failNext: (method: string, error: unknown) => void
   failAlways: (method: string, error: unknown) => void
   requests: Array<{ method: string; path: string; body?: unknown }>
@@ -81,7 +111,7 @@ export type FakeServer = {
 
 const PREFERENCE_PATH = '/api/preferences/loan-payoff-timeline'
 
-export function installFakeApi(initial: Mortgage[], view: LoanPayoffTimelineView = 'Burndown'): FakeServer {
+export function installFakeApi(initial: MortgageListItem[], view: LoanPayoffTimelineView = 'Burndown'): FakeServer {
   const failures = new Map<string, unknown[]>()
   const permanent = new Map<string, unknown>()
   const holds = new Map<string, Promise<void>>()
@@ -167,35 +197,35 @@ export function installFakeApi(initial: Mortgage[], view: LoanPayoffTimelineView
       throw permanent.get(method)
     }
 
-    const match = /^\/api\/mortgages\/([^?]+)/.exec(path)
-    const id = match?.[1]
-    if (method === 'GET') {
+    const match = /^\/api\/accounts\/([^/?]+)\/mortgage/.exec(path)
+    const accountId = match?.[1]
+    if (accountId === undefined) {
+      // GET /api/mortgages
       return structuredClone(server.mortgages)
     }
-    if (method === 'POST') {
-      const created = makeMortgage({ ...(body as Partial<Mortgage>), version: 1 })
-      server.mortgages.push(created)
-      return structuredClone(created)
+    const index = server.mortgages.findIndex((mortgage) => mortgage.accountId === accountId)
+    const current = index < 0 ? undefined : server.mortgages[index]
+    const currentVersion = current ? current.version : 0
+    if (method === 'GET') {
+      return structuredClone(current ? toAccountMortgage(current) : emptyAccountMortgage(accountId, currentVersion))
     }
-    const index = server.mortgages.findIndex((mortgage) => mortgage.id === id)
-    if (index < 0) {
-      throw problem(404)
-    }
-    const current = server.mortgages[index] as Mortgage
     if (method === 'PUT') {
-      if (body?.version !== current.version) {
+      if (body?.version !== currentVersion) {
         throw conflictError()
       }
-      const updated = { ...current, ...(body as Partial<Mortgage>), id: current.id, version: current.version + 1 }
-      server.mortgages[index] = updated
-      return structuredClone(updated)
+      const saved: MortgageListItem = {
+        ...(current ?? makeMortgage({ accountId, accountName: `Account ${accountId.slice(-4)}` })),
+        ...(body as Partial<MortgageListItem>),
+        accountId,
+        version: currentVersion + 1,
+      }
+      if (index < 0) {
+        server.mortgages.push(saved)
+      } else {
+        server.mortgages[index] = saved
+      }
+      return structuredClone(toAccountMortgage(saved))
     }
-    const version = Number(new URLSearchParams(path.split('?')[1]).get('version'))
-    if (version !== current.version) {
-      throw conflictError()
-    }
-    server.mortgages.splice(index, 1)
-    return undefined
   }) as typeof apiRequest)
 
   async function handlePreference(
@@ -237,7 +267,6 @@ export function renderWithProviders(ui: ReactElement) {
 }
 
 export type FormValues = {
-  name?: string
   balance?: string
   periods?: string
   first?: string
@@ -253,10 +282,6 @@ export function setDate(label: string | RegExp, value: string, index = 0) {
 
 /** Types into the Details form. Rates are added after any existing ones. */
 export async function fillForm(user: ReturnType<typeof userEvent.setup>, values: FormValues) {
-  if (values.name !== undefined) {
-    await user.clear(screen.getByLabelText('Name'))
-    await user.type(screen.getByLabelText('Name'), values.name)
-  }
   if (values.balance !== undefined) {
     await user.clear(screen.getByLabelText('Opening Balance'))
     await user.type(screen.getByLabelText('Opening Balance'), values.balance)
@@ -309,7 +334,6 @@ export function listedRates(): string[] {
 }
 
 export const validValues: FormValues = {
-  name: 'Home loan',
   balance: '500000',
   periods: '360',
   first: '2000-01-01',

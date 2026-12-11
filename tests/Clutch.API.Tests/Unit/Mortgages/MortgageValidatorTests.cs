@@ -9,14 +9,12 @@ public sealed class MortgageValidatorTests
         new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero));
 
     private static MortgageCandidate Valid(
-        string? name = "Home loan",
         decimal? balance = 500_000m,
         decimal? periods = 360m,
         string? first = "2000-01-01",
         string? frequency = "Monthly",
         params RateChangeCandidate[] rows) =>
         new(
-            name,
             balance,
             periods,
             first,
@@ -27,29 +25,12 @@ public sealed class MortgageValidatorTests
         MortgageValidator.Validate(candidate, Clock).Errors;
 
     [Fact]
-    public void A_valid_mortgage_has_no_errors_and_a_trimmed_name()
+    public void A_valid_mortgage_has_no_errors()
     {
-        var result = MortgageValidator.Validate(Valid(name: "  Home loan  "), Clock);
+        var result = MortgageValidator.Validate(Valid(), Clock);
 
         Assert.Empty(result.Errors);
-        Assert.Equal("Home loan", result.Value!.Name);
-        Assert.Equal(360, result.Value.Duration);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void Blank_name_is_rejected(string? name) =>
-        Assert.Equal("Enter a name", Errors(Valid(name: name))["name"]);
-
-    [Fact]
-    public void Name_over_100_characters_after_trimming_is_rejected_but_100_is_accepted()
-    {
-        Assert.Equal(
-            "Enter a name of up to 100 characters",
-            Errors(Valid(name: " " + new string('a', 101) + " "))["name"]);
-        Assert.DoesNotContain("name", Errors(Valid(name: " " + new string('a', 100) + " ")).Keys);
+        Assert.Equal(360, result.Value!.Duration);
     }
 
     [Theory]
@@ -150,7 +131,7 @@ public sealed class MortgageValidatorTests
             Errors(Valid(rows: new RateChangeCandidate(5m, "2000-02-01")))["interestRateChanges"]);
         Assert.Equal(
             message,
-            Errors(new MortgageCandidate("A", 1m, 12m, "2000-01-01", "Monthly", []))["interestRateChanges"]);
+            Errors(new MortgageCandidate(1m, 12m, "2000-01-01", "Monthly", []))["interestRateChanges"]);
     }
 
     [Fact]
@@ -160,7 +141,7 @@ public sealed class MortgageValidatorTests
         rows.AddRange(Enumerable.Range(0, 100).Select(_ => new RateChangeCandidate(null, null)));
 
         var result = MortgageValidator.Validate(
-            new MortgageCandidate("A", 1m, 12m, "2000-01-01", "Monthly", rows),
+            new MortgageCandidate(1m, 12m, "2000-01-01", "Monthly", rows),
             Clock);
 
         Assert.Empty(result.Errors);
@@ -320,7 +301,6 @@ public sealed class MortgageValidatorTests
         try
         {
             var errors = Errors(new MortgageCandidate(
-                "A",
                 1m,
                 1m,
                 "0001-01-01",
@@ -363,7 +343,6 @@ public sealed class MortgageValidatorTests
     public void Rows_are_not_range_checked_while_a_header_field_is_invalid()
     {
         var errors = Errors(new MortgageCandidate(
-            "A",
             1m,
             1.5m,
             "2000-01-01",
@@ -376,42 +355,11 @@ public sealed class MortgageValidatorTests
     [Fact]
     public void First_applicable_row_wins_per_key()
     {
-        var errors = Errors(Valid(name: " ", balance: -5m));
+        var errors = Errors(Valid(periods: 1.5m, balance: -5m));
 
-        Assert.Equal("Enter a name", errors["name"]);
+        Assert.Equal("Enter a whole number of 1 or more", errors["duration"]);
         Assert.Equal("Enter a opening balance greater than 0", errors["openingBalance"]);
     }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void A_blank_account_id_means_no_account(string? accountId)
-    {
-        var result = MortgageValidator.Validate(Valid() with { AccountId = accountId }, Clock);
-
-        Assert.Empty(result.Errors);
-        Assert.Null(result.Value!.AccountId);
-    }
-
-    [Fact]
-    public void A_guid_account_id_is_parsed()
-    {
-        var id = Guid.NewGuid();
-
-        var result = MortgageValidator.Validate(Valid() with { AccountId = id.ToString() }, Clock);
-
-        Assert.Empty(result.Errors);
-        Assert.Equal(id, result.Value!.AccountId);
-    }
-
-    [Theory]
-    [InlineData("not-a-guid")]
-    [InlineData("12345")]
-    public void A_non_guid_account_id_is_an_account_id_error(string accountId) =>
-        Assert.Equal(
-            "Choose one of your accounts",
-            Errors(Valid() with { AccountId = accountId })["accountId"]);
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {

@@ -14,54 +14,6 @@ public sealed class QueryValueTests(SqlServerFixture fixture)
     [InlineData("abc")]
     [InlineData("1.5")]
     [InlineData("99999999999")]
-    [InlineData("1&version=1")]
-    public async Task A_mortgage_version_of_the_wrong_kind_is_named_and_nothing_is_deleted(string version)
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        var mortgage = await CreateAsync(client, Body());
-
-        using var response = await SendAsync(
-            client, HttpMethod.Delete, $"/api/mortgages/{mortgage.Id}?version={version}", null);
-
-        await AssertWrongTypesAsync(response, ("version", WholeNumber));
-        Assert.Single(await ListAsync(client));
-    }
-
-    [Theory]
-    [Trait("Category", "SqlServer")]
-    [InlineData("")]
-    [InlineData("?version=")]
-    public async Task A_missing_mortgage_version_is_still_asked_for(string query)
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        var mortgage = await CreateAsync(client, Body());
-
-        using var response = await SendAsync(
-            client, HttpMethod.Delete, $"/api/mortgages/{mortgage.Id}{query}", null);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await ProblemAsync(response);
-        Assert.Equal(["Provide the mortgage version"], problem.Errors!["version"]);
-    }
-
-    [Fact]
-    [Trait("Category", "SqlServer")]
-    public async Task A_mortgage_is_deleted_with_its_version()
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        var mortgage = await CreateAsync(client, Body());
-
-        using var response = await SendAsync(
-            client, HttpMethod.Delete, $"/api/mortgages/{mortgage.Id}?version={mortgage.Version}", null);
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
-
-    [Theory]
-    [Trait("Category", "SqlServer")]
-    [InlineData("abc")]
-    [InlineData("1.5")]
-    [InlineData("99999999999")]
     public async Task A_page_size_of_the_wrong_kind_is_named(string pageSize)
     {
         using var client = await SignedInClientAsync(fixture.Factory);

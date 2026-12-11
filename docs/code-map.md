@@ -18,7 +18,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Which meters are exported; the check that every metric has a description | `src/Clutch.API/Application/TelemetryMeters.cs`; `tests/Clutch.API.Tests/Unit/Telemetry/MetricDescriptionTests.cs` |
 | EF Core, Identity, auth cookies | `src/Clutch.API/Infrastructure/DependencyInjection.cs` |
 | Sign-in, session and CSRF endpoints | `src/Clutch.API/Api/Security/` |
-| Names that must differ by more than letter case (categories, mortgages, CSV file configurations, assets) | `src/Clutch.API/Domain/Shared/NameKey.cs`; `src/clutch-web/src/lib/nameKey.ts`; the pinned capitals both use, `src/clutch-web/src/lib/nameKeyCapitals.json` |
+| Names that must differ by more than letter case (categories, CSV file configurations, assets) | `src/Clutch.API/Domain/Shared/NameKey.cs`; `src/clutch-web/src/lib/nameKey.ts`; the pinned capitals both use, `src/clutch-web/src/lib/nameKeyCapitals.json` |
 | Sign-in and registration rate limits; request body size limits per endpoint | `src/Clutch.API/Api/Security/SecurityRateLimits.cs`; `src/Clutch.API/Api/Endpoints/RequestBodyLimit.cs` |
 | Error responses (ProblemDetails) | `src/Clutch.API/Api/ProblemDetails/` |
 | Request bodies and query values read one by one, so a wrong-typed one names its field | `src/Clutch.API/Api/Endpoints/JsonBody.cs`, `QueryValue.cs` |
@@ -45,6 +45,8 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Percentage, currency and whole-number entry fields; display formatting of amounts | `src/clutch-web/src/features/mortgages/FormattedNumberField.tsx`; `src/clutch-web/src/lib/formatCurrencyAmount.ts` |
 | List standard: shared list parts and delete confirmation, and the reference list | `src/clutch-web/src/components/ui/list.tsx`, `delete-dialog.tsx`; `src/clutch-web/src/features/assets/AssetsPage.tsx`; rules in `clutch-ui-style` §12 |
 | List card stopped at the top of the content panel while the page scroll moves its rows, with the column header held | `src/clutch-web/src/lib/usePinnedList.ts` |
+| Mortgage details on an account (columns, version, rate changes, save, list of complete accounts) | `src/Clutch.API/Domain/Accounts/Account.cs`; `src/Clutch.API/Application/Mortgages/MortgageService.cs`; `src/Clutch.API/Api/Endpoints/MortgageEndpoints.cs` |
+| Mortgage Details group on the account screen (load, save) and the Mortgages tab cards | `src/clutch-web/src/features/mortgages/AccountMortgageDetails.tsx`, `LoanDetailsForm.tsx`; `MortgagesPage.tsx` |
 | Mortgage Actual Balance values shared by the schedule column and the Burndown chart | `src/clutch-web/src/features/mortgages/actualBalances.ts` |
 | Mortgage Forecast Balance calculation (median recent payment and each period's interest) | `src/clutch-web/src/features/mortgages/forecastBalances.ts` |
 | Mortgage Payoff Summary (payoff dates, interest and time saved, behind schedule) and its text | `src/clutch-web/src/features/mortgages/payoffSummary.ts` |

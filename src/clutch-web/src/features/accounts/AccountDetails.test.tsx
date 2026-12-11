@@ -1,7 +1,10 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderWithQueryClient } from '@/test/renderWithQueryClient'
+import { ToastProvider } from '@/components/ui/toast'
+import { UnsavedChangesProvider } from '@/components/unsaved-changes/UnsavedChangesProvider'
+import { renderWithQueryClient as renderWithQuery } from '@/test/renderWithQueryClient'
 import { getTransactions } from '@/features/imports/api'
 import { getAccount, getCurrencies, listAvailableBalances, updateAccountDescription } from './api'
 import { AccountDetails } from './AccountDetails'
@@ -13,6 +16,17 @@ vi.mock('./api', () => ({
   listAvailableBalances: vi.fn(),
   updateAccountDescription: vi.fn(),
 }))
+
+// The mortgage group has its own tests; here only its place on the screen matters.
+vi.mock('@/features/mortgages/AccountMortgageDetails', () => ({
+  AccountMortgageDetails: ({ accountId }: { accountId: string }) => (
+    <section aria-label="Mortgage Details" data-account-id={accountId} />
+  ),
+}))
+
+function renderWithQueryClient(ui: ReactElement) {
+  return renderWithQuery(<UnsavedChangesProvider><ToastProvider>{ui}</ToastProvider></UnsavedChangesProvider>)
+}
 
 vi.mock('@/features/imports/api', () => ({
   getTransactions: vi.fn(),
@@ -100,6 +114,19 @@ describe('AccountDetails', () => {
     expect(row.children[1]).toHaveClass('min-w-0', 'xl:w-1/3', 'xl:shrink-0')
     expect(row.children[0]).toContainElement(transactions.closest('section'))
     expect(row.children[1]).toContainElement(balances.closest('section'))
+  })
+
+  it('shows the Mortgage Details group for this account between the description group and the lists row', async () => {
+    renderWithQueryClient(
+      <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onDeleted={vi.fn()} onImport={vi.fn()} />,
+    )
+
+    const form = await screen.findByRole('form', { name: 'Account and Available Balance' })
+    const mortgage = await screen.findByRole('region', { name: 'Mortgage Details' })
+    const row = screen.getByTestId('account-lists-row')
+    expect(mortgage).toHaveAttribute('data-account-id', existingAccount.id)
+    expect(form.compareDocumentPosition(mortgage)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(mortgage.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('shows empty states and works as before for an account with no available balances', async () => {

@@ -172,12 +172,12 @@ const csv = {
 }
 
 type Session = 'ok' | 'unauthorized' | 'error' | 'hang'
-type MortgagesMode = 'ok' | 'empty' | 'many' | 'rates' | 'short' | 'longest' | 'error' | 'hang'
+type MortgagesMode = 'ok' | 'empty' | 'two' | 'many' | 'rates' | 'one-rate' | 'short' | 'longest' | 'error' | 'hang'
 
 const longMortgageName = 'Family home loan with the offset account and the fixed rate period'
 const mortgageFixture = (index: number) => ({
-  id: `550e8400-e29b-41d4-a716-4466554402${String(index).padStart(2, '0')}`,
-  name: index === 0 ? longMortgageName : `Mortgage ${index + 1}`,
+  accountId: `550e8400-e29b-41d4-a716-4466554402${String(index).padStart(2, '0')}`,
+  accountName: index === 0 ? longMortgageName : `Mortgage ${index + 1}`,
   openingBalance: 500000.5,
   duration: 360,
   disbursalDate: '2000-01-01',
@@ -214,18 +214,22 @@ const behindBalancesFixture = () => ({
   balances: Array.from({ length: 120 }, (_, index) => (500000 - (index + 1) * 100).toFixed(2)),
   payments: Array.from({ length: 120 }, () => '2500.00'),
 })
-// Mortgage 1 has one change, Mortgage 2 has 60 (monthly from the disbursal date).
-const rateFixtures = () => [
-  { ...mortgageFixture(1), name: 'One rate', interestRateChanges: [{ newInterestRate: 5.25, effectiveDate: '2000-01-01' }] },
-  {
-    ...mortgageFixture(2),
-    name: 'Sixty rates',
-    interestRateChanges: Array.from({ length: 60 }, (_, index) => ({
-      newInterestRate: 5 + (index % 4) / 4,
-      effectiveDate: `${2000 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`,
-    })),
-  },
-]
+// The account's own details: one change, or 60 (monthly from the disbursal date).
+const oneRateDetails = () => ({
+  ...mortgageFixture(0), accountId, interestRateChanges: [{ newInterestRate: 5.25, effectiveDate: '2000-01-01' }],
+})
+const sixtyRateDetails = () => ({
+  ...mortgageFixture(0),
+  accountId,
+  interestRateChanges: Array.from({ length: 60 }, (_, index) => ({
+    newInterestRate: 5 + (index % 4) / 4,
+    effectiveDate: `${2000 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`,
+  })),
+})
+const emptyDetails = () => ({
+  accountId, openingBalance: null, duration: null, disbursalDate: null, paymentFrequency: null,
+  interestRateChanges: [], version: 0,
+})
 
 // 044: 30 months for the Dashboard chart, rising and falling, so it scrolls.
 const cashDelta = {
@@ -332,7 +336,7 @@ type Mock = {
   mortgages: MortgagesMode
   /** The saved Amortization Schedule view, or 'delay' to answer only after 5 s. */
   loanPayoffTimeline: 'Burndown' | 'Schedule' | 'delay'
-  /** Link the first mortgage to an account whose balances (some blank, the last below $0) are plotted (024). */
+  /** The first mortgage is on an account whose balances (some blank, the last below $0) are plotted (024). */
   actualBalances: boolean
   /** With `actualBalances`, answer with balances that stop early, so a forecast follows them (027). */
   forecast: boolean
@@ -454,22 +458,33 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     if (path === '/api/mortgages' && method === 'GET') {
       if (mock.mortgages === 'hang') return new Promise<void>(() => {})
       if (mock.mortgages === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
-      if (mock.mortgages === 'rates') return route.fulfill({ json: rateFixtures() })
       if (mock.mortgages === 'short') return route.fulfill({ json: [{ ...mortgageFixture(1), duration: 6 }] })
       // Weekly from 2000 to close to the last date there is, 31 Dec 9999.
       if (mock.mortgages === 'longest') {
         return route.fulfill({ json: [{ ...mortgageFixture(1), duration: 417000, paymentFrequency: 'Weekly' }] })
       }
-      const count = mock.mortgages === 'empty' ? 0 : mock.mortgages === 'many' ? 10 : 3
+      const count = mock.mortgages === 'empty' ? 0 : mock.mortgages === 'many' ? 10 : mock.mortgages === 'two' ? 2 : 1
       return route.fulfill({
         json: Array.from({ length: count }, (_, index) => (
           mock.actualBalances && index === 0 ? { ...mortgageFixture(index), accountId: otherAccountId } : mortgageFixture(index)
         )),
       })
     }
-    if (path === '/api/mortgages' && method === 'POST' && !mock.failWrites) {
-      const body = request.postDataJSON() as Record<string, unknown>
-      return route.fulfill({ status: 201, json: { ...mortgageFixture(5), ...body, id: '550e8400-e29b-41d4-a716-446655440299', version: 1 } })
+    if (path === `/api/accounts/${accountId}/mortgage`) {
+      if (method === 'GET') {
+        if (mock.mortgages === 'hang') return new Promise<void>(() => {})
+        if (mock.mortgages === 'empty') return route.fulfill({ json: emptyDetails() })
+        if (mock.mortgages === 'rates') return route.fulfill({ json: sixtyRateDetails() })
+        if (mock.mortgages === 'one-rate') return route.fulfill({ json: oneRateDetails() })
+        const { openingBalance, duration, disbursalDate, paymentFrequency, interestRateChanges, version } = mortgageFixture(0)
+        return route.fulfill({
+          json: { accountId, openingBalance, duration, disbursalDate, paymentFrequency, interestRateChanges, version },
+        })
+      }
+      if (method === 'PUT' && !mock.failWrites) {
+        const body = request.postDataJSON() as { version: number }
+        return route.fulfill({ json: { ...mortgageFixture(0), ...body, accountId, version: body.version + 1 } })
+      }
     }
     if (method !== 'GET') {
       if (mock.failWrites) {
@@ -665,8 +680,16 @@ async function openMortgages(page: Page) {
   await page.mouse.move(600, 400)
 }
 
+/** The Mortgage Details group of the account screen. */
+const mortgageForm = (page: Page) => page.getByRole('form', { name: 'Mortgage Details' })
+
+async function openAccountMortgage(page: Page) {
+  await openAccountDetails(page)
+  await expect(mortgageForm(page)).toBeVisible()
+  await page.mouse.move(600, 400)
+}
+
 async function fillNewMortgage(page: Page) {
-  await page.getByLabel('Name', { exact: true }).fill('Holiday house')
   await page.getByLabel('Opening Balance').fill('250000')
   await page.getByLabel('Duration').fill('120')
   await page.getByLabel('Disbursal Date').fill('2020-01-01')
@@ -681,7 +704,7 @@ async function fillNewMortgage(page: Page) {
 
 const rateDialog = (page: Page) => page.getByRole('dialog', { name: 'Interest Rates' })
 
-const timelineGroup = (page: Page) => page.getByRole('region', { name: 'Amortization Schedule' })
+const timelineGroup = (page: Page) => page.getByRole('region', { name: /Amortization Schedule$/ })
 
 const assetPoints = (page: Page) => page.getByRole('img', { name: /\d{4}: cash invested/ })
 const timelineTooltip = (page: Page) => page.locator('[data-slot="tooltip-popup"]')
@@ -766,7 +789,7 @@ const scheduleList: PinnedList = { table: (page) => timelineGroup(page).getByRol
 
 // A table's card, the region holding its rows, and its header.
 const listSelectors = {
-  card: '[data-slot="card"], section[aria-labelledby="loan-payoff-timeline-heading"]',
+  card: '[data-slot="card"], section[data-slot="amortization-card"]',
   list: '[role="region"]',
   header: 'thead',
 }
@@ -1514,7 +1537,7 @@ const states: StateDef[] = [
     name: 'mortgages-empty', mock: { ...signedIn, mortgages: 'empty' },
     reach: async (page) => {
       await openMortgages(page)
-      await expect(page.getByText('Please enter your mortgage details')).toHaveCount(1)
+      await expect(page.getByText(/Set up a mortgage on an account/)).toHaveCount(1)
     },
   },
   {
@@ -1525,43 +1548,48 @@ const states: StateDef[] = [
     },
   },
   {
-    name: 'mortgages-field-errors', mock: signedIn,
+    name: 'mortgages-two-cards', mock: { ...signedIn, mortgages: 'two' },
     reach: async (page) => {
       await openMortgages(page)
-      await page.getByLabel('Name', { exact: true }).fill('')
-      await page.getByRole('button', { name: 'Save' }).click()
-      await expect(page.getByRole('alert')).toBeVisible()
+      await expect(timelineGroup(page)).toHaveCount(2)
+    },
+  },
+  {
+    name: 'account-mortgage-details', mock: signedIn,
+    reach: async (page) => { await openAccountMortgage(page) },
+  },
+  {
+    name: 'account-mortgage-empty', mock: { ...signedIn, mortgages: 'empty' },
+    reach: async (page) => { await openAccountMortgage(page) },
+  },
+  {
+    name: 'account-mortgage-field-errors', mock: signedIn,
+    reach: async (page) => {
+      await openAccountMortgage(page)
+      await page.getByLabel('Duration').fill('0')
+      await mortgageForm(page).getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(mortgageForm(page).getByRole('alert')).toBeVisible()
       await page.mouse.move(600, 400)
     },
   },
   {
-    name: 'mortgages-delete-dialog', mock: signedIn,
+    name: 'account-mortgage-rate-dialog', mock: signedIn,
     reach: async (page) => {
-      await openMortgages(page)
-      await page.getByRole('button', { name: 'Mortgage 2', exact: true }).click()
-      await page.getByRole('button', { name: 'Delete Mortgage 2' }).click()
-      await expect(page.getByRole('dialog', { name: 'Delete Mortgage 2?' })).toBeVisible()
-    },
-  },
-  {
-    name: 'mortgages-rate-dialog', mock: signedIn,
-    reach: async (page) => {
-      await openMortgages(page)
+      await openAccountMortgage(page)
       await openRateDialog(page)
     },
   },
   {
-    name: 'mortgages-rate-dialog-60', mock: { ...signedIn, mortgages: 'rates' },
+    name: 'account-mortgage-rate-dialog-60', mock: { ...signedIn, mortgages: 'rates' },
     reach: async (page) => {
-      await openMortgages(page)
-      await page.getByRole('button', { name: 'Sixty rates', exact: true }).click()
+      await openAccountMortgage(page)
       await openRateDialog(page)
     },
   },
   {
-    name: 'mortgages-rate-dialog-errors', mock: signedIn,
+    name: 'account-mortgage-rate-dialog-errors', mock: signedIn,
     reach: async (page) => {
-      await openMortgages(page)
+      await openAccountMortgage(page)
       await openRateDialog(page)
       await rateDialog(page).getByLabel('New Interest Rate').fill('100.5')
       await rateDialog(page).getByLabel('Effective Date').fill('2005-06-01')
@@ -1570,21 +1598,20 @@ const states: StateDef[] = [
     },
   },
   {
-    name: 'mortgages-discard-dialog', mock: signedIn,
+    name: 'account-mortgage-discard-dialog', mock: signedIn,
     reach: async (page) => {
-      await openMortgages(page)
-      await page.getByLabel('Name', { exact: true }).fill('Edited name')
-      await page.getByRole('button', { name: 'Mortgage 2', exact: true }).click()
+      await openAccountMortgage(page)
+      await page.getByLabel('Duration').fill('240')
+      await page.getByRole('button', { name: 'Back to Accounts' }).click()
       await expect(page.getByRole('dialog', { name: 'Discard Unsaved Changes?' })).toBeVisible()
     },
   },
   {
-    name: 'mortgages-saved-toast', mock: signedIn,
+    name: 'account-mortgage-saved-toast', mock: { ...signedIn, mortgages: 'empty' },
     reach: async (page) => {
-      await openMortgages(page)
-      await page.getByRole('button', { name: 'Add Mortgage' }).click()
+      await openAccountMortgage(page)
       await fillNewMortgage(page)
-      await page.getByRole('button', { name: 'Save' }).click()
+      await mortgageForm(page).getByRole('button', { name: 'Save', exact: true }).click()
       await expect(page.getByRole('status').filter({ hasText: 'Mortgage saved' })).toBeVisible()
     },
   },
@@ -2863,7 +2890,7 @@ for (const theme of ['Light', 'Dark'] as const) {
     })
 
     test(`${list.name} card that fits scrolls as an ordinary card [${theme}]`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 1200 })
+      await page.setViewportSize({ width: 1440, height: 1400 })
       await open(page, { longLists: false })
       const table = listTable(page, list)
       await nextFrames(page)
@@ -3434,14 +3461,13 @@ test.describe('Persistent toasts (029)', () => {
 
 test.describe('Mortgages layout and motion', () => {
   test('the toast is bottom-right on desktop and bottom-centre at 320 px, with no animation under reduced motion', async ({ page }) => {
-    await mockApi(page, { theme: 'Light' })
+    await mockApi(page, { theme: 'Light', mortgages: 'empty' })
     for (const width of [1280, 320]) {
       await page.setViewportSize({ width, height: 800 })
       await gotoAccounts(page)
-      await openMortgages(page)
-      await page.getByRole('button', { name: 'Add Mortgage' }).click()
+      await openAccountMortgage(page)
       await fillNewMortgage(page)
-      await page.getByRole('button', { name: 'Save' }).click()
+      await mortgageForm(page).getByRole('button', { name: 'Save', exact: true }).click()
       const toast = page.getByRole('status').filter({ hasText: 'Mortgage saved' })
       await expect(toast).toBeVisible()
       const box = await toast.boundingBox()
@@ -3466,51 +3492,46 @@ test.describe('Mortgages layout and motion', () => {
   })
 
   for (const width of [320, 1280]) {
-    test(`with 10 mortgages the tab strip scrolls within itself at ${width} px and the page does not scroll sideways`, async ({ page }) => {
+    test(`with 10 mortgages the cards stack and the page does not scroll sideways at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await mockApi(page, { theme: 'Light', mortgages: 'many' })
       await gotoAccounts(page)
       await openMortgages(page)
-      const strip = page.getByRole('navigation', { name: 'Mortgages' }).getByRole('list')
-      await expect(page.getByRole('button', { name: 'Add Mortgage' })).toBeAttached()
-      if (width < 768) {
-        expect(await strip.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
-      }
-      await strip.evaluate((element) => { element.scrollLeft = element.scrollWidth })
-      await expect(page.getByRole('button', { name: 'Add Mortgage' })).toBeInViewport()
+      await expect(timelineGroup(page)).toHaveCount(10)
+      await expect(page.getByRole('navigation', { name: 'Mortgages' })).toHaveCount(0)
       await expectNoHorizontalScroll(page)
     })
   }
 
-  test('one Amortization Schedule group spans the content width with its switch top right at 320 px and 1280 px (019 FR-001, FR-003, SC-001)', async ({ page }) => {
-    await mockApi(page, { theme: 'Light' })
+  test('each Amortization Schedule card spans the content width with its switch top right at 320 px and 1280 px (019 FR-001, FR-003, SC-001)', async ({ page }) => {
+    await mockApi(page, { theme: 'Light', mortgages: 'two' })
     for (const width of [320, 1280]) {
-      // Taller than before: the locked Disbursal Date shows a hint (021), which lengthens Details.
       await page.setViewportSize({ width, height: 1000 })
       await gotoAccounts(page)
       await openMortgages(page)
-      const group = timelineGroup(page)
-      await expect(group).toHaveCount(1)
+      const cards = timelineGroup(page)
+      await expect(cards).toHaveCount(2)
       await expect(page.getByRole('heading', { name: 'Mortgage Burndown' })).toHaveCount(0)
 
-      // Full content width: the same width as the Details group above it.
+      // Titled by account, stacked at the same width, one below the other.
+      const group = cards.first()
+      await expect(group.getByRole('heading')).toHaveText(`${longMortgageName} Amortization Schedule`)
+      await expect(cards.nth(1).getByRole('heading')).toHaveText('Mortgage 2 Amortization Schedule')
       const groupBox = (await group.boundingBox())!
-      const detailsBox = (await page.getByRole('form', { name: 'Details' }).boundingBox())!
-      expect(Math.abs(groupBox.width - detailsBox.width)).toBeLessThan(2)
-      expect(Math.abs(groupBox.x - detailsBox.x)).toBeLessThan(2)
-      expect(groupBox.y).toBeGreaterThan(detailsBox.y + detailsBox.height - 1)
+      const nextBox = (await cards.nth(1).boundingBox())!
+      expect(Math.abs(groupBox.width - nextBox.width)).toBeLessThan(2)
+      expect(Math.abs(groupBox.x - nextBox.x)).toBeLessThan(2)
+      expect(nextBox.y).toBeGreaterThan(groupBox.y + groupBox.height - 1)
 
-      // The switch is the trash button's size, at the group's top right, level with the title.
+      // The switch is at the group's top right, level with the title.
       for (const name of ['Show Amortization Schedule', 'Show Burndown Chart']) {
-        const button = page.getByRole('button', { name })
+        const button = group.getByRole('button', { name })
         await expect(button).toBeInViewport()
+        const groupBox = (await group.boundingBox())!
         const buttonBox = (await button.boundingBox())!
-        const trashBox = (await page.getByRole('button', { name: /^Delete / }).boundingBox())!
-        const titleBox = (await group.getByRole('heading', { name: 'Amortization Schedule' }).boundingBox())!
-        expect(buttonBox.width).toBeCloseTo(trashBox.width, 0)
-        expect(buttonBox.height).toBeCloseTo(trashBox.height, 0)
+        const titleBox = (await group.getByRole('heading').boundingBox())!
+        expect(buttonBox.width).toBeCloseTo(buttonBox.height, 0)
         expect(groupBox.x + groupBox.width - (buttonBox.x + buttonBox.width)).toBeLessThanOrEqual(24)
-        expect(buttonBox.y - groupBox.y).toBeLessThanOrEqual(24)
         expect(Math.abs((buttonBox.y + buttonBox.height / 2) - (titleBox.y + titleBox.height / 2))).toBeLessThan(2)
 
         // Never both views.
@@ -3578,34 +3599,30 @@ test.describe('Mortgages layout and motion', () => {
   for (const width of [320, 1280]) {
     test(`Interest Rates: value and button layout, 60-row dialog scrolling and focus at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 })
-      await mockApi(page, { theme: 'Light', mortgages: 'rates' })
+      const mock = await mockApi(page, { theme: 'Light', mortgages: 'one-rate' })
       await gotoAccounts(page)
-      await openMortgages(page)
-      const form = page.getByRole('form', { name: 'Details' })
+      await openAccountMortgage(page)
+      const form = mortgageForm(page)
 
-      // SC-001: the Details group is the same height with 1 and 60 changes.
-      await page.getByRole('button', { name: 'One rate', exact: true }).click()
-      await expect(page.getByLabel('Name', { exact: true })).toHaveValue('One rate')
+      // SC-001: the Mortgage Details group is the same height with 1 and 60 changes.
       const oneHeight = (await form.boundingBox())!.height
-      await page.getByRole('button', { name: 'Sixty rates', exact: true }).click()
-      await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Sixty rates')
+      mock.mortgages = 'rates'
+      await gotoAccounts(page)
+      await openAccountMortgage(page)
       expect((await form.boundingBox())!.height).toBeCloseTo(oneHeight, 0)
 
-      // FR-001: stacked under 768 px, side by side from 768 px; neither clipped.
-      const value = page.getByText('Current Interest Rate', { exact: true })
+      // The Interest Rates and Save buttons share a line; neither is clipped.
       const button = page.getByRole('button', { name: 'Interest Rates' })
-      const valueBox = (await value.boundingBox())!
+      const save = form.getByRole('button', { name: 'Save' })
       const buttonBox = (await button.boundingBox())!
-      for (const box of [valueBox, buttonBox]) {
+      const saveBox = (await save.boundingBox())!
+      for (const box of [buttonBox, saveBox]) {
         expect(box.x).toBeGreaterThanOrEqual(0)
         expect(box.x + box.width).toBeLessThanOrEqual(width)
       }
+      expect(Math.abs(saveBox.y - buttonBox.y)).toBeLessThan(1)
+      expect(saveBox.x).toBeGreaterThanOrEqual(buttonBox.x + buttonBox.width)
       expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-      if (width < 768) {
-        expect(buttonBox.y).toBeGreaterThanOrEqual(valueBox.y + valueBox.height - 1)
-      } else {
-        expect(buttonBox.x).toBeGreaterThanOrEqual(valueBox.x + valueBox.width - 1)
-      }
 
       // 60 rows: the list scrolls inside the dialog and the add inputs stay visible.
       await button.click()
@@ -3651,7 +3668,7 @@ test.describe('Mortgages layout and motion', () => {
       await page.emulateMedia({ colorScheme: scheme })
       await mockApi(page, { theme: 'System' })
       await gotoAccounts(page)
-      await openMortgages(page)
+      await openAccountMortgage(page)
       await openRateDialog(page)
       await expectTheme(page, scheme === 'dark' ? 'Dark' : 'Light')
       await runChecks(page, `mortgages-rate-dialog-system-${scheme}`, scheme === 'dark' ? 'Dark' : 'Light')
@@ -3664,7 +3681,7 @@ test.describe('Mortgages layout and motion', () => {
       await mockApi(page, { theme: 'System' })
       await gotoAccounts(page)
       await openMortgages(page)
-      await expect(page.getByRole('heading', { name: 'Details' })).toBeVisible()
+      await expect(timelineGroup(page)).toBeVisible()
       await expectTheme(page, scheme === 'dark' ? 'Dark' : 'Light')
       await runChecks(page, `mortgages-system-${scheme}`, scheme === 'dark' ? 'Dark' : 'Light')
     })

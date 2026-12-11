@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
-import { CurrentInterestRate } from './CurrentInterestRate'
+import { InterestRatesControl } from './InterestRatesControl'
 import { emptyDraft, newRow, type DraftErrors, type LoanDraft, type RateRowDraft } from './loanDraft'
 import { listedRates } from './testSupport'
 
@@ -16,7 +16,6 @@ function setupUser() {
 function makeDraft(rows: RateRowDraft[], patch: Partial<LoanDraft> = {}): LoanDraft {
   return {
     ...emptyDraft(),
-    name: 'Home',
     openingBalance: '500000',
     duration: '120',
     disbursalDate: '2000-01-01',
@@ -33,7 +32,7 @@ function Harness({ initial, errors = {}, saving = false, onRows }: HarnessProps)
   return (
     <>
       <button type="button">Before</button>
-      <CurrentInterestRate
+      <InterestRatesControl
         draft={draft}
         errors={errors}
         onRowsChange={(rows) => {
@@ -147,7 +146,6 @@ describe('InterestRateChangesDialog', () => {
     expect(within(dialog).getByLabelText('New Interest Rate')).toHaveValue('')
     expect(within(dialog).getByLabelText('Effective Date')).toHaveValue('')
     expect(within(dialog).getByLabelText('New Interest Rate')).toHaveFocus()
-    expect(screen.getByText('7.00%', { selector: 'dd' })).toBeInTheDocument()
   })
 
   it.each([

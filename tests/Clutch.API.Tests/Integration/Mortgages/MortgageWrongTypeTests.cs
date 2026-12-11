@@ -10,7 +10,6 @@ public sealed class MortgageWrongTypeTests(SqlServerFixture fixture)
 {
     [Theory]
     [Trait("Category", "SqlServer")]
-    [InlineData("name", "5", Text)]
     [InlineData("openingBalance", "\"abc\"", Number)]
     [InlineData("openingBalance", "1e400", Number)]
     [InlineData("openingBalance", "-1e400", Number)]
@@ -21,20 +20,17 @@ public sealed class MortgageWrongTypeTests(SqlServerFixture fixture)
     [InlineData("interestRateChanges", "{}", List)]
     [InlineData("version", "\"1\"", WholeNumber)]
     [InlineData("version", "1.5", WholeNumber)]
-    [InlineData("accountId", "7", Text)]
-    public async Task A_wrong_typed_value_is_named_on_add_and_change(
+    public async Task A_wrong_typed_value_is_named_on_save(
         string field,
         string value,
         string message)
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        var existing = await CreateAsync(client, Body());
+        var (accountId, existing) = await CreateMortgageAccountAsync(client);
         var json = $$"""{"{{field}}":{{value}}}""";
 
-        using var add = await SendRawAsync(client, HttpMethod.Post, "/api/mortgages", json);
-        using var change = await SendRawAsync(client, HttpMethod.Put, $"/api/mortgages/{existing.Id}", json);
+        using var change = await SendRawAsync(client, HttpMethod.Put, MortgagePath(accountId), json);
 
-        await AssertWrongTypesAsync(add, (field, message));
         await AssertWrongTypesAsync(change, (field, message));
         var stored = Assert.Single(await ListAsync(client));
         Assert.Equal(existing.Version, stored.Version);
@@ -45,15 +41,16 @@ public sealed class MortgageWrongTypeTests(SqlServerFixture fixture)
     public async Task Every_wrong_typed_value_is_named_and_domain_rules_wait()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        // The empty name also breaks a rule, which is checked only once every type is right.
+        var accountId = await CreateAccountAsync(client);
+        // The zero duration also breaks a rule, which is checked only once every type is right.
         const string json = """
-            {"name":"","openingBalance":"abc","interestRateChanges":[
+            {"duration":0,"openingBalance":"abc","interestRateChanges":[
               {"newInterestRate":5,"effectiveDate":"2000-01-01"},
               {"newInterestRate":1e400,"effectiveDate":2},
               3]}
             """;
 
-        using var response = await SendRawAsync(client, HttpMethod.Post, "/api/mortgages", json);
+        using var response = await SendRawAsync(client, HttpMethod.Put, MortgagePath(accountId), json);
 
         await AssertWrongTypesAsync(
             response,
@@ -61,7 +58,7 @@ public sealed class MortgageWrongTypeTests(SqlServerFixture fixture)
             ("interestRateChanges[1].newInterestRate", Number),
             ("interestRateChanges[1].effectiveDate", Text),
             ("interestRateChanges[2]", Item));
-        Assert.Empty(await ListAsync(client));
+        Assert.Equal(0, (await GetAsync(client, accountId)).Version);
     }
 
     [Theory]
@@ -71,10 +68,8 @@ public sealed class MortgageWrongTypeTests(SqlServerFixture fixture)
     {
         using var client = await SignedInClientAsync(fixture.Factory);
 
-        using var add = await SendRawAsync(client, HttpMethod.Post, "/api/mortgages", json);
-        using var change = await SendRawAsync(client, HttpMethod.Put, $"/api/mortgages/{Guid.NewGuid()}", json);
+        using var change = await SendRawAsync(client, HttpMethod.Put, MortgagePath(Guid.NewGuid()), json);
 
-        await AssertMalformedAsync(add);
         await AssertMalformedAsync(change);
     }
 
@@ -84,8 +79,10 @@ public sealed class MortgageWrongTypeTests(SqlServerFixture fixture)
     {
         using var client = await SignedInClientAsync(fixture.Factory);
 
-        using var empty = await SendRawAsync(client, HttpMethod.Post, "/api/mortgages", "{}");
-        using var notJson = await SendRawAsync(client, HttpMethod.Post, "/api/mortgages", "{}", "text/plain");
+        var accountId = await CreateAccountAsync(client);
+
+        using var empty = await SendRawAsync(client, HttpMethod.Put, MortgagePath(accountId), """{"version":0}""");
+        using var notJson = await SendRawAsync(client, HttpMethod.Put, MortgagePath(accountId), "{}", "text/plain");
 
         Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
         Assert.Equal("The mortgage is invalid.", (await ProblemAsync(empty)).Title);
