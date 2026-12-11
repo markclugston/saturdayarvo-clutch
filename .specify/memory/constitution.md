@@ -1,6 +1,6 @@
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.14.0 | **Last Amended**: 2026-12-11
+**Version**: 1.15.0 | **Last Amended**: 2026-12-11
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
@@ -77,6 +77,7 @@ Each heading names the skill holding the process for that requirement. The proce
 - Style-guide rule changes are made in code first (tokens, primitives, lint rule, browser tests); guidance that references them is updated in the same change.
 - Every list must follow the style guide's list standard: the headers, line styles, scrolling, general styling, behaviour, and edit and remove controls of the Assets list, the reference implementation (`docs/code-map.md`).
 - A list may deviate from the list standard only with the user's explicit approval of that deviation, obtained before it is built and recorded in the plan. A written justification, a differing existing list or an agent's judgment is not approval. An unapproved deviation is a CRITICAL finding.
+- Every card (group of content) must follow the style guide's card standard: the shared card primitive with its padding, the shared header with the same title font, size and placement, and the same spacing, as the reference cards (`docs/code-map.md`). Enforced in part by the `clutch/style-tokens` lint rule. A card may deviate only under the same approval rule as a list.
 
 ## Performance & Observability · `clutch-dotnet-service`
 - User-initiated actions must provide visible feedback within 500ms or show progress.

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { Card, CardHeader } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { FloatingField } from '@/components/ui/floating-field'
 import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
@@ -163,15 +164,14 @@ export function LoanDetailsForm({
   const showSummary = hasFieldErrors || nonFieldMessages.length > 0
 
   return (
-    <form
+    <Card
       aria-labelledby={`${idPrefix}-heading`}
-      className="space-y-4 rounded-card bg-card p-4 xl:p-5"
+      as="form"
+      className="space-y-4"
       noValidate
       onSubmit={(event) => void submit(event)}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold" id={`${idPrefix}-heading`}>Mortgage Details</h2>
-      </div>
+      <CardHeader as="h2" title="Mortgage Details" titleId={`${idPrefix}-heading`} />
 
       <div className="flex flex-wrap items-start gap-3">
         <FormattedNumberField
@@ -277,6 +277,6 @@ export function LoanDetailsForm({
       )}
       {reloadFailed && <ErrorMessage>{RELOAD_FAILED_MESSAGE}</ErrorMessage>}
       {saveFailed && <ErrorMessage>{SAVE_FAILED_MESSAGE}</ErrorMessage>}
-    </form>
+    </Card>
   )
 }

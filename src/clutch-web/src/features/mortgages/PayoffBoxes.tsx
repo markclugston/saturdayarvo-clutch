@@ -29,7 +29,7 @@ type BoxProps = {
 function Box({ icon: Icon, tint, label, value, detail, detailClassName, valueClassName }: BoxProps) {
   return (
     // The figures move below the badge where a box is too narrow to hold them beside it.
-    <div className="flex min-w-0 flex-wrap items-center gap-4 rounded-card bg-chart-panel p-4" data-slot="payoff-box">
+    <div className="flex min-w-0 flex-wrap items-center gap-4 rounded-card bg-chart-panel px-4 py-2" data-slot="payoff-box">
       <span
         aria-hidden="true"
         className={cn('flex size-11 shrink-0 items-center justify-center rounded-full', BADGE_CLASSES[tint])}

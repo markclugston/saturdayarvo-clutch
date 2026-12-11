@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderTree, Gem, LayoutDashboard, Menu, Wallet } from 'lucide-react'
+import { FolderTree, LayoutDashboard, Menu, TrendingUp, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useNavigationPreference, useSaveNavigationPreference } from '@/features/preferences/api'
 import { AccountDetails } from '@/features/accounts/AccountDetails'
@@ -524,7 +524,7 @@ function PrimaryNavigation({
       <SideNavItem
         current={assetsCurrent}
         expanded={expanded}
-        icon={Gem}
+        icon={TrendingUp}
         label="Assets"
         onClick={onAssets}
       />

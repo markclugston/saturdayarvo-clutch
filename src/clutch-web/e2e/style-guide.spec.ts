@@ -677,7 +677,8 @@ async function openImportReview(page: Page) {
 async function openMortgages(page: Page) {
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
   await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' }).click()
-  await page.mouse.move(600, 400)
+  // Park the pointer on the logo: anywhere over the card could hover a chart point into a screenshot.
+  await page.mouse.move(1, 1)
 }
 
 /** The Mortgage Details group of the account screen. */
@@ -3530,7 +3531,7 @@ test.describe('Mortgages layout and motion', () => {
       expect(Math.abs(groupBox.x - nextBox.x)).toBeLessThan(2)
       expect(nextBox.y).toBeGreaterThan(groupBox.y + groupBox.height - 1)
 
-      // The switch is at the group's top right, level with the title.
+      // The switch is at the group's top right, level with the title's top (card standard, style guide §2).
       for (const name of ['Show Amortization Schedule', 'Show Burndown Chart']) {
         const button = group.getByRole('button', { name })
         await expect(button).toBeInViewport()
@@ -3539,7 +3540,9 @@ test.describe('Mortgages layout and motion', () => {
         const titleBox = (await group.getByRole('heading').boundingBox())!
         expect(buttonBox.width).toBeCloseTo(buttonBox.height, 0)
         expect(groupBox.x + groupBox.width - (buttonBox.x + buttonBox.width)).toBeLessThanOrEqual(24)
-        expect(Math.abs((buttonBox.y + buttonBox.height / 2) - (titleBox.y + titleBox.height / 2))).toBeLessThan(2)
+        expect(Math.abs(buttonBox.y - titleBox.y)).toBeLessThan(2)
+        // The title starts at the card's padding, as on every other card.
+        expect(titleBox.y - groupBox.y).toBeLessThanOrEqual(21)
 
         // Never both views.
         const charts = await group.getByRole('img', { name: /balance over time/i }).count()

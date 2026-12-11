@@ -1,4 +1,4 @@
-import { CreditCard, Ellipsis, Gem, PiggyBank, type LucideIcon } from 'lucide-react'
+import { CreditCard, Ellipsis, PiggyBank, TrendingUp, type LucideIcon } from 'lucide-react'
 import { CardTitle } from '@/components/ui/card'
 import { ListBody, ListCard, ListCell, ListHead, ListHeaderCell, ListRow, ListTable } from '@/components/ui/list'
 import type { BalanceSheetLine } from '@/lib/api/schemas'
@@ -9,7 +9,7 @@ import { topLines, type ShownLine } from './topLines'
 
 // Assets have no type, so every one has the Total Assets icon (064 research R1).
 const ICONS: Record<ShownLine['kind'], LucideIcon> = {
-  asset: Gem,
+  asset: TrendingUp,
   savings: PiggyBank,
   account: CreditCard,
   other: Ellipsis,

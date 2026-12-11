@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import {
   loanPayoffTimelinePreferenceQueryKey,
@@ -63,9 +64,9 @@ export function MortgagesPage({ userId }: MortgagesPageProps) {
 
   if (query.data.length === 0) {
     return (
-      <section className="rounded-card bg-card p-4 xl:p-5">
+      <Card as="section">
         <p className="text-sm text-fg-secondary">{EMPTY_MESSAGE}</p>
-      </section>
+      </Card>
     )
   }
 

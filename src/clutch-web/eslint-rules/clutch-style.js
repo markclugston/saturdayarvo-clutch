@@ -33,7 +33,11 @@ const REASONS = {
   transition: 'only colour, opacity, transform, width and the app shell grid columns may transition',
   duration: 'transitions last 150, 200 or 250ms',
   easing: 'only ease-out and ease-in-out are allowed',
+  handBuiltCard: 'a card surface outside components/ui, use the Card primitive (with CardHeader for its title)',
 }
+
+/** Primitives may build card surfaces; features use them. */
+const PRIMITIVES_PATH = /(^|\/)src\/components\/ui\//
 
 const ALLOWED_TRANSITIONS = new Set([
   'transition-colors',
@@ -112,6 +116,8 @@ export const rule = {
     ),
   },
   create(context) {
+    const inPrimitives = PRIMITIVES_PATH.test((context.filename ?? '').replaceAll('\\', '/'))
+
     function checkString(node, text, { skipFirst = false, skipLast = false } = {}) {
       const tokens = text.split(/\s+/).filter(Boolean)
       const startsWithSpace = /^\s/.test(text)
@@ -122,6 +128,14 @@ export const rule = {
         const messageId = findViolation(token)
         if (messageId) context.report({ node, messageId, data: { className: token } })
       })
+      // A card surface (card tone and card radius together) belongs to the Card primitive.
+      // Floating surfaces (shadow-float) such as dialogs are not cards.
+      if (!inPrimitives) {
+        const bases = new Set(tokens.map((token) => splitVariants(token).base))
+        if (bases.has('bg-card') && bases.has('rounded-card') && !bases.has('shadow-float')) {
+          context.report({ node, messageId: 'handBuiltCard', data: { className: 'rounded-card bg-card' } })
+        }
+      }
     }
 
     function collect(node, keys) {

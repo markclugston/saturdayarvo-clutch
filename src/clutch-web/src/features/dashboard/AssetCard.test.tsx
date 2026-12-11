@@ -18,12 +18,12 @@ const owing = (value: string, debt: string) => assetNetPositionOf([], {
 })
 
 describe('AssetCard header and figures', () => {
-  it('heads the card with a hidden icon, the asset name and the as-of date', () => {
+  it('heads the card with the asset name and the as-of date, and no icon', () => {
     const { container } = show()
 
     const title = screen.getByRole('heading', { level: 2, name: 'Gympie Property' })
     expect(title.nextElementSibling).toHaveTextContent('As at 30 Nov 2026')
-    expect(container.querySelector('.lucide-house')).toHaveAttribute('aria-hidden', 'true')
+    expect(container.querySelector('.lucide-house')).not.toBeInTheDocument()
   })
 
   it('says the user is better off, with the cash invested and the amount ahead', () => {

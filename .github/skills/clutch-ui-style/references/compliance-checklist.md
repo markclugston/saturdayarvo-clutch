@@ -13,6 +13,7 @@ for every item in the feature's `validation.md`. The
 | [ ] Transitions, durations and easing within the allowed set; `prefers-reduced-motion` respected | Lint, Browser |
 | [ ] Surface hierarchy follows canvas, content, card, raised | Browser, Review |
 | [ ] Built from existing primitives and variants; none restyled ad hoc | Review |
+| [ ] Cards: built on `Card` with its own padding, headed by `CardHeader` (title at the top edge, subtitle under it, controls top right), no icon beside the title, sections 12px apart (§2) | Lint, Component, Review |
 | [ ] Form fields use floating labels | Review |
 | [ ] Labels, headings and button text use Title Case; helper, error and body text use sentence case | Review |
 | [ ] %, $ and whole-number fields use the shared formatted field (invalid characters never displayed, formatted on blur) | Component |

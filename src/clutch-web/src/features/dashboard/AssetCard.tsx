@@ -1,4 +1,4 @@
-import { House, TrendingDown, TrendingUp } from 'lucide-react'
+import { TrendingDown, TrendingUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -23,19 +23,11 @@ export function AssetCard({ asset, plotHeight }: { asset: AssetNetPosition, plot
   const Trend = better ? TrendingUp : TrendingDown
 
   return (
-    <Card as="section" className="space-y-2 xl:p-3">
+    <Card as="section" className="space-y-3">
       <div className="flex flex-col items-start gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-chart-tint text-chart-navy">
-            {/* Solid, as in the screenshot. The door is cut out last, so the filled walls do not cover it. */}
-            <House aria-hidden="true" className="size-4 fill-current">
-              <rect className="fill-chart-tint stroke-none" height="8" width="5" x="9.5" y="13.5" />
-            </House>
-          </span>
-          <div className="min-w-0">
-            <CardTitle as="h2" className="break-words">{name}</CardTitle>
-            {latestMonth && <CardDescription>As at {monthEndText(latestMonth)}</CardDescription>}
-          </div>
+        <div className="min-w-0">
+          <CardTitle as="h2" className="break-words">{name}</CardTitle>
+          {latestMonth && <CardDescription>As at {monthEndText(latestMonth)}</CardDescription>}
         </div>
         {better !== null && (
           <StatusChip

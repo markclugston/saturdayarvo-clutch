@@ -1,4 +1,4 @@
-import { ChartColumn, CreditCard, Gem, type LucideIcon } from 'lucide-react'
+import { ChartColumn, CreditCard, TrendingUp, type LucideIcon } from 'lucide-react'
 import type { NetPosition } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { ChangeBadge } from './ChangeBadge'
@@ -19,7 +19,7 @@ const BOXES: Box[] = [
   {
     amount: 'totalAssets',
     label: 'Total Assets',
-    Icon: Gem,
+    Icon: TrendingUp,
     tint: 'bg-chart-forecast-tint',
     iconTone: 'text-chart-forecast',
     goodWhen: 'up',

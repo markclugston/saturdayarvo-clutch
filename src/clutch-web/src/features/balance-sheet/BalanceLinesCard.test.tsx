@@ -46,7 +46,7 @@ describe('BalanceLinesCard', () => {
     const property = rows()[0]!
     expect(within(property).getByText('$2,574,842.80')).toBeInTheDocument()
     expect(within(property).getByText('77%')).toBeInTheDocument()
-    expect(property.querySelector('svg')).toHaveClass('lucide-gem')
+    expect(property.querySelector('svg')).toHaveClass('lucide-trending-up')
     expect(rows()[2]!.querySelector('svg')).toHaveClass('lucide-piggy-bank')
   })
 

@@ -23,7 +23,11 @@ const invalid = (code, messageId, filename) => ({
 
 tester.run('clutch/style-tokens', rule, {
   valid: [
-    jsx('bg-card text-fg rounded-card p-3 hover:bg-hover focus-visible:focus-ring'),
+    { code: jsx('bg-card text-fg rounded-card p-3 hover:bg-hover focus-visible:focus-ring'), filename: 'src/components/ui/card.tsx' },
+    { code: jsx('rounded-card bg-card p-3'), filename: 'C:\\app\\src\\components\\ui\\card.tsx' },
+    jsx('rounded-card bg-card p-6 shadow-float'),
+    jsx('rounded-full bg-card'),
+    jsx('rounded-card bg-chart-panel px-4 py-2'),
     jsx('hairline-t hairline-b sm:hairline-l hairline shadow-float outline-none outline-hidden'),
     jsx('text-neutral bg-neutral-bg text-sm text-left'),
     jsx('border-collapse border-separate border-spacing-2'),
@@ -94,6 +98,8 @@ tester.run('clutch/style-tokens', rule, {
     invalid('const a = <div className={[x, "bg-white"]} />', 'defaultPalette'),
     invalid('const a = <div className={x && "bg-white"} />', 'defaultPalette'),
     invalid('const a = <div className="bg-white!" />', 'defaultPalette'),
+    invalid(jsx('rounded-card bg-card p-4 xl:p-5'), 'handBuiltCard', 'src/features/mortgages/LoanDetailsForm.tsx'),
+    invalid('const a = <section className={cn("flex rounded-card bg-card p-3", x && "sticky")} />', 'handBuiltCard'),
     {
       code: jsx('bg-white border'),
       errors: [{ messageId: 'defaultPalette' }, { messageId: 'border' }],

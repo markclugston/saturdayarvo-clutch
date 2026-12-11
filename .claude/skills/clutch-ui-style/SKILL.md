@@ -23,6 +23,7 @@ read them from the code. MUST / MUST NOT / SHOULD are used in the RFC 2119 sense
 | Contrast, focus outline, surface lightness, no pure-white text, transition timing, toast and tab-strip layout | — | `src/clutch-web/e2e/style-guide.spec.ts` (axe WCAG 2.2 AA tags, both themes) |
 | Right alignment of numeric inputs (WEB-001) and of numbers and currency in table cells and headers (§12) | `src/clutch-web/eslint-rules/clutch-numeric-align.js`; numeric inputs in `components/ui/floating-field.tsx` | `npm run lint` (`clutch-numeric-align.test.js`); `floating-field.test.tsx` |
 | %, $ and whole-number entry fields | `src/clutch-web/src/features/mortgages/FormattedNumberField.tsx` | Its component tests |
+| Cards: surface, padding, header layout and title style (§2) | `src/clutch-web/src/components/ui/card.tsx` (`Card`, `CardHeader`); reference cards `features/dashboard/CashAtBankTab.tsx`, `features/mortgages/LoanPayoffTimeline.tsx` | `clutch/style-tokens` lint rule (`handBuiltCard`); `card.test.tsx`; review |
 | Lists: header, row lines, scrolling, row actions, states (§12) | `src/clutch-web/src/components/ui/list.tsx`, `delete-dialog.tsx`; `src/lib/usePinnedList.ts`; reference list `features/assets/AssetsPage.tsx` | `list.test.tsx`, `delete-dialog.test.tsx`, `usePinnedList.test.ts`; pinned-list tests in `e2e/style-guide.spec.ts`; review |
 
 If guidance here disagrees with the code, raise the conflict (constitution Governance). Do not
@@ -40,7 +41,7 @@ pick a side.
 
 | Style guide § | Read | Load when |
 |---|---|---|
-| 2, 3 | [references/layout-navigation.md](references/layout-navigation.md) | Page shells, panels, cards, side navigation |
+| 2, 3 | [references/layout-navigation.md](references/layout-navigation.md) | Page shells, panels, any card (group), side navigation |
 | 4, 5 | [references/forms-components.md](references/forms-components.md) | Fields, buttons, chips, stat cards, charts |
 | 6 | `index.css` (tokens) and the token-use rules in `forms-components.md` | Choosing colours or status styles |
 | 7, 8, 9 | [references/typography-motion-a11y.md](references/typography-motion-a11y.md) | Text, casing, motion, contrast, focus |
@@ -58,6 +59,7 @@ pick a side.
 
 - Any `clutch/style-tokens` lint error.
 - A primitive re-implemented or restyled instead of reused or given a new variant.
+- A card not built on `Card` and `CardHeader`, or with its own padding, title size or title icon (§2).
 - An external field label without documented justification.
 - Labels, headings or button text not in Title Case.
 - A %, $ or whole-number field not built on the shared formatted field.

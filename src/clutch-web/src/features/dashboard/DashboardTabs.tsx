@@ -1,4 +1,4 @@
-import { DollarSign, Gem, Landmark, Scale } from 'lucide-react'
+import { CircleDollarSign, House, Landmark, Scale } from 'lucide-react'
 
 export type DashboardTab = 'cash-at-bank' | 'balance-sheet' | 'properties' | 'mortgages'
 
@@ -7,8 +7,8 @@ export const DEFAULT_DASHBOARD_TAB: DashboardTab = 'balance-sheet'
 
 const TABS: { value: DashboardTab, label: string, icon: typeof Scale }[] = [
   { value: 'balance-sheet', label: 'Balance Sheet', icon: Scale },
-  { value: 'cash-at-bank', label: 'Cash at Bank', icon: DollarSign },
-  { value: 'properties', label: 'Properties', icon: Gem },
+  { value: 'cash-at-bank', label: 'Cash at Bank', icon: CircleDollarSign },
+  { value: 'properties', label: 'Properties', icon: House },
   { value: 'mortgages', label: 'Mortgages', icon: Landmark },
 ]
 

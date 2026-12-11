@@ -1,6 +1,7 @@
 import { useId, useMemo } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Card, CardHeader } from '@/components/ui/card'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { LoanPayoffTimelineView } from '@/lib/api/schemas'
 import { usePinnedList } from '@/lib/usePinnedList'
@@ -76,31 +77,26 @@ export function LoanPayoffTimeline({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col [overflow-anchor:none]" ref={trackRef}>
-      <section
+      <Card
         aria-labelledby={headingId}
+        as="section"
+        className={cn('flex min-w-0 flex-1 flex-col', view === 'Schedule' && 'sticky top-0')}
         data-slot="amortization-card"
-        className={cn(
-          'flex min-w-0 flex-1 flex-col rounded-card bg-card p-4 xl:p-5',
-          view === 'Schedule' && 'sticky top-0',
-        )}
       >
-        <div className="mb-3">
-          {/* The switch stays level with the heading, whatever follows beneath it. */}
-          <div className="flex items-center justify-between gap-3">
-            <h2
-              className={cn('font-semibold', view === 'Burndown' ? 'text-xl' : 'text-base')}
-              id={headingId}
-            >
-              {title}
-            </h2>
+        <CardHeader
+          action={(
             <Tooltip content={label}>
               <Button aria-label={label} onClick={onSwitch} size="icon" type="button" variant="icon">
                 <RefreshCw aria-hidden="true" className="size-4" />
               </Button>
             </Tooltip>
-          </div>
-          {view === 'Burndown' && <p className="text-sm text-fg-secondary">Your Mortgage Balance Over Time</p>}
-        </div>
+          )}
+          as="h2"
+          className="mb-3"
+          description={view === 'Burndown' ? 'Your Mortgage Balance Over Time' : undefined}
+          title={title}
+          titleId={headingId}
+        />
         <p className="sr-only" role="status">{SHOWING[view]}</p>
         {view === 'Burndown'
           ? (accountId === undefined
@@ -117,7 +113,7 @@ export function LoanPayoffTimeline({
               schedule={schedule}
             />
           )}
-      </section>
+      </Card>
       <div aria-hidden="true" className="shrink-0" ref={spacerRef} />
     </div>
   )
@@ -164,7 +160,7 @@ function Burndown({ balances, calculation, currentRate, saved, schedule }: Burnd
     return chart
   }
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <PayoffBoxes
         currencyCode={balances.currencyCode}
         summary={summary}
