@@ -62,11 +62,16 @@ runs. They are marked with a `Trait`; read it from the integration tests rather 
 | After each task | Affected tests only, excluding the Docker trait: `dotnet test <test project> -v q --filter "<Trait>!=<value>&FullyQualifiedName~<Class>"` |
 | After a task that changes persistence | Only the affected Docker-backed tests: `--filter "<Trait>=<value>&FullyQualifiedName~<Class>"` |
 | End of each phase | Build, then the affected test classes except the Docker trait, once |
-| Completion | All quality gates below, once |
+| Completion, and before every commit | `node scripts/affected-tests.mjs --run`, then the dependency scan below |
 
-- Affected test classes are those the feature added or changed, plus those that test the
-  endpoints, services and domain types it changed, and their callers when it changed shared code.
-  Never run the whole test project; run it only when the user asks.
+- The affected-tests selector (ENG-001, `docs/code-map.md`) picks the test classes: the test
+  folders of each changed area in `scripts/affected-tests.json`, every test class that names a
+  changed type, and changed test classes themselves; server wiring (`Program.cs`, DI, shared
+  endpoint plumbing) selects the whole project. It also plans the real-API browser specs that use
+  the changed endpoints. Use its plan for per-task filters too; add classes, never drop them.
+- Never run the whole test project unless the selector plans it or the user asks.
+- A new area (a folder under `Application/`, `Domain/`, an endpoint file) adds its entry to
+  `scripts/affected-tests.json` in the same change, or the selector stops and CI fails.
 - Before completion, don't rerun a gate unless code it covers changed since it last passed. A fix
   reruns only the test classes covering the fixed code.
 - Once the completion gates have run, any change (a gate fix, or the user's feedback after
@@ -79,7 +84,7 @@ runs. They are marked with a `Trait`; read it from the integration tests rather 
 Use quiet output and report failures only:
 
 1. `dotnet build <solution> -v q -clp:ErrorsOnly`
-2. `dotnet test <test project> --no-build -v q --logger "console;verbosity=minimal" --filter "FullyQualifiedName~<Class1>|FullyQualifiedName~<Class2>"` (affected test classes, Docker-backed ones included)
+2. The selector's `.NET tests` step (`node scripts/affected-tests.mjs --run` runs 1 and 2 with the rest of the plan; Docker-backed tests included)
 3. `dotnet list <solution> package --vulnerable --include-transitive`
 
 Never paste passing test lists or full logs into the chat. After any change once these gates have

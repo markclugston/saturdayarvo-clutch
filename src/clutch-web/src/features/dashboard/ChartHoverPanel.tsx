@@ -40,18 +40,32 @@ export function ChartHoverPanel({ id, frame, scroller, shown, y, onDismiss, chil
     return () => document.removeEventListener('keydown', dismiss)
   }, [onDismiss])
 
-  // Centred over the point, moved inward only as far as keeps it inside the chart.
+  // Centred over the point, moved inward only as far as keeps it inside the chart. Placed again
+  // whenever the chart resizes (the navigation pane collapsing, a plot height settling), so the
+  // panel never stays where its point used to be.
   useLayoutEffect(() => {
     const element = panel.current
     const box = frame.current
     if (!element || !box) {
       return
     }
-    const column = scroller.current?.querySelectorAll<HTMLElement>('[data-part="month"]')[shown.index]
-    const left = shown.left + (column?.offsetWidth ?? 0) / 2 - element.offsetWidth / 2
-    element.style.left = `${Math.max(0, Math.min(left, box.clientWidth - element.offsetWidth))}px`
-    const top = y - element.offsetHeight / 2
-    element.style.top = `${Math.max(0, Math.min(top, box.clientHeight - element.offsetHeight))}px`
+    const place = () => {
+      const column = scroller.current?.querySelectorAll<HTMLElement>('[data-part="month"]')[shown.index]
+      const columnLeft = column
+        ? column.getBoundingClientRect().left - box.getBoundingClientRect().left
+        : shown.left
+      const left = columnLeft + (column?.offsetWidth ?? 0) / 2 - element.offsetWidth / 2
+      element.style.left = `${Math.max(0, Math.min(left, box.clientWidth - element.offsetWidth))}px`
+      const top = y - element.offsetHeight / 2
+      element.style.top = `${Math.max(0, Math.min(top, box.clientHeight - element.offsetHeight))}px`
+    }
+    place()
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(place)
+    observer.observe(box)
+    return () => observer.disconnect()
   }, [frame, scroller, shown, y])
 
   return (

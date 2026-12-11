@@ -87,9 +87,13 @@ Reporting rules:
 - Gates hold only for the code they ran against (ENG-001). The final gate run starts after the last
   change. If anything changes after a gate passed, rerun every completion gate on the final code:
   a fix for a failing gate, and every change the user asks for after `/speckit-implement` (feedback
-  from their own testing), even a one-line style tweak. Recompute the affected browser specs over the
-  whole feature diff first. Record the rerun in validation.md, replacing the earlier results, and
-  only then report the work complete or commit it. Follow the test cadence in the domain skills.
+  from their own testing), even a one-line style tweak. Run `node scripts/affected-tests.mjs --run`
+  on the final code: it plans every check the whole uncommitted feature diff needs and records the
+  tree it verified, which the pre-commit hook requires. Record the rerun in validation.md, replacing
+  the earlier results, and only then report the work complete or commit it. Follow the test cadence
+  in the domain skills.
+- Never commit with `--no-verify` and never `--waive` a step without the user's explicit approval
+  for that commit. Report every waived step by name.
 - Report every failed or blocked check. Never claim a check passed when it failed or could not run.
 
 ## Spec Kit order

@@ -44,7 +44,15 @@ This starts one disposable SQL Server container and HTTPS API, creates the test 
 (owner, a second user and the bootstrapped administrator) and their saved sign-in state, and
 runs every journey that needs a real backend. It needs Docker, the .NET SDK and ports 5173
 and 7180. `npm run test:e2e` runs the browser specs that mock the API, and `npm run test:all`
-runs every frontend suite. See the [validation guide](specs/011-validate-active-import/quickstart.md)
+runs every frontend suite. Day to day, run only what a change needs, from the repository root:
+
+```powershell
+node scripts/affected-tests.mjs --run
+```
+
+It plans the builds, lint, unit, .NET and browser tests from the changed files and records the
+verified content; the pre-commit hook (installed once with
+`node scripts/affected-tests.mjs --install-hook`) refuses a commit of anything else. See the [validation guide](specs/011-validate-active-import/quickstart.md)
 for focused backend/frontend checks, prerequisites and release gates.
 
 Before deploying the additive `ActiveImportCoordination` migration, block import routes

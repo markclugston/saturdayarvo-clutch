@@ -43,4 +43,4 @@ No stored data changes. Response and metric shapes only; wire formats are in `co
 | Name | File | Value |
 |---|---|---|
 | `CASH_PLOT_MIN_HEIGHT` | `features/dashboard/chartAxis.ts` | 112 (research.md R1) |
-| `PROPERTIES_PLOT_MIN_HEIGHT` | `features/dashboard/chartAxis.ts` | 72 (two properties fit 1920×913) |
+| `PROPERTIES_PLOT_MIN_HEIGHT` | `features/dashboard/chartAxis.ts` | 48 (two properties fit 1920×913; lowered from 72 when the asset card took the standard card padding and spacing) |

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Refuses a commit whose staged content has not passed the checks it needs (ENG-001).
+# Run the checks with: node scripts/affected-tests.mjs --run
+# Install once per clone with: node scripts/affected-tests.mjs --install-hook
+exec node scripts/affected-tests.mjs --verify-commit

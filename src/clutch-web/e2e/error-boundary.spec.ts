@@ -186,6 +186,8 @@ for (const mode of ['Light', 'Dark'] as const) {
       await expect(page.getByText('Food', { exact: true })).toBeVisible()
       await expect(page.getByRole('alert')).toContainText('This content could not be displayed.')
       await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
+      // The saved theme arrives after the page: axe must not read colours mid-switch.
+      await expect(page.locator('html')).toHaveClass(mode === 'Dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/)
       await expectKeyboardFocusRing(page)
       await expectAccessible(page)
       await capture(page, testInfo, `add-form-failed-${mode}`)

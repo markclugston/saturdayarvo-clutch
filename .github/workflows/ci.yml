@@ -119,11 +119,16 @@ jobs:
           node --test \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=junit --test-reporter-destination=ci-results/summary-script.xml \
-            scripts/ci/test-summary.test.mjs
+            scripts/ci/test-summary.test.mjs \
+            scripts/affected-tests.test.mjs
 
       - name: Summary Script Tests Summary
         if: always()
         run: node scripts/ci/test-summary.mjs "Summary Script Tests" junit ci-results/summary-script.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Affected Tests Coverage Map
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: node scripts/affected-tests.mjs --verify-map
 
       # Last, after every summary: nothing built or fetched outlives the run.
       - name: Cleanup

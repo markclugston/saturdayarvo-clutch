@@ -14,3 +14,8 @@ Never edit `speckit-*` skills: they are generated. Change their Clutch rules in 
 
 - Create, read, update and delete files inside this workspace without asking. Ask before touching anything outside it.
 - Use the provided file tools. Use a script only when no tool can do the job, and say why before running it.
+
+## Verifying a change
+
+- Before every commit, run `node scripts/affected-tests.mjs --run` after the last change. It works out the builds, lint, unit, .NET and browser tests the change needs and records what it verified; the pre-commit hook refuses anything else (ENG-001). Never commit with `--no-verify` or `--waive` a step without the user's explicit approval for that commit.
+- Install the hook once per clone: `node scripts/affected-tests.mjs --install-hook`.

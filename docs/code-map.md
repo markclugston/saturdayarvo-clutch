@@ -61,6 +61,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Component test helpers | `src/clutch-web/src/test/` |
 | Browser test setup: mocked-API config, real-API config and its user provisioning | `src/clutch-web/playwright.config.ts`, `playwright.integration.config.ts`, `e2e/integration-setup.ts`, `e2e/fixtures.ts` |
 | CI build and test workflow; the script that writes its per-test run summary | `.github/workflows/ci.yml`; `scripts/ci/test-summary.mjs` |
+| Which checks a change needs (affected-tests selector), the specs and test folders covering each area, the pre-commit hook that requires a verified run | `scripts/affected-tests.mjs`; `scripts/affected-tests.json`; `.githooks/pre-commit` |
 | Local run and debug setup | `.vscode/launch.json`, `README.md` |
 
 **Settled decisions:** a behaviour already implemented in the code (auth, ownership, error

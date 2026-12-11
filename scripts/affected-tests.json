@@ -1,0 +1,291 @@
+{
+  "$comment": [
+    "Which tests cover which code, read by scripts/affected-tests.mjs. Every area lists path prefixes (repository-relative, '/' separated).",
+    "A changed web source file reaches areas through its importers (scripts/affected-tests.mjs explains the walk); a changed API file matches by prefix.",
+    "specs: browser spec files in src/clutch-web/e2e ('@integration' = every real-API spec). styleGuide: a -g filter for style-guide.spec.ts ('*' = all of it).",
+    "dotnet: test folders under tests/Clutch.API.Tests/Unit and /Integration ('*' = the whole test project). Tests that name a changed type are added on top.",
+    "Every e2e spec, every web feature folder and every API source file must be covered by an area: node scripts/affected-tests.mjs --verify-map checks it (CI runs it)."
+  ],
+  "areas": {
+    "shell": {
+      "paths": [
+        "src/clutch-web/src/App.tsx",
+        "src/clutch-web/src/main.tsx",
+        "src/clutch-web/src/components/error-boundary/",
+        "src/clutch-web/src/components/unsaved-changes/",
+        "src/clutch-web/index.html"
+      ],
+      "specs": [
+        "navigation.spec.ts",
+        "startup.spec.ts",
+        "error-boundary.spec.ts",
+        "theme-selector.spec.ts"
+      ],
+      "styleGuide": "nav|header logo|toast|startup|session"
+    },
+    "theme": {
+      "paths": [
+        "src/clutch-web/src/index.css",
+        "src/clutch-web/src/components/theme/",
+        "src/clutch-web/src/assets/"
+      ],
+      "specs": [
+        "theme-selector.spec.ts",
+        "navigation.spec.ts"
+      ],
+      "styleGuide": "*"
+    },
+    "auth": {
+      "paths": [
+        "src/clutch-web/src/features/auth/"
+      ],
+      "specs": [
+        "startup.spec.ts",
+        "accounts-validation.spec.ts",
+        "accounts-import.spec.ts",
+        "mortgages.spec.ts",
+        "theme-selector.spec.ts"
+      ],
+      "styleGuide": "sign-in|sign-up|startup|session"
+    },
+    "api-security": {
+      "$comment": "Sign-in, session and CSRF on the server: every real-API journey signs in.",
+      "paths": [
+        "src/Clutch.API/Api/Security/",
+        "src/Clutch.API/Application/Security/",
+        "src/Clutch.API/Infrastructure/Identity/"
+      ],
+      "specs": [
+        "@integration"
+      ],
+      "dotnet": [
+        "Security"
+      ]
+    },
+    "preferences": {
+      "paths": [
+        "src/clutch-web/src/features/preferences/",
+        "src/Clutch.API/Application/Preferences/",
+        "src/Clutch.API/Domain/Preferences/",
+        "src/Clutch.API/Api/Endpoints/NavigationPreferenceEndpoints.cs",
+        "src/Clutch.API/Api/Endpoints/ThemePreferenceEndpoints.cs",
+        "src/Clutch.API/Api/Endpoints/LoanPayoffTimelinePreferenceEndpoints.cs"
+      ],
+      "specs": [
+        "theme-selector.spec.ts",
+        "navigation.spec.ts",
+        "mortgages.spec.ts"
+      ],
+      "styleGuide": "theme|nav|mortgage",
+      "dotnet": [
+        "Preferences"
+      ]
+    },
+    "accounts": {
+      "paths": [
+        "src/clutch-web/src/features/accounts/",
+        "src/Clutch.API/Application/Accounts/",
+        "src/Clutch.API/Application/AvailableBalances/",
+        "src/Clutch.API/Application/Transactions/",
+        "src/Clutch.API/Domain/Accounts/",
+        "src/Clutch.API/Domain/Transactions/",
+        "src/Clutch.API/Api/Endpoints/AccountEndpoints.cs",
+        "src/Clutch.API/Api/Endpoints/AvailableBalanceEndpoints.cs",
+        "src/Clutch.API/Api/Endpoints/TransactionEndpoints.cs"
+      ],
+      "specs": [
+        "accounts-available-balance.spec.ts",
+        "accounts-delete.spec.ts",
+        "accounts-import.spec.ts",
+        "accounts-transaction-delete.spec.ts",
+        "accounts-validation.spec.ts",
+        "dashboard.spec.ts",
+        "mortgages.spec.ts",
+        "error-boundary.spec.ts"
+      ],
+      "styleGuide": "account|transaction|available-balance|available balance",
+      "dotnet": [
+        "Accounts",
+        "Transactions"
+      ]
+    },
+    "imports": {
+      "paths": [
+        "src/clutch-web/src/features/imports/",
+        "src/clutch-web/src/features/admin/",
+        "src/Clutch.API/Application/Imports/",
+        "src/Clutch.API/Domain/Imports/",
+        "src/Clutch.API/Infrastructure/Imports/",
+        "src/Clutch.API/Api/Endpoints/ImportEndpoints.cs",
+        "src/Clutch.API/Api/Endpoints/AdminImportLimitEndpoints.cs"
+      ],
+      "specs": [
+        "accounts-import.spec.ts",
+        "accounts-transaction-delete.spec.ts",
+        "active-import.spec.ts",
+        "admin-import-limits.spec.ts",
+        "csv-file-configurations.spec.ts",
+        "dashboard.spec.ts",
+        "mortgages.spec.ts",
+        "navigation.spec.ts"
+      ],
+      "styleGuide": "import",
+      "dotnet": [
+        "Imports",
+        "Admin"
+      ]
+    },
+    "assets": {
+      "paths": [
+        "src/clutch-web/src/features/assets/",
+        "src/Clutch.API/Application/Assets/",
+        "src/Clutch.API/Domain/Assets/",
+        "src/Clutch.API/Api/Endpoints/AssetEndpoints.cs"
+      ],
+      "specs": [
+        "assets.spec.ts",
+        "asset-edit-lease.spec.ts",
+        "balance-sheet.spec.ts",
+        "dashboard.spec.ts"
+      ],
+      "styleGuide": "asset|valuation",
+      "dotnet": [
+        "Assets"
+      ]
+    },
+    "categories": {
+      "paths": [
+        "src/clutch-web/src/features/categories/",
+        "src/Clutch.API/Application/Categories/",
+        "src/Clutch.API/Domain/Categories/",
+        "src/Clutch.API/Api/Endpoints/CategoryNodeEndpoints.cs"
+      ],
+      "specs": [
+        "categories-groups.spec.ts",
+        "error-boundary.spec.ts",
+        "navigation.spec.ts"
+      ],
+      "styleGuide": "categor",
+      "dotnet": [
+        "Categories"
+      ]
+    },
+    "dashboard": {
+      "$comment": "Mortgages and Balance Sheet are Dashboard tabs: every journey that reaches them goes through the Dashboard.",
+      "paths": [
+        "src/clutch-web/src/features/dashboard/",
+        "src/Clutch.API/Application/Dashboard/",
+        "src/Clutch.API/Domain/Dashboard/",
+        "src/Clutch.API/Api/Endpoints/DashboardEndpoints.cs"
+      ],
+      "specs": [
+        "dashboard.spec.ts",
+        "dashboard-fit.spec.ts",
+        "balance-sheet.spec.ts",
+        "mortgages.spec.ts",
+        "navigation.spec.ts",
+        "error-boundary.spec.ts",
+        "admin-import-limits.spec.ts"
+      ],
+      "styleGuide": "dashboard|cash-at-bank|cash at bank|propert|balance-sheet|balance sheet|mortgages layout|mortgages-two-cards",
+      "dotnet": [
+        "Dashboard"
+      ]
+    },
+    "balance-sheet": {
+      "paths": [
+        "src/clutch-web/src/features/balance-sheet/",
+        "src/Clutch.API/Application/BalanceSheet/",
+        "src/Clutch.API/Domain/BalanceSheet/",
+        "src/Clutch.API/Api/Endpoints/BalanceSheetEndpoints.cs"
+      ],
+      "specs": [
+        "balance-sheet.spec.ts",
+        "dashboard.spec.ts",
+        "navigation.spec.ts"
+      ],
+      "styleGuide": "dashboard|balance-sheet|balance sheet",
+      "dotnet": [
+        "BalanceSheet",
+        "Dashboard"
+      ]
+    },
+    "mortgages": {
+      "paths": [
+        "src/clutch-web/src/features/mortgages/",
+        "src/Clutch.API/Application/Mortgages/",
+        "src/Clutch.API/Domain/Mortgages/",
+        "src/Clutch.API/Api/Endpoints/MortgageEndpoints.cs"
+      ],
+      "specs": [
+        "mortgages.spec.ts",
+        "accounts-delete.spec.ts",
+        "error-boundary.spec.ts"
+      ],
+      "styleGuide": "mortgage|amortization|interest rate",
+      "dotnet": [
+        "Mortgages"
+      ]
+    },
+    "api-core": {
+      "$comment": "Server wiring: every endpoint and journey depends on it.",
+      "paths": [
+        "src/Clutch.API/Program.cs",
+        "src/Clutch.API/Clutch.API.csproj",
+        "src/Clutch.API/appsettings",
+        "src/Clutch.API/Properties/",
+        "src/Clutch.API/Infrastructure/DependencyInjection.cs",
+        "src/Clutch.API/Api/ProblemDetails/",
+        "src/Clutch.API/Api/Endpoints/JsonBody.cs",
+        "src/Clutch.API/Api/Endpoints/QueryValue.cs",
+        "src/Clutch.API/Api/Endpoints/RequestBodyLimit.cs",
+        "src/Clutch.API/Api/Endpoints/LengthLimitedStream.cs",
+        "Directory.Build.props",
+        "Directory.Packages.props",
+        "global.json",
+        "saturdayarvo-clutch.slnx"
+      ],
+      "specs": [
+        "@integration"
+      ],
+      "dotnet": [
+        "*"
+      ]
+    },
+    "api-persistence": {
+      "$comment": "The changed entity's own area is in the same diff, so it adds that area's tests.",
+      "paths": [
+        "src/Clutch.API/Infrastructure/Persistence/"
+      ],
+      "dotnet": [
+        "Persistence"
+      ]
+    },
+    "api-shared-domain": {
+      "paths": [
+        "src/Clutch.API/Domain/Shared/",
+        "src/Clutch.API/Domain/Audit/"
+      ],
+      "dotnet": [
+        "Shared",
+        "Audit"
+      ]
+    },
+    "api-telemetry": {
+      "paths": [
+        "src/Clutch.API/Infrastructure/Telemetry/",
+        "src/Clutch.API/Application/TelemetryMeters.cs"
+      ],
+      "dotnet": [
+        "Telemetry"
+      ]
+    },
+    "style-guide": {
+      "$comment": "The style guide spec itself: run whole only when its shared setup changes; a test's own edit is found by its name.",
+      "paths": [],
+      "specs": [
+        "style-guide.spec.ts"
+      ]
+    }
+  }
+}

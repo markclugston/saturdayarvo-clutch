@@ -3,3 +3,6 @@
 .claude/skills/speckit-*/** text eol=lf
 .github/skills/speckit-*/** text eol=lf
 presets/** text eol=lf
+
+# Git runs hooks with sh: a CR would end up in their arguments.
+.githooks/* text eol=lf

@@ -8,7 +8,7 @@
 
 ## R2 Properties fit at 1920×1080 (FR-012, SC-008)
 
-- **Decision**: Same 1920×913 test viewport as R1. Properties passes `PROPERTIES_PLOT_MIN_HEIGHT = 72` to `usePlotHeight`. `AssetCard` is compacted: figures `text-xl`, icon `size-8`/`size-4`, card `space-y-2` with `xl:p-3`, section gaps 3 and 1, chart divider `pt-2`; `AssetNetPositionChart` uses its own `LEVEL_ROOM = 12` and `py-0.5` month labels; `PropertiesTab` spaces cards `space-y-2`. Content, order and behaviour are unchanged. Proven by the second test in `e2e/dashboard-fit.spec.ts`: two charted assets, no content panel scroll, both cards inside.
+- **Decision**: Same 1920×913 test viewport as R1. Properties passes `PROPERTIES_PLOT_MIN_HEIGHT` to `usePlotHeight` (72, lowered to 48 when the card standard of 2026-12-11 gave the asset card the standard `Card` padding and `space-y-3`, its icon removed). `AssetCard` is compacted: figures `text-xl`, icon `size-8`/`size-4`, card `space-y-2` with `xl:p-3`, section gaps 3 and 1, chart divider `pt-2`; `AssetNetPositionChart` uses its own `LEVEL_ROOM = 12` and `py-0.5` month labels; `PropertiesTab` spaces cards `space-y-2`. Content, order and behaviour are unchanged. Proven by the second test in `e2e/dashboard-fit.spec.ts`: two charted assets, no content panel scroll, both cards inside.
 - **Rationale**: User decision (2026-12-11, at convergence) to keep the compact card built during implementation.
 - **Alternatives considered**: Leaving the card unchanged at `PLOT_HEIGHT` (two properties scroll); a side-by-side layout (changes the card's stacked layout).
 
