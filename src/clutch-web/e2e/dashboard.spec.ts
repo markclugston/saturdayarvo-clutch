@@ -79,6 +79,7 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   expect((await confirmed).ok()).toBe(true)
 
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Cash at Bank' }).click()
   await page.mouse.move(600, 40)
   const card = (name: string) =>
     page.locator('section section').filter({ has: page.getByRole('heading', { name, exact: true }) })
@@ -422,7 +423,7 @@ test('an asset gets a card only once it has both an income and an expense accoun
   await expect(heading).toHaveCount(0)
 })
 
-test('opens on the Cash at Bank tab of the Dashboard tab strip (067)', async ({ page }) => {
+test('opens on the Balance Sheet tab of the Dashboard tab strip (070)', async ({ page }) => {
   const api = page.context().request
   const credentials = { email: `dashboard-tabs-${randomUUID()}@example.test`, password: testPassword }
   expect((await api.post('/api/security/register', { headers: await csrfHeaders(api), data: credentials })).status()).toBe(201)
@@ -431,7 +432,8 @@ test('opens on the Cash at Bank tab of the Dashboard tab strip (067)', async ({ 
   await page.goto('/')
 
   const tabs = page.getByRole('navigation', { name: 'Dashboard' })
-  await expect(tabs.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByRole('heading', { level: 2, name: 'Cash at Bank', exact: true })).toBeVisible()
+  await expect(tabs.getByRole('button')).toHaveText(['Balance Sheet', 'Cash at Bank', 'Properties', 'Mortgages'])
+  await expect(tabs.getByRole('button', { name: 'Balance Sheet' })).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toBeVisible()
   await expect(tabs.getByRole('button', { name: 'Properties' })).toBeVisible()
 })

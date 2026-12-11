@@ -24,6 +24,7 @@ test('one currency of Cash at Bank fits 1920×1080 with no vertical scroll', asy
   })
 
   await page.goto('/')
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Cash at Bank' }).click()
   const delta = page.locator('section section').filter({ has: page.getByRole('heading', { name: 'Cash at Bank Delta', exact: true }) })
   await expect(delta.getByRole('img', { name: /\d{4}:/ }).first()).toBeVisible()
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Cash at Bank', 'Cash at Bank Delta'])

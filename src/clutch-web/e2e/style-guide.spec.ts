@@ -885,8 +885,10 @@ type StateDef = {
 
 const signedIn = { session: 'ok' } as const
 
+/** Opens the Dashboard's Cash at Bank tab (070: the Dashboard lands on the Balance Sheet). */
 async function openDashboard(page: Page) {
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Dashboard' }).click()
+  await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Cash at Bank' }).click()
   await page.mouse.move(600, 40)
 }
 
@@ -1067,6 +1069,7 @@ const states: StateDef[] = [
     name: 'dashboard-tabs-cash-at-bank', mock: signedIn,
     reach: async (page) => {
       const tabs = page.getByRole('navigation', { name: 'Dashboard' })
+      await tabs.getByRole('button', { name: 'Cash at Bank' }).click()
       await expect(tabs.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
       await page.mouse.move(600, 400)
     },
@@ -2062,6 +2065,10 @@ for (const theme of ['Light', 'Dark'] as const) {
       await reachState(page, state, theme)
       const strip = page.getByRole('navigation', { name: 'Dashboard' }).getByRole('list')
       const before = await strip.evaluate((element) => element.scrollLeft)
+      // 070 SC-002: Balance Sheet leads the strip, so it shows at the strip's start. Choosing a later tab
+      // may have scrolled the strip, so measure from the start.
+      await strip.evaluate((element) => { element.scrollLeft = 0 })
+      await expect(page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Balance Sheet' })).toBeInViewport()
       await strip.evaluate((element) => { element.scrollLeft = element.scrollWidth })
       await expect(page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Mortgages' })).toBeInViewport()
       await expectNoHorizontalScroll(page)

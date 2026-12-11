@@ -14,7 +14,7 @@ import { AddCategoryForm } from '@/features/categories/AddCategoryForm'
 import { CategoriesPage } from '@/features/categories/CategoriesPage'
 import { signOut, getSession } from '@/features/auth/api'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
-import type { DashboardTab } from '@/features/dashboard/DashboardTabs'
+import { DEFAULT_DASHBOARD_TAB, type DashboardTab } from '@/features/dashboard/DashboardTabs'
 import { ImportPage } from '@/features/imports/ImportPage'
 import { ApiError } from '@/lib/api/client'
 import { AppErrorBoundary, PageErrorBoundary } from '@/components/error-boundary/PageErrorBoundary'
@@ -55,7 +55,7 @@ function AppContent() {
   const [showCategories, setShowCategories] = useState(false)
   // Dashboard is the landing page. An asset URL still opens its own page, which is shown ahead of it.
   const [showDashboard, setShowDashboard] = useState(true)
-  const [dashboardTab, setDashboardTab] = useState<DashboardTab>('cash-at-bank')
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>(DEFAULT_DASHBOARD_TAB)
   // Null outside Assets. Only the Assets pages have URLs of their own.
   const [assetRoute, setAssetRoute] = useState<AssetRoute | null>(
     () => parseAssetRoute(window.location.pathname),
@@ -170,7 +170,7 @@ function AppContent() {
       setIsImporting(false)
       setShowAdminSettings(false)
       setShowCategories(false)
-      setDashboardTab('cash-at-bank')
+      setDashboardTab(DEFAULT_DASHBOARD_TAB)
       setShowDashboard(true)
     }
   }, [signedOut, clearPersistent])
@@ -242,7 +242,7 @@ function AppContent() {
       categoriesCurrent={showCategories && !showAdminSettings}
       onDashboard={() => run(() => {
         leaveAssets()
-        setDashboardTab('cash-at-bank')
+        setDashboardTab(DEFAULT_DASHBOARD_TAB)
         setShowDashboard(true)
         setShowCategories(false)
         setShowAdminSettings(false)

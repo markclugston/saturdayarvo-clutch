@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { DashboardTabs } from './DashboardTabs'
+import { DEFAULT_DASHBOARD_TAB, DashboardTabs } from './DashboardTabs'
 
 describe('DashboardTabs', () => {
   it('is a Dashboard navigation listing the tabs in order', () => {
@@ -9,7 +9,11 @@ describe('DashboardTabs', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Dashboard' })
     expect(Array.from(nav.querySelectorAll('button')).map((button) => button.textContent))
-      .toEqual(['Cash at Bank', 'Balance Sheet', 'Properties', 'Mortgages'])
+      .toEqual(['Balance Sheet', 'Cash at Bank', 'Properties', 'Mortgages'])
+  })
+
+  it('defaults to the Balance Sheet tab', () => {
+    expect(DEFAULT_DASHBOARD_TAB).toBe('balance-sheet')
   })
 
   it('marks only the selected tab as current', () => {
@@ -31,23 +35,23 @@ describe('DashboardTabs', () => {
 
   it('selects another tab by click and by keyboard', async () => {
     const onSelect = vi.fn()
-    render(<DashboardTabs onSelect={onSelect} selected="cash-at-bank" />)
+    render(<DashboardTabs onSelect={onSelect} selected="balance-sheet" />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Balance Sheet' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cash at Bank' }))
     await userEvent.tab()
     await userEvent.keyboard('{Enter}')
 
-    expect(onSelect).toHaveBeenNthCalledWith(1, 'balance-sheet')
+    expect(onSelect).toHaveBeenNthCalledWith(1, 'cash-at-bank')
     expect(onSelect).toHaveBeenNthCalledWith(2, 'properties')
   })
 
   it('reaches every tab with the Tab key', async () => {
-    render(<DashboardTabs onSelect={() => {}} selected="cash-at-bank" />)
+    render(<DashboardTabs onSelect={() => {}} selected="balance-sheet" />)
 
     await userEvent.tab()
-    expect(screen.getByRole('button', { name: 'Cash at Bank' })).toHaveFocus()
-    await userEvent.tab()
     expect(screen.getByRole('button', { name: 'Balance Sheet' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Cash at Bank' })).toHaveFocus()
     await userEvent.tab()
     expect(screen.getByRole('button', { name: 'Properties' })).toHaveFocus()
     await userEvent.tab()

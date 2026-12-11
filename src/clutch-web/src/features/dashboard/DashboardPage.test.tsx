@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PageErrorBoundary } from '@/components/error-boundary/PageErrorBoundary'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
 import { DashboardPage } from './DashboardPage'
-import type { DashboardTab } from './DashboardTabs'
+import { DEFAULT_DASHBOARD_TAB, type DashboardTab } from './DashboardTabs'
 
 const crash = { current: false }
 
@@ -28,7 +28,7 @@ vi.mock('@/features/mortgages/MortgagesPage', () => ({
   MortgagesPage: ({ userId }: { userId: string }) => <p>Mortgages content for {userId}</p>,
 }))
 
-function Harness({ initial = 'cash-at-bank' }: { initial?: DashboardTab }) {
+function Harness({ initial = DEFAULT_DASHBOARD_TAB }: { initial?: DashboardTab }) {
   const [tab, setTab] = useState<DashboardTab>(initial)
   return (
     <PageErrorBoundary>
@@ -58,11 +58,12 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('navigation', { name: 'Dashboard' })).not.toContainElement(document.activeElement as HTMLElement)
   })
 
-  it('opens on Cash at Bank', () => {
+  it('opens on Balance Sheet', () => {
     renderWithQueryClient(<Harness />)
 
-    expect(screen.getByRole('button', { name: 'Cash at Bank' })).toHaveAttribute('aria-current', 'true')
-    expect(screen.getByText('Cash at Bank content')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Balance Sheet' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Balance Sheet content')).toBeInTheDocument()
+    expect(screen.queryByText('Cash at Bank content')).not.toBeInTheDocument()
   })
 
   it('shows each tab\'s page under the same strip', async () => {
