@@ -58,6 +58,21 @@ public sealed class Transaction
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    /// <summary>The category node the transaction is allocated to; null is Unallocated.</summary>
+    public Guid? CategoryNodeId { get; private set; }
+
+    /// <summary>Sets the allocation and says whether it changed. The caller checks ownership.</summary>
+    public bool Allocate(Guid? categoryNodeId)
+    {
+        if (CategoryNodeId == categoryNodeId)
+        {
+            return false;
+        }
+
+        CategoryNodeId = categoryNodeId;
+        return true;
+    }
+
     public static bool TryCreate(
         Guid accountId,
         DateOnly transactionDate,

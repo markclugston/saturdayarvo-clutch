@@ -813,7 +813,7 @@ test('reaches the hamburger and every destination by keyboard in order', async (
   await gotoAccounts(page)
   const nav = page.getByRole('navigation', { name: 'Primary' })
   await page.getByRole('button', { name: 'Sign Out' }).focus()
-  for (const name of ['Toggle navigation', 'Dashboard', 'Accounts', 'Assets', 'Categories']) {
+  for (const name of ['Toggle navigation', 'Dashboard', 'Budget', 'Accounts', 'Assets', 'Categories']) {
     await page.keyboard.press('Tab')
     await expect(nav.getByRole('button', { name })).toBeFocused()
   }
@@ -822,11 +822,11 @@ test('reaches the hamburger and every destination by keyboard in order', async (
   await expect(nav.getByRole('button', { name: 'Categories' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('lists four destinations and a keyboard-reachable Dashboard tab strip (067)', async ({ page }) => {
+test('lists five destinations and a keyboard-reachable Dashboard tab strip (067)', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Primary' })
-  await expect(nav.getByRole('button')).toHaveCount(5) // hamburger plus four destinations
+  await expect(nav.getByRole('button')).toHaveCount(6) // hamburger plus five destinations
   await expect(nav.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
 
   const tabs = page.getByRole('navigation', { name: 'Dashboard' })

@@ -1,0 +1,126 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '@/components/ui/toast'
+import { apiRequest } from '@/lib/api/client'
+import type { BudgetTransaction } from '@/lib/api/schemas'
+import { renderWithQueryClient } from '@/test/renderWithQueryClient'
+import { BudgetTransactionsCard } from './BudgetTransactionsCard'
+import { sampleSummary, sampleTransactions, transaction } from './testSupport'
+
+vi.mock('@/lib/api/client', async (importActual) => ({
+  ...await importActual<typeof import('@/lib/api/client')>(),
+  apiRequest: vi.fn(),
+}))
+
+const ownTransactions = [
+  transaction('g1', 'MILK', '3.00', 'groceries'),
+  transaction('g2', 'BREAD', '4.00', 'groceries'),
+]
+
+function Harness({ items }: { items: BudgetTransaction[] }) {
+  const [selected, setSelected] = useState<string[]>([])
+  return (
+    <ToastProvider>
+      <BudgetTransactionsCard
+        items={items}
+        month="2026-11"
+        onSelectedChange={setSelected}
+        selected={selected}
+        summary={sampleSummary}
+      />
+    </ToastProvider>
+  )
+}
+
+describe('BudgetTransactionsCard', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('lists date, description with its account, allocation path and amount, with the category as a pill', () => {
+    renderWithQueryClient(<Harness items={sampleTransactions} />)
+
+    const table = screen.getByRole('table', { name: 'Transactions' })
+    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      '', 'Date', 'Description', 'Category', 'Amount',
+    ])
+    const first = within(table).getAllByRole('row')[1]!
+    expect(first).toHaveTextContent('14 Nov 2026')
+    expect(first).toHaveTextContent('WOOLWORTHS 1234')
+    expect(first).toHaveTextContent('Everyday')
+    expect(first).toHaveTextContent('Groceries')
+    expect(within(first).getByRole('button', { name: 'Category For WOOLWORTHS 1234: Food > Groceries' })).toHaveAttribute('title', 'Food > Groceries')
+    expect(first).toHaveTextContent('$56.40')
+    expect(screen.getByTitle('WOOLWORTHS 1234')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Category For SERVO 4412/ })).toBeInTheDocument()
+  })
+
+  it('reads an unallocated transaction as Unallocated', () => {
+    renderWithQueryClient(<Harness items={[transaction('t9', 'LOOSE', '1.00', null)]} />)
+
+    expect(screen.getByText('Unallocated')).toBeInTheDocument()
+  })
+
+  it('says what to do when there is nothing to review', () => {
+    renderWithQueryClient(<Harness items={[]} />)
+
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('Choose another month or category to review its transactions.')).toBeInTheDocument()
+    expect(screen.getByText('0 transactions in November 2026')).toBeInTheDocument()
+  })
+
+  it('offers the category button for the selection only once something is selected, and selects all', async () => {
+    renderWithQueryClient(<Harness items={ownTransactions} />)
+    const bulk = { name: /Selected Transactions|^Category For .*: Food > Groceries$/ }
+    expect(screen.queryByTestId('budget-bulk-bar')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select MILK' }))
+    expect(screen.getByText('1 Selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select All Transactions' })).toHaveAttribute('aria-checked', 'mixed')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select All Transactions' }))
+
+    expect(screen.getByText('2 Selected')).toBeInTheDocument()
+    const button = within(screen.getByTestId('budget-bulk-bar')).getByRole('button', bulk)
+    expect(button).toHaveAccessibleName('Category For 2 Selected Transactions: Food > Groceries')
+    expect(button).toHaveTextContent('Groceries')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select All Transactions' }))
+    expect(screen.queryByText(/Selected/)).not.toBeInTheDocument()
+  })
+
+  it('opens the picker with the current category marked, and moves every selected transaction', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ changed: 2, unchanged: 0 } as never)
+    renderWithQueryClient(<Harness items={ownTransactions} />)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select All Transactions' }))
+
+    await userEvent.click(screen.getByRole('button', { name: /^Category For 2 Selected Transactions/ }))
+
+    expect(await screen.findByRole('option', { name: 'Groceries' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('option', { name: 'Home' }))
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/api/budget-review/allocations',
+      expect.anything(),
+      { method: 'PUT', body: JSON.stringify({ transactionIds: ['g1', 'g2'], categoryId: 'home' }) },
+    )
+    expect(await screen.findByText('Moved 2 transactions to Home')).toBeInTheDocument()
+  })
+
+  it('says how many transactions are listed for the month', () => {
+    renderWithQueryClient(<Harness items={ownTransactions} />)
+
+    expect(screen.getByText('2 transactions in November 2026')).toBeInTheDocument()
+  })
+
+  it('disables the category button with the rule\'s message over 500 selected', async () => {
+    const many = Array.from({ length: 501 }, (_, index) => transaction(`m${index}`, `ITEM ${index}`, '1.00', null))
+    renderWithQueryClient(<Harness items={many} />)
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select All Transactions' }))
+
+    expect(screen.getByText('501 Selected')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Category For 501 Selected Transactions/ })).toBeDisabled()
+    expect(screen.getByText('Select 500 or fewer transactions.')).toBeInTheDocument()
+    expect(apiRequest).not.toHaveBeenCalled()
+  }, 30000)
+})

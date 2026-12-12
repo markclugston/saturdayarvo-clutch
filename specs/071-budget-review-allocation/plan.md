@@ -6,8 +6,8 @@
 
 Add a Budget page (left navigation, between Dashboard and Accounts) that reviews one month's outgoing
 spend per category, drills down the existing category tree, and reallocates transactions singly or in
-bulk. Transactions gain a nullable category; a new Category Budget table holds one amount per category
-per month. The API returns the whole month's tree of totals in one read, so every total, count and
+bulk. Transactions gain a nullable category; a new Category Budget table holds one amount per category,
+applying to every month. The API returns the whole month's tree of totals in one read, so every total, count and
 summary on the page derives from one query that is refetched after each change.
 
 ## Technical Context
@@ -119,8 +119,7 @@ src/clutch-web/
 │   ├── CategoryDetail.tsx                          # path, summary, breakdown, transactions
 │   ├── CategorySummaryBoxes.tsx                    # stat boxes + budget field
 │   ├── BreakdownCard.tsx
-│   ├── BudgetTransactionsCard.tsx                  # selection, bulk bar, row action
-│   ├── CategoryPickerDialog.tsx
+│   ├── BudgetTransactionsCard.tsx                  # selection, bulk bar, category pill
 │   ├── budgetTree.ts                               # path, breakdown entries from summary
 │   ├── budgetValidation.ts                         # amount rules (UI side of SEC-004)
 │   ├── api.ts
@@ -138,7 +137,9 @@ month read, `CategoryNodeService` for tree handling, `features/balance-sheet` fo
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| §12 difference, `budget/BudgetTransactionsCard.tsx`: a first column of row checkboxes with a select-all checkbox in the header, and a bulk bar above the table ("N Selected", Apply Category). Approved 2026-12-12: "Approve both (Recommended)". | FR-015 bulk allocation. | Single-row only would not meet FR-015 / SC-003. |
-| §12 difference, `budget/BudgetTransactionsCard.tsx`: the Actions column holds one icon button "Change Category For {description}" that opens the category picker, in place of edit/delete. Approved 2026-12-12: "Approve both (Recommended)". | FR-014, SC-002. | Bulk-only reallocation needs more actions than SC-002 allows. |
+| §12 difference, `budget/BudgetTransactionsCard.tsx`: a first column of row checkboxes with a select-all checkbox in the header, and a bulk bar above the table ("N Selected", the category pill). Approved 2026-12-12: "Approve both (Recommended)". | FR-015 bulk allocation. | Single-row only would not meet FR-015 / SC-003. |
+| §12 difference, `budget/BudgetTransactionsCard.tsx`: there is no Actions column: the Category cell is a colour-coded pill (status tones by top-level category; Unallocated neutral) that is itself the dropdown trigger for the category picker popover, as in `references/category-detail-mockup.webp` and `category-picker-mockup.png`. Approved 2026-12-12 (the earlier icon button was replaced on the user's direction the same day). | FR-014, SC-002. | Bulk-only reallocation needs more actions than SC-002 allows. |
 | §12 difference, `budget/CategoryOverviewCard.tsx` and `budget/BreakdownCard.tsx`: a row with a category is clickable as a whole, with pointer and `hover` tint, in place of an Edit button column; the parent's own-spend entry is not clickable (FR-009). Approved 2026-12-12: "Whole row clickable". | FR-010, SC-001. | — (user's choice) |
-| §12 difference, `budget/CategoryPickerDialog.tsx`: a filterable `listbox` of every category in tree order, indented by depth, Unallocated first; arrow keys move, Enter applies, the current allocation has the `selected` tint; no table, header or pinned scrolling. Approved 2026-12-12: "Approve listbox". | FR-014, SC-002: pick a destination in one step. | — (user's choice) |
+| §12 difference, `budget/CategoryPicker.tsx`: a filterable `listbox` of every category in tree order, indented by depth, Unallocated first; arrow keys move, Enter applies, the current allocation has the `selected` tint; no table, header or pinned scrolling. Approved 2026-12-12: "Approve listbox". | FR-014, SC-002: pick a destination in one step. | — (user's choice) |
+| §4 difference, `budget/CategoryPicker.tsx`: "Filter Categories" is a search box with a placeholder and an accessible name, not a floating-label field. | The category picker mockup; it filters the listbox and is not a form field that is saved. | A floating label would take a second line in a small popover. |
+| §5 difference, `budget/CategorySummaryBoxes.tsx`: one hairline-outlined panel of four divided figures over a progress bar, not the stat boxes of `PayoffBoxes.tsx`. | FR-008 requires the format of the category detail mockup. | Separate stat boxes would not meet FR-008. |

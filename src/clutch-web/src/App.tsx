@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderTree, LayoutDashboard, Menu, TrendingUp, Wallet } from 'lucide-react'
+import { FolderTree, LayoutDashboard, Menu, PiggyBank, TrendingUp, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useNavigationPreference, useSaveNavigationPreference } from '@/features/preferences/api'
 import { AccountDetails } from '@/features/accounts/AccountDetails'
@@ -8,6 +8,7 @@ import { ImportLimitsPage } from '@/features/admin/ImportLimitsPage'
 import { AssetPage } from '@/features/assets/AssetPage'
 import { AssetsPage } from '@/features/assets/AssetsPage'
 import { assetPath, parseAssetRoute, pushPath, type AssetRoute } from '@/features/assets/assetRoute'
+import { BudgetPage } from '@/features/budget/BudgetPage'
 import { AuthPage } from '@/features/auth/AuthPage'
 import { StartupLoadingDialog } from '@/features/auth/StartupLoadingDialog'
 import { AddCategoryForm } from '@/features/categories/AddCategoryForm'
@@ -53,6 +54,7 @@ function AppContent() {
   const [isImporting, setIsImporting] = useState(false)
   const [showAdminSettings, setShowAdminSettings] = useState(false)
   const [showCategories, setShowCategories] = useState(false)
+  const [showBudget, setShowBudget] = useState(false)
   // Dashboard is the landing page. An asset URL still opens its own page, which is shown ahead of it.
   const [showDashboard, setShowDashboard] = useState(true)
   const [dashboardTab, setDashboardTab] = useState<DashboardTab>(DEFAULT_DASHBOARD_TAB)
@@ -68,6 +70,7 @@ function AppContent() {
   // Dashboard and its tab stay chosen underneath Assets, so Back to the root URL returns to them (065 R1, 067).
   function openAssets(route: AssetRoute) {
     setShowCategories(false)
+    setShowBudget(false)
     setShowAdminSettings(false)
     setSelectedAccountId(null)
     setIsImporting(false)
@@ -95,6 +98,7 @@ function AppContent() {
         const route = parseAssetRoute(target)
         if (route) {
           setShowCategories(false)
+          setShowBudget(false)
           setShowAdminSettings(false)
           setSelectedAccountId(null)
           setIsImporting(false)
@@ -170,6 +174,7 @@ function AppContent() {
       setIsImporting(false)
       setShowAdminSettings(false)
       setShowCategories(false)
+      setShowBudget(false)
       setDashboardTab(DEFAULT_DASHBOARD_TAB)
       setShowDashboard(true)
     }
@@ -226,9 +231,10 @@ function AppContent() {
   const pageKey = showAdminSettings ? 'admin'
     : assetRoute ? assetPath(assetRoute)
       : showDashboard ? 'dashboard'
-        : showCategories ? 'categories'
-          : selectedAccountId ? `${isImporting ? 'import' : 'account'}:${selectedAccountId}`
-            : 'accounts'
+        : showBudget ? 'budget'
+          : showCategories ? 'categories'
+            : selectedAccountId ? `${isImporting ? 'import' : 'account'}:${selectedAccountId}`
+              : 'accounts'
   const showAssets = assetRoute !== null && !showAdminSettings
 
   return (
@@ -237,7 +243,8 @@ function AppContent() {
       userId={userId}
       initialPinned={navigationPreference.data?.state === 'Pinned'}
       dashboardCurrent={showDashboard && !showAssets && !showAdminSettings}
-      accountsCurrent={!showDashboard && !showAssets && !showCategories && !showAdminSettings}
+      budgetCurrent={showBudget && !showDashboard && !showAssets && !showAdminSettings}
+      accountsCurrent={!showDashboard && !showAssets && !showBudget && !showCategories && !showAdminSettings}
       assetsCurrent={showAssets}
       categoriesCurrent={showCategories && !showAdminSettings}
       onDashboard={() => run(() => {
@@ -245,6 +252,16 @@ function AppContent() {
         setDashboardTab(DEFAULT_DASHBOARD_TAB)
         setShowDashboard(true)
         setShowCategories(false)
+        setShowBudget(false)
+        setShowAdminSettings(false)
+        setSelectedAccountId(null)
+        setIsImporting(false)
+      })}
+      onBudget={() => run(() => {
+        leaveAssets()
+        setShowDashboard(false)
+        setShowCategories(false)
+        setShowBudget(true)
         setShowAdminSettings(false)
         setSelectedAccountId(null)
         setIsImporting(false)
@@ -253,6 +270,7 @@ function AppContent() {
         leaveAssets()
         setShowDashboard(false)
         setShowCategories(false)
+        setShowBudget(false)
         setShowAdminSettings(false)
         setSelectedAccountId(null)
         setIsImporting(false)
@@ -262,6 +280,7 @@ function AppContent() {
         leaveAssets()
         setShowDashboard(false)
         setShowCategories(true)
+        setShowBudget(false)
         setShowAdminSettings(false)
       })}
       header={(
@@ -338,6 +357,7 @@ function AppContent() {
               onOpenAccount={(accountId) => run(() => {
                 setShowDashboard(false)
                 setShowCategories(false)
+                setShowBudget(false)
                 setShowAdminSettings(false)
                 setIsImporting(false)
                 setSelectedAccountId(accountId)
@@ -347,6 +367,8 @@ function AppContent() {
               tab={dashboardTab}
               userId={sessionQuery.data.id}
             />
+          ) : showBudget ? (
+            <BudgetPage />
           ) : showCategories ? (
             <CategoriesPage />
           ) : selectedAccountId ? (
@@ -474,10 +496,12 @@ function useNavigationExpansion(initialPinned: boolean) {
 type PrimaryNavigationProps = {
   navigation: NavigationExpansion
   dashboardCurrent: boolean
+  budgetCurrent: boolean
   accountsCurrent: boolean
   assetsCurrent: boolean
   categoriesCurrent: boolean
   onDashboard: () => void
+  onBudget: () => void
   onAccounts: () => void
   onAssets: () => void
   onCategories: () => void
@@ -486,10 +510,12 @@ type PrimaryNavigationProps = {
 function PrimaryNavigation({
   navigation: { expanded, toggle, handlers },
   dashboardCurrent,
+  budgetCurrent,
   accountsCurrent,
   assetsCurrent,
   categoriesCurrent,
   onDashboard,
+  onBudget,
   onAccounts,
   onAssets,
   onCategories,
@@ -513,6 +539,13 @@ function PrimaryNavigation({
         icon={LayoutDashboard}
         label="Dashboard"
         onClick={onDashboard}
+      />
+      <SideNavItem
+        current={budgetCurrent}
+        expanded={expanded}
+        icon={PiggyBank}
+        label="Budget"
+        onClick={onBudget}
       />
       <SideNavItem
         current={accountsCurrent}

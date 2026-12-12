@@ -1,0 +1,23 @@
+[
+  { "name": "whole number", "input": "1600", "error": null },
+  { "name": "two decimals", "input": "1600.50", "error": null },
+  { "name": "one decimal", "input": "0.5", "error": null },
+  { "name": "zero", "input": "0", "error": null },
+  { "name": "maximum", "input": "999999999999.99", "error": null },
+  { "name": "null", "input": null, "error": "Enter a budget amount." },
+  { "name": "empty", "input": "", "error": "Enter a budget amount." },
+  { "name": "blank", "input": "   ", "error": "Enter a budget amount." },
+  { "name": "text", "input": "abc", "error": "Enter a budget amount." },
+  { "name": "thousands separator", "input": "1,600", "error": "Enter a budget amount." },
+  { "name": "negative", "input": "-1", "error": "Enter a budget of 0 or more." },
+  { "name": "three decimals", "input": "1.234", "error": "Enter a budget with at most 2 decimal places." },
+  { "name": "over maximum", "input": "1000000000000", "error": "Enter a budget up to 999,999,999,999.99." },
+  { "name": "just over maximum", "input": "999999999999.991", "error": "Enter a budget with at most 2 decimal places." },
+  { "name": "trailing zeros", "input": "1.500", "error": null },
+  { "name": "negative zero", "input": "-0", "error": null },
+  { "name": "next line around", "input": "\u00855\u0085", "error": null },
+  { "name": "byte order mark before", "input": "\uFEFF5", "error": "Enter a budget amount." },
+  { "name": "excess decimals a decimal would round away", "input": "1.0000000000000000000000000000001", "error": "Enter a budget with at most 2 decimal places." },
+  { "name": "tiny negative", "input": "-0.000000000000000000000000000001", "error": "Enter a budget of 0 or more." },
+  { "name": "too large for a decimal", "input": "100000000000000000000000000000", "error": "Enter a budget up to 999,999,999,999.99." }
+]

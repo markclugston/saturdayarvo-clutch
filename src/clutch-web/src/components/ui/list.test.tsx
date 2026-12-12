@@ -101,6 +101,12 @@ describe('ListCard', () => {
     expect(screen.getByRole('button', { name: 'Add Thing' })).toBe(add)
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
+
+  it('adds no padding of its own inside another card', () => {
+    const { container } = render(<ListCard label="Things" nested>{table}</ListCard>)
+
+    expect(container.querySelector('[data-slot="card"]')).toHaveClass('p-0', 'xl:p-0')
+  })
 })
 
 describe('ListRegion', () => {

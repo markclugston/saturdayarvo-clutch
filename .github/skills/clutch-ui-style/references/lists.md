@@ -33,6 +33,7 @@ A list may differ from this section only when the user explicitly approves that 
 
 ## Structure and header
 
+- A list inside another card uses `ListCard nested`, so no padding is overridden.
 - The list sits in a `Card`. No card title when the page heading already names the list;
   otherwise a `CardTitle` above the scrolling region.
 - A semantic `table` with a screen-reader-only `caption` and `th scope="col"` headers.

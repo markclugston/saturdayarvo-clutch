@@ -7,6 +7,7 @@ public static class RequestBodyLimit
 {
     public const int SecurityRequestBytes = 4 * 1024;
     public const int SmallJsonRequestBytes = 16 * 1024;
+    public const int AllocationRequestBytes = 32 * 1024;
 
     /// <summary>Declares the largest body an endpoint or group accepts.</summary>
     public static TBuilder WithRequestBodyLimit<TBuilder>(this TBuilder builder, long maximumBytes)

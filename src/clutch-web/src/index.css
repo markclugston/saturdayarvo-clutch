@@ -213,6 +213,16 @@
     border: 1px solid rgb(var(--fg) / 0.12);
 }
 
+/* The outline of a clear checkbox: at least 3:1 against the card (WCAG 1.4.11). */
+@utility hairline-control {
+    border: 1px solid rgb(var(--fg-secondary) / 0.7);
+}
+
+/* A checkbox's corners: tighter than a chip's, which would make so small a box look round. */
+@utility radius-checkbox {
+    border-radius: 4px;
+}
+
 @utility hairline-b {
     border-bottom: 1px solid rgb(var(--fg) / 0.07);
 }

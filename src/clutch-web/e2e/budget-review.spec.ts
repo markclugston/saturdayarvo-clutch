@@ -1,0 +1,269 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+// 071 Budget Review & Manual Transaction Allocation against a mocked API that keeps its own state.
+
+type Node = { id: string, parentId: string | null, name: string, depth: number }
+type Tx = { id: string, date: string, description: string, amount: number, categoryId: string | null }
+
+const NODES: Node[] = [
+  { id: 'food', parentId: null, name: 'Food', depth: 0 },
+  { id: 'groceries', parentId: 'food', name: 'Groceries', depth: 1 },
+  { id: 'produce', parentId: 'groceries', name: 'Produce', depth: 2 },
+  { id: 'transport', parentId: null, name: 'Transport', depth: 0 },
+  { id: 'fuel', parentId: 'transport', name: 'Fuel', depth: 1 },
+]
+
+const MONTH = '2026-11'
+
+function fixtures(): Tx[] {
+  return [
+    { id: 't1', date: '2026-11-14', description: 'WOOLWORTHS 1234', amount: 56.4, categoryId: 'groceries' },
+    { id: 't2', date: '2026-11-12', description: 'FARM STAND', amount: 12.5, categoryId: 'produce' },
+    { id: 't3', date: '2026-11-10', description: 'SERVO 4412', amount: 80, categoryId: null },
+    { id: 't4', date: '2026-11-09', description: 'UNKNOWN SHOP', amount: 30, categoryId: null },
+    { id: 't5', date: '2026-11-08', description: 'LUNCH', amount: 20, categoryId: 'food' },
+  ]
+}
+
+const money = (value: number) => value.toFixed(2)
+
+type Model = { transactions: Tx[], budgets: Map<string, string>, delayAllocationMs: number }
+
+function subtree(id: string): string[] {
+  const ids = [id]
+  for (let index = 0; index < ids.length; index += 1) {
+    ids.push(...NODES.filter((node) => node.parentId === ids[index]).map((node) => node.id))
+  }
+  return ids
+}
+
+function summary(model: Model, month: string) {
+  const inMonth = model.transactions.filter((item) => item.date.startsWith(month))
+  const totalOf = (items: Tx[]) => money(items.reduce((sum, item) => sum + item.amount, 0))
+  const unallocated = inMonth.filter((item) => item.categoryId === null)
+  return {
+    month,
+    unallocated: { total: totalOf(unallocated), count: unallocated.length },
+    categories: NODES.map((node) => {
+      const own = inMonth.filter((item) => item.categoryId === node.id)
+      const all = inMonth.filter((item) => item.categoryId !== null && subtree(node.id).includes(item.categoryId))
+      return {
+        ...node,
+        ownTotal: totalOf(own), ownCount: own.length, total: totalOf(all), count: all.length,
+        budget: model.budgets.get(node.id) ?? null,
+      }
+    }),
+  }
+}
+
+async function mockApi(page: Page, model: Model) {
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    if (path === '/api/security/session') await route.fulfill({ json: { id: 'browser-user', roles: [] } })
+    else if (path === '/api/preferences/navigation') await route.fulfill({ json: { state: 'Unpinned' } })
+    else if (path === '/api/preferences/theme') await route.fulfill({ json: { mode: 'Light' } })
+    else if (path === '/api/security/csrf-token') await route.fulfill({ json: { requestToken: 'test-token' } })
+    else if (path === '/api/accounts') await route.fulfill({ json: [] })
+    else if (path === '/api/dashboard/cash-at-bank-delta') await route.fulfill({ json: { charts: [] } })
+    else if (path === '/api/dashboard/properties') await route.fulfill({ json: { assets: [] } })
+    else if (path === '/api/budget-review') {
+      await route.fulfill({ json: summary(model, url.searchParams.get('month') ?? MONTH) })
+    } else if (path === '/api/budget-review/transactions') {
+      const month = url.searchParams.get('month') ?? MONTH
+      const category = url.searchParams.get('category')
+      const items = model.transactions
+        .filter((item) => item.date.startsWith(month))
+        .filter((item) => item.categoryId === (category === 'unallocated' ? null : category))
+        .sort((left, right) => right.date.localeCompare(left.date))
+        .map((item) => ({
+          id: item.id, transactionDate: item.date, description: item.description,
+          amount: money(item.amount), accountDescription: 'Everyday', categoryId: item.categoryId,
+        }))
+      await route.fulfill({ json: { items } })
+    } else if (path === '/api/budget-review/allocations') {
+      const body = request.postDataJSON() as { transactionIds: string[], categoryId: string | null }
+      await new Promise((resolve) => setTimeout(resolve, model.delayAllocationMs))
+      let changed = 0
+      for (const item of model.transactions.filter((candidate) => body.transactionIds.includes(candidate.id))) {
+        if (item.categoryId !== body.categoryId) {
+          item.categoryId = body.categoryId
+          changed += 1
+        }
+      }
+      await route.fulfill({ json: { changed, unchanged: body.transactionIds.length - changed } })
+    } else if (path.startsWith('/api/budget-review/budgets/')) {
+      const categoryId = path.split('/').at(-1) ?? ''
+      if (request.method() === 'PUT') {
+        const { amount } = request.postDataJSON() as { amount: string }
+        model.budgets.set(categoryId, money(Number(amount)))
+        await route.fulfill({ json: { categoryId, amount: money(Number(amount)) } })
+      } else {
+        model.budgets.delete(categoryId)
+        await route.fulfill({ status: 204 })
+      }
+    } else await route.fulfill({ status: 404, json: { title: `Unexpected request: ${path}` } })
+  })
+}
+
+async function openBudget(page: Page, model: Model = { transactions: fixtures(), budgets: new Map(), delayAllocationMs: 0 }) {
+  await mockApi(page, model)
+  // The page opens on the last complete month, so the test pins "today" into December 2026 to open on November.
+  await page.clock.install({ time: new Date(2026, 11, 10, 10, 0, 0) })
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Budget', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Budget' })).toBeVisible()
+  await page.mouse.move(600, 400)
+  return model
+}
+
+const overview = (page: Page) => page.getByRole('table', { name: 'Category Overview' })
+
+test('lists the month\'s categories and Unallocated with totals, and the navigation shows Budget current', async ({ page }) => {
+  await openBudget(page)
+
+  await expect(page.getByTestId('budget-month')).toHaveText('November 2026')
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Budget' }))
+    .toHaveAttribute('aria-current', 'page')
+  await expect(overview(page).getByRole('row', { name: /Food/ })).toContainText('$88.90')
+  await expect(overview(page).getByRole('row', { name: /Transport/ })).toContainText('$0.00')
+  await expect(overview(page).getByRole('row', { name: /Unallocated/ })).toContainText('$110.00')
+  await expect(overview(page).getByRole('row', { name: /^Total/ })).toContainText('$198.90')
+})
+
+test('changes month and shows that month\'s figures only', async ({ page }) => {
+  await openBudget(page)
+
+  await page.getByRole('button', { name: 'Previous Month' }).click()
+
+  await expect(page.getByTestId('budget-month')).toHaveText('October 2026')
+  await expect(overview(page).getByRole('row', { name: /Food/ })).toContainText('$0.00')
+  await page.getByRole('button', { name: 'Next Month' }).click()
+  await expect(overview(page).getByRole('row', { name: /Food/ })).toContainText('$88.90')
+})
+
+test('drills down three levels in three selections and returns by breadcrumb', async ({ page }) => {
+  await openBudget(page)
+
+  await page.getByRole('button', { name: 'Review Food' }).click()
+  await page.getByRole('button', { name: 'Review Groceries' }).click()
+  await page.getByRole('button', { name: 'Review Produce' }).click()
+
+  const path = page.getByRole('navigation', { name: 'Category Path' })
+  await expect(path).toContainText('Budget')
+  await expect(path.getByText('Produce')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('budget-total-spend')).toContainText('$12.50')
+  await expect(page.getByRole('row', { name: /FARM STAND/ })).toBeVisible()
+  // A transaction is listed only under the category it is allocated to.
+  await path.getByRole('button', { name: 'Groceries' }).click()
+  await expect(page.getByRole('row', { name: /WOOLWORTHS 1234/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /FARM STAND/ })).toHaveCount(0)
+
+  await path.getByRole('button', { name: 'Food' }).click()
+  await expect(page.getByRole('table', { name: 'Subcategory Breakdown' })).toContainText('Food (Direct)')
+  await page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Budget' }).click()
+  await expect(overview(page)).toBeVisible()
+})
+
+test('sets, changes and clears the monthly budget, which every month shows', async ({ page }) => {
+  await openBudget(page)
+  await page.getByRole('button', { name: 'Review Food' }).click()
+  await expect(page.getByTestId('budget-budget')).toContainText('$0.00')
+  await expect(page.getByText('0% of budget')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Set Budget' }).click()
+  await page.getByLabel('Monthly Budget').fill('100')
+  await page.getByRole('button', { name: 'Save Budget' }).click()
+
+  await expect(page.getByTestId('budget-budget')).toContainText('$100.00')
+  await expect(page.getByTestId('budget-variance')).toContainText('-$11.10')
+  await expect(page.getByTestId('budget-variance')).toContainText('under budget')
+  await page.getByRole('button', { name: 'Previous Month' }).click()
+  await expect(page.getByTestId('budget-budget')).toContainText('$100.00')
+  await page.getByRole('button', { name: 'Next Month' }).click()
+
+  await page.getByRole('button', { name: 'Edit Budget' }).click()
+  await page.getByLabel('Monthly Budget').fill('50')
+  await page.getByRole('button', { name: 'Save Budget' }).click()
+  await expect(page.getByTestId('budget-variance')).toContainText('+$38.90')
+  await expect(page.getByTestId('budget-variance')).toContainText('over budget')
+
+  await page.getByRole('button', { name: 'Edit Budget' }).click()
+  await page.getByRole('button', { name: 'Clear Budget' }).click()
+  await expect(page.getByText('0% of budget')).toBeVisible()
+})
+
+test('moves a transaction from Unallocated to Transport > Fuel, and the totals and list follow', async ({ page }) => {
+  await openBudget(page)
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+  await expect(page.getByRole('row', { name: /SERVO 4412/ })).toBeVisible()
+
+  await page.getByRole('button', { name: /^Category For SERVO 4412/ }).click()
+  await page.getByRole('option', { name: 'Fuel' }).click()
+
+  await expect(page.getByText('Moved 1 transaction to Fuel')).toBeVisible()
+  await expect(page.getByRole('row', { name: /SERVO 4412/ })).toHaveCount(0)
+  await expect(page.getByTestId('budget-total-spend')).toContainText('$30.00')
+  await page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Budget' }).click()
+  await expect(overview(page).getByRole('row', { name: /Transport/ })).toContainText('$80.00')
+})
+
+test('shows progress within 500 ms while a move is saved', async ({ page }) => {
+  await openBudget(page, { transactions: fixtures(), budgets: new Map(), delayAllocationMs: 1500 })
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+  await page.getByRole('button', { name: /^Category For SERVO 4412/ }).click()
+
+  await page.getByRole('option', { name: 'Fuel' }).click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Moving transactions…' })).toBeVisible({ timeout: 500 })
+  await expect(page.getByRole('option', { name: 'Home' })).toHaveCount(0)
+})
+
+test('moves several selected transactions at once and clears the selection with the month', async ({ page }) => {
+  await openBudget(page)
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+
+  await page.getByRole('checkbox', { name: 'Select All Transactions' }).check()
+  await expect(page.getByText('2 Selected')).toBeVisible()
+  await page.getByRole('button', { name: 'Category For 2 Selected Transactions: Unallocated' }).click()
+  await page.getByRole('option', { name: 'Groceries' }).click()
+
+  await expect(page.getByText('Moved 2 transactions to Groceries')).toBeVisible()
+  await expect(page.getByText('Choose another month or category to review its transactions.')).toBeVisible()
+  await page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Budget' }).click()
+  await expect(overview(page).getByRole('row', { name: /Food/ })).toContainText('$198.90')
+  await expect(overview(page).getByRole('row', { name: /Unallocated/ })).toContainText('$0.00')
+})
+
+// Style guide §5: touch targets are at least 40x40px.
+test('gives every control at least a 40px touch target', async ({ page }) => {
+  await openBudget(page)
+  const atLeast40 = async (name: string, target: Locator) => {
+    const box = await target.boundingBox()
+    expect(Math.min(box!.width, box!.height), name).toBeGreaterThanOrEqual(40)
+  }
+
+  await atLeast40('previous month', page.getByRole('button', { name: 'Previous Month' }))
+  await atLeast40('overview row', page.getByRole('button', { name: 'Review Food' }))
+  await page.getByRole('button', { name: 'Review Food' }).click()
+  await atLeast40('breadcrumb', page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Budget' }))
+  await atLeast40('breakdown row', page.getByRole('button', { name: 'Review Groceries' }))
+  await atLeast40('set budget', page.getByRole('button', { name: 'Set Budget' }))
+  await atLeast40('select all', page.getByRole('checkbox', { name: 'Select All Transactions' }))
+  await atLeast40('row checkbox', page.getByRole('checkbox', { name: 'Select LUNCH' }))
+  const pill = page.getByRole('button', { name: /^Category For LUNCH/ })
+  await atLeast40('category pill', pill)
+  await pill.click()
+  await atLeast40('picker option', page.getByRole('option', { name: 'Transport' }))
+})
+
+test('has no axe violations on the overview and the detail', async ({ page }) => {
+  await openBudget(page)
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze()).violations).toEqual([])
+
+  await page.getByRole('button', { name: 'Review Food' }).click()
+  await expect(page.getByRole('row', { name: /LUNCH/ })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze()).violations).toEqual([])
+})

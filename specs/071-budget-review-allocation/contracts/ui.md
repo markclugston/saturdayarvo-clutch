@@ -11,7 +11,7 @@ Behaviour is in [../spec.md](../spec.md); styling comes from the style guide sec
 ## Page
 
 - `PageHeading` "Budget", then `MonthSelector`: previous and next icon buttons ("Previous Month",
-  "Next Month") around the month text ("November 2026"), opening on the current month (FR-003).
+  "Next Month") around the month text ("November 2026"), opening on the last complete month, with "Next Month" disabled there (FR-003).
 - Changing month or category clears the transaction selection (Story 5 scenario 4).
 - Below: the overview, or the detail of the selected category (user choice "Overview, then drill in").
 
@@ -31,49 +31,49 @@ Behaviour is in [../spec.md](../spec.md); styling comes from the style guide sec
 
 In order (FR-007):
 
-1. **Path**: "Budget > Food > Groceries" as a breadcrumb `nav`; each earlier part is a button returning
-   to that level ("Budget" returns to the overview) (FR-010, FR-011). The heading names the category
-   and the month.
-2. **Summary** — `CategorySummaryBoxes`, stat boxes per §5 (`PayoffBoxes.tsx`):
-   - Total Spend, Transactions, Budget, Variance (`budget − total`; a negative variance reads
-     "Over Budget By $X", a positive one "Under Budget By $X", in words, not colour alone).
-   - No budget: Budget box reads "No Budget Set", Variance box shows a dash (-) (FR-008).
-   - Unallocated: Total Spend and Transactions only (FR-008).
-   - Budget editing (not Unallocated): a "Set Budget" / "Edit Budget" button in the Budget box opens an
-     inline `FormattedNumberField` (currency mode, label "Budget For {Month}") with "Save Budget",
+1. **Heading and path**: the page heading is the category name in place of "Budget", with the month selector beside it;
+   beneath it "Budget > Food > Groceries" as a breadcrumb `nav`; each earlier part is a button returning
+   to that level ("Budget" returns to the overview) (FR-010, FR-011). Items 2 to 4 sit in one `Card`.
+2. **Summary** — `CategorySummaryBoxes`, as in the category detail mockup: a hairline-outlined panel of four
+   divided columns over a progress bar ("{N}% of budget"):
+   - Total Spent (change badge and "$X less/more than last month"), Budgeted, Remaining (`budget − total`),
+     Variance (`total − budget`, "{N}% under/over budget"); under budget `success`, over `danger`.
+   - No budget: Budgeted "$0.00", "0% of budget", Remaining and Variance show a dash (-) (FR-008).
+   - Budget editing (not Unallocated): an icon button "Set Budget" / "Edit Budget" beside Budgeted opens an
+     inline `FormattedNumberField` (currency mode, label "Monthly Budget") with "Save Budget",
      "Cancel" and, when one exists, "Clear Budget". Errors show on the field (FR-008b).
 3. **Breakdown** — `BreakdownCard` (list, §12), only when the node has children (FR-009):
    - Columns Subcategory, Transactions, Total; a row per direct child; whole row clickable (approved
      difference), accessible name "Review {name}".
    - When `ownCount > 0`, a first row "{Name} (Direct)" with its own total, not clickable.
    - Footer "Total" equal to the category total (SC-005).
-4. **Transactions** — `BudgetTransactionsCard` (list, §12, with approved differences):
+4. **Transactions** — `BudgetTransactionsCard` (list, §12, with approved differences), subtitled
+   "{N} transactions in {Month}":
 
 | Column | Content |
 |---|---|
 | (select) | Checkbox "Select {description}"; header checkbox "Select All Transactions" |
 | Date | `14 Nov 2026` |
 | Description | Truncated, `title` full text; account description beneath in secondary text |
-| Category | Allocation path ("Food > Groceries") or "Unallocated" |
+| Category | Colour-coded pill showing the category name (`title` and name carry the full path "Food > Groceries") or "Unallocated"; a dropdown trigger "Category For {description}: {path}" that opens the category picker popover. A branch shares one colour (its top-level category's); there is no separate change button |
 | Amount | `$56.40`, right aligned |
-| Actions | Icon button "Change Category For {description}" (Lucide `Tags`) |
 
-- Bulk bar above the table, shown when any row is selected: "{N} Selected" and primary "Apply Category"
-  (opens the picker for all selected). With nothing selected Apply is not offered (spec Edge Cases).
-  With more selected than the allocation request rules allow ([../data-model.md](../data-model.md)),
-  Apply Category is disabled and the bar shows the rule's message (SEC-004).
+- Bulk bar above the table, shown when any row is selected: "{N} Selected" and the same category pill as a
+  row, showing the current category, which opens the picker for all selected. With more selected than the
+  allocation request rules allow ([../data-model.md](../data-model.md)), the pill is disabled and the bar
+  shows the rule's message (SEC-004).
+- Checkboxes are `components/ui/checkbox.tsx`; the header one is mixed when only some rows are selected.
 - Empty: "Choose another month or category to review its transactions."
 
-## Category picker — `CategoryPickerDialog` (`dialog.tsx`)
+## Category picker — `CategoryPicker`, in a popover from a category pill
 
-- Title "Choose Category" (single) or "Choose Category For {N} Transactions" (bulk).
 - A filter field ("Filter Categories") above a `listbox` of every category in tree order, indented
   by depth, with "Unallocated" first (approved §12 difference, plan.md Complexity Tracking). Arrow
   keys move, Enter applies.
-- The current allocation is marked selected (`selected` tint) for a single transaction.
-- While applying: options disabled, progress label on the dialog. Success closes the dialog, shows a
-  toast ("Moved {N} Transactions To Household"), refetches the summary and list (FR-016, FR-017).
-- Failure keeps the dialog open with `ErrorMessage` naming each failing transaction by description, or
+- The current allocation is marked selected (`selected` tint) when every transaction shares it.
+- While applying: options disabled, progress label in the popover. Success closes it, shows a
+  toast ("Moved {N} transactions to Household", sentence case as toasts are), refetches the summary and list (FR-016, FR-017).
+- Failure keeps it open with `ErrorMessage` naming each failing transaction by description, or
   the destination problem (FR-022).
 
 ## Data and refresh

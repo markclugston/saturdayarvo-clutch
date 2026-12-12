@@ -2,7 +2,7 @@
 [x] remove any mention of family or the need to support other users with access to the data.
 [x] import balance and display it for the account.
 [] update constitution to make sure the seed.sql is updated when database migrations are created.
-[] support creating a budget via categories.
+[x] support creating a budget via categories.
 [] support proper identity provider such as entraid, google and facebook.
 [] on transaction import support selecting/deselecting so not all transactions are imported.
 [] on transaction import turn in to a wizard so that category view can be reviewed on a different screen.

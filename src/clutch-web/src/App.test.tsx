@@ -164,6 +164,10 @@ vi.mock('@/features/balance-sheet/BalanceSheetPage', () => ({
   ),
 }))
 
+vi.mock('@/features/budget/BudgetPage', () => ({
+  BudgetPage: () => <h1>Budget</h1>,
+}))
+
 vi.mock('@/features/categories/CategoriesPage', () => ({
   CategoriesPage: () => <h1>Categories and Groups</h1>,
 }))
@@ -523,7 +527,7 @@ describe('session loading', () => {
     expect(screen.getByRole('heading', { name: 'Your Accounts' })).toBeInTheDocument()
   })
 
-  it('lists only Dashboard, Accounts, Assets and Categories, collapsed and expanded', async () => {
+  it('lists only Dashboard, Budget, Accounts, Assets and Categories, collapsed and expanded', async () => {
     const user = setupUser()
     vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
 
@@ -533,9 +537,28 @@ describe('session loading', () => {
     const names = () => within(nav).getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent)
       .filter((name) => name !== 'Toggle navigation')
-    expect(names()).toEqual(['Dashboard', 'Accounts', 'Assets', 'Categories'])
+    expect(names()).toEqual(['Dashboard', 'Budget', 'Accounts', 'Assets', 'Categories'])
     await user.click(screen.getByRole('button', { name: 'Toggle navigation' }))
-    expect(names()).toEqual(['Dashboard', 'Accounts', 'Assets', 'Categories'])
+    expect(names()).toEqual(['Dashboard', 'Budget', 'Accounts', 'Assets', 'Categories'])
+  })
+
+  it('opens Budget from the navigation, marks it current and leaves the other items not current', async () => {
+    const user = setupUser()
+    vi.mocked(getSession).mockResolvedValue({ id: 'user-1', roles: [] })
+    renderWithQueryClient(<App />)
+
+    const budget = await screen.findByRole('button', { name: 'Budget' })
+    await user.click(budget)
+
+    expect(screen.getByRole('heading', { name: 'Budget' })).toBeInTheDocument()
+    expect(budget).toHaveAttribute('aria-current', 'page')
+    for (const name of ['Dashboard', 'Accounts', 'Assets', 'Categories']) {
+      expect(screen.getByRole('button', { name })).not.toHaveAttribute('aria-current')
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Accounts' }))
+    expect(screen.getByRole('button', { name: 'Budget' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('keeps Dashboard current on every Dashboard tab', async () => {

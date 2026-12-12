@@ -20,11 +20,10 @@ Behaviour is in [spec.md](spec.md); this file holds fields and constraints only.
 |---|---|---|
 | `Id` | `uniqueidentifier` | PK |
 | `CategoryNodeId` | `uniqueidentifier` | Required; FK → `CategoryNodes.Id`, `ON DELETE CASCADE` (spec Edge Cases). |
-| `Month` | `date` | Required; first day of the month: `CK_CategoryBudgets_FirstOfMonth` (`DAY([Month]) = 1`). |
 | `Amount` | `decimal(19,4)` | Required; `CK_CategoryBudgets_NonNegativeAmount` (`[Amount] >= 0`). |
 | `UpdatedAtUtc` | `datetimeoffset` | Required. |
 
-- Unique index `(CategoryNodeId, Month)`: at most one per category per month.
+- Unique index `(CategoryNodeId)`: at most one per category, applying to every month.
 - No owner column: ownership is the category's `OwnerUserId`. No currency column (FR-024).
 - Clearing deletes the row (spec FR-008a "clear").
 - Unallocated has no row and no id, so it cannot hold a budget (FR-020).
@@ -67,5 +66,5 @@ Unallocated: `total`, `count` of outgoing transactions with `CategoryNodeId IS N
 | Event code | When | Description holds |
 |---|---|---|
 | `TransactionAllocate` | Each transaction whose allocation changed (none for a no-op, spec Edge Cases) | Transaction description, date, amount, previous and new category path (or "Unallocated"). |
-| `CategoryBudgetSet` | Budget created or changed | Category path, month, previous amount (or "none"), new amount. |
-| `CategoryBudgetClear` | Budget removed by the user | Category path, month, previous amount. |
+| `CategoryBudgetSet` | Budget created or changed | Category path, previous amount (or "none"), new amount. |
+| `CategoryBudgetClear` | Budget removed by the user | Category path, previous amount. |

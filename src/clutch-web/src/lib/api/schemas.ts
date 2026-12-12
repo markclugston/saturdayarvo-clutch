@@ -477,3 +477,52 @@ export type ThemeMode = z.infer<typeof ThemeModeSchema>
 export type ThemePreference = z.infer<typeof ThemePreferenceSchema>
 export type LoanPayoffTimelineView = z.infer<typeof LoanPayoffTimelineViewSchema>
 export type LoanPayoffTimelinePreference = z.infer<typeof LoanPayoffTimelinePreferenceSchema>
+
+const BudgetAmountSchema = z.string().regex(/^[0-9]+(\.[0-9]+)?$/)
+const BudgetMonthTextSchema = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/)
+
+export const BudgetCategorySchema = z.object({
+  id: z.string().min(1),
+  parentId: z.string().min(1).nullable(),
+  name: z.string().min(1),
+  depth: z.number().int().min(0),
+  ownTotal: BudgetAmountSchema,
+  ownCount: z.number().int().min(0),
+  total: BudgetAmountSchema,
+  count: z.number().int().min(0),
+  budget: BudgetAmountSchema.nullable(),
+})
+
+export const BudgetReviewSchema = z.object({
+  month: BudgetMonthTextSchema,
+  unallocated: z.object({ total: BudgetAmountSchema, count: z.number().int().min(0) }),
+  categories: z.array(BudgetCategorySchema),
+})
+
+export const BudgetTransactionSchema = z.object({
+  id: z.string().min(1),
+  transactionDate: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/),
+  description: z.string(),
+  amount: BudgetAmountSchema,
+  accountDescription: z.string(),
+  categoryId: z.string().min(1).nullable(),
+})
+
+export const BudgetTransactionsSchema = z.object({
+  items: z.array(BudgetTransactionSchema),
+})
+
+export const AllocationResultSchema = z.object({
+  changed: z.number().int().min(0),
+  unchanged: z.number().int().min(0),
+})
+
+export const CategoryBudgetSchema = z.object({
+  categoryId: z.string().min(1),
+  amount: BudgetAmountSchema,
+})
+
+export type BudgetReview = z.infer<typeof BudgetReviewSchema>
+export type BudgetCategory = z.infer<typeof BudgetCategorySchema>
+export type BudgetTransaction = z.infer<typeof BudgetTransactionSchema>
+export type AllocationResult = z.infer<typeof AllocationResultSchema>

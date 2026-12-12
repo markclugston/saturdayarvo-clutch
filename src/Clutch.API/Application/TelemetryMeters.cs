@@ -1,6 +1,7 @@
 using Clutch.API.Application.Accounts;
 using Clutch.API.Application.Assets;
 using Clutch.API.Application.AvailableBalances;
+using Clutch.API.Application.Budget;
 using Clutch.API.Application.Dashboard;
 using Clutch.API.Application.Imports;
 using Clutch.API.Application.Mortgages;
@@ -25,5 +26,6 @@ public static class TelemetryMeters
         SecurityMetrics.MeterName,
         DashboardMetrics.MeterName,
         BalanceSheetMetrics.MeterName,
+        BudgetReviewMetrics.MeterName,
     ];
 }

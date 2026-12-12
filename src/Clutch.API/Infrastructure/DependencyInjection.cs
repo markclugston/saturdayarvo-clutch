@@ -1,6 +1,7 @@
 using Clutch.API.Application.Accounts;
 using Clutch.API.Application.Assets;
 using Clutch.API.Application.AvailableBalances;
+using Clutch.API.Application.Budget;
 using Clutch.API.Application.Categories;
 using Clutch.API.Application.Dashboard;
 using Clutch.API.Application.Mortgages;
@@ -103,6 +104,9 @@ public static class DependencyInjection
         services.AddScoped<CashAtBankDeltaService>();
         services.AddScoped<PropertiesService>();
         services.AddScoped<BalanceSheetService>();
+        services.AddScoped<BudgetReviewService>();
+        services.AddScoped<AllocationService>();
+        services.AddScoped<CategoryBudgetService>();
         services.AddScoped<IImportAttemptLimiter, ImportAttemptLimiter>();
         services.AddHostedService<ImportReviewCleanupService>();
         return services;

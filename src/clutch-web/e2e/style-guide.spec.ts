@@ -322,10 +322,41 @@ const emptyBalanceSheet = {
     trend: balanceTrend.map((point) => ({ ...point, totalAssets: null, totalLiabilities: null, netPosition: null })) }],
 }
 
+// 071: the Budget page. Long lists give Food 60 subcategories and 60 other top-level categories.
+function budgetSummaryFixture(month: string, long: boolean) {
+  const row = (id: string, parentId: string | null, name: string, depth: number, own: [string, number], total: [string, number], budget: string | null = null) => (
+    { id, parentId, name, depth, ownTotal: own[0], ownCount: own[1], total: total[0], count: total[1], budget }
+  )
+  const subs = Array.from({ length: long ? 60 : 2 }, (_, index) => row(
+    `sub-${index + 1}`, 'food', long ? `Sub ${index + 1}` : ['Groceries', 'Dining'][index]!, 1, ['25.00', 1], ['25.00', 1],
+  ))
+  const others = long
+    ? Array.from({ length: 60 }, (_, index) => row(`cat-${index + 1}`, null, `Category ${index + 1}`, 0, ['10.00', 1], ['10.00', 1]))
+    : [row('transport', null, 'Transport', 0, ['0.00', 0], ['0.00', 0]), row('home', null, 'Home', 0, ['80.00', 2], ['80.00', 2])]
+  const food = row('food', null, 'Food', 0, ['40.00', 2], [`${40 + 25 * subs.length}.00`, 2 + subs.length], '500.00')
+  return { month, unallocated: { total: '110.00', count: 4 }, categories: [food, ...subs, ...others] }
+}
+
+function budgetTransactionsFixture(category: string, long: boolean) {
+  const count = category === 'unallocated' ? 4 : long ? 60 : 8
+  return {
+    items: Array.from({ length: count }, (_, index) => ({
+      id: `budget-tx-${category}-${index + 1}`,
+      transactionDate: `2026-11-${String(28 - (index % 27)).padStart(2, '0')}`,
+      description: `Card purchase ${index + 1} at a merchant with an exceptionally long trading name`,
+      amount: `${(index + 1) * 3}.50`,
+      accountDescription: 'Everyday',
+      categoryId: category === 'unallocated' ? null : category,
+    })),
+  }
+}
+
 type Mock = {
   dashboard: 'ok' | 'empty' | 'error' | 'hang' | 'large'
   properties: 'ok' | 'empty' | 'error' | 'hang'
   balanceSheet: 'ok' | 'empty' | 'error' | 'hang'
+  /** What reading the Budget month finds (071). */
+  budget: 'ok' | 'error' | 'hang'
   theme: Theme | 'System'
   session: Session
   themeLoadFails: boolean
@@ -363,6 +394,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     dashboard: 'ok',
     properties: 'empty',
     balanceSheet: 'ok',
+    budget: 'ok',
     theme: 'Light',
     session: 'ok',
     themeLoadFails: false,
@@ -566,6 +598,26 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
         activeImport: { id: watching, stage: 'Preview', canEnd: true, expiresAtUtc: '2099-01-01T00:00:00Z' },
         watchedImport: { id: watching, state: 'Ready', expiresAtUtc: '2099-01-01T00:00:00Z' },
       } })
+    }
+    if (path === '/api/budget-review') {
+      if (mock.budget === 'hang') return new Promise<void>(() => {})
+      if (mock.budget === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
+      return route.fulfill({ json: budgetSummaryFixture(search.get('month') ?? '2026-11', mock.longLists) })
+    }
+    if (path === '/api/budget-review/transactions') {
+      return route.fulfill({ json: budgetTransactionsFixture(search.get('category') ?? 'food', mock.longLists) })
+    }
+    if (path === '/api/budget-review/allocations') {
+      if (mock.failWrites) {
+        return route.fulfill({ status: 404, json: { title: 'Transaction not found.', errors: {
+          transactionIds: ['Transaction budget-tx-food-1 does not exist or is not available to this user.'],
+        } } })
+      }
+      return route.fulfill({ json: { changed: 1, unchanged: 0 } })
+    }
+    if (path.startsWith('/api/budget-review/budgets/')) {
+      if (request.method() === 'DELETE') return route.fulfill({ status: 204 })
+      return route.fulfill({ json: { categoryId: 'food', amount: '500.00' } })
     }
     if (path === '/api/category-nodes') return route.fulfill({ json: categoryNodes })
     if (/^\/api\/category-nodes\/[^/]+\/deletion-impact$/.test(path)) return route.fulfill({ json: { itemCount: 1 } })
@@ -782,8 +834,45 @@ const pinnedLists = [
     deletes: false,
     wide: true,
   },
+  {
+    name: 'budget-overview',
+    open: openBudget,
+    table: (page: Page) => page.getByRole('table', { name: 'Category Overview' }),
+    buttonsPerRow: 1,
+    deletes: false,
+    wide: false,
+  },
+  {
+    name: 'budget-breakdown',
+    open: openBudgetFood,
+    // With no heading above its rows, the list has room to pin on a screen the others do not.
+    shortHeight: 280,
+    table: (page: Page) => page.getByRole('table', { name: 'Subcategory Breakdown' }),
+    buttonsPerRow: 1,
+    deletes: false,
+    wide: false,
+  },
+  {
+    name: 'budget-transactions',
+    open: openBudgetFood,
+    table: (page: Page) => page.getByRole('table', { name: 'Transactions', exact: true }),
+    // The header holds the Select All checkbox, which the first Tab reaches before any row (071).
+    headerControls: 1,
+    buttonsPerRow: 2,
+    deletes: false,
+    wide: true,
+  },
 ]
 type PinnedList = Pick<(typeof pinnedLists)[number], 'table'>
+
+/** Controls in a list's header, which Tab reaches before the first row's. */
+const headerControlsOf = (list: object) => (list as { headerControls?: number }).headerControls ?? 0
+
+async function tabPastHeader(page: Page, list: object) {
+  for (let step = 0; step < headerControlsOf(list); step += 1) {
+    await page.keyboard.press('Tab')
+  }
+}
 
 /** The mortgages schedule: a table in a section, rendering only the rows in view. */
 const scheduleList: PinnedList = { table: (page) => timelineGroup(page).getByRole('table') }
@@ -898,6 +987,20 @@ async function openProperties(page: Page) {
   await page.getByRole('navigation', { name: 'Dashboard' }).getByRole('button', { name: 'Properties' }).click()
   // Parked above the cards, so no chart month is hovered.
   await page.mouse.move(600, 40)
+}
+
+/** Opens the Budget page (071): the overview, or Food's detail. */
+async function openBudget(page: Page) {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Budget', exact: true }).click()
+  await page.mouse.move(600, 400)
+  await expect(page.getByRole('table', { name: 'Category Overview' })).toBeVisible()
+}
+
+async function openBudgetFood(page: Page) {
+  await openBudget(page)
+  await page.getByRole('button', { name: 'Review Food' }).click()
+  await expect(page.getByRole('table', { name: 'Transactions', exact: true })).toBeVisible()
+  await page.mouse.move(600, 400)
 }
 
 async function openBalanceSheet(page: Page) {
@@ -1704,6 +1807,87 @@ const states: StateDef[] = [
       await expect(page.getByRole('row', { name: /^Total AUD/ })).toBeVisible()
     },
   },
+  {
+    name: 'budget-overview', mock: signedIn,
+    reach: async (page) => { await openBudget(page) },
+  },
+  {
+    name: 'budget-detail', mock: signedIn,
+    reach: async (page) => { await openBudgetFood(page) },
+  },
+  {
+    name: 'budget-unallocated', mock: signedIn,
+    reach: async (page) => {
+      await openBudget(page)
+      await page.getByRole('button', { name: 'Review Unallocated' }).click()
+      await expect(page.getByRole('table', { name: 'Transactions', exact: true })).toBeVisible()
+      await page.mouse.move(600, 400)
+    },
+  },
+  {
+    name: 'budget-row-hover', mock: signedIn,
+    reach: async (page) => {
+      await openBudget(page)
+      await page.getByRole('row', { name: /Food/ }).hover()
+    },
+  },
+  {
+    name: 'budget-budget-edit', mock: signedIn,
+    reach: async (page) => {
+      await openBudgetFood(page)
+      await page.getByRole('button', { name: 'Edit Budget' }).click()
+      await page.getByLabel('Monthly Budget').fill('600')
+    },
+  },
+  {
+    name: 'budget-bulk-selection', mock: signedIn,
+    reach: async (page) => {
+      await openBudgetFood(page)
+      await page.getByRole('checkbox', { name: /^Select Card purchase 1 at/ }).check()
+      await page.getByRole('checkbox', { name: /^Select Card purchase 2 at/ }).check()
+      await expect(page.getByText('2 Selected')).toBeVisible()
+    },
+  },
+  {
+    name: 'budget-picker', mock: signedIn,
+    reach: async (page) => {
+      await openBudgetFood(page)
+      await page.getByRole('button', { name: /^Category For Card purchase 1 at/ }).click()
+      await expect(page.getByRole('combobox', { name: 'Filter Categories' })).toBeVisible()
+    },
+  },
+  {
+    name: 'budget-bulk-picker', mock: signedIn,
+    reach: async (page) => {
+      await openBudgetFood(page)
+      await page.getByRole('checkbox', { name: 'Select All Transactions' }).click()
+      await page.getByRole('button', { name: /^Category For 8 Selected Transactions/ }).click()
+      await expect(page.getByRole('combobox', { name: 'Filter Categories' })).toBeVisible()
+    },
+  },
+  {
+    name: 'budget-picker-error', mock: { ...signedIn, failWrites: true },
+    reach: async (page) => {
+      await openBudgetFood(page)
+      await page.getByRole('button', { name: /^Category For Card purchase 1 at/ }).click()
+      await page.getByRole('option', { name: 'Unallocated' }).click()
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+    },
+  },
+  {
+    name: 'budget-loading', mock: { ...signedIn, budget: 'hang' },
+    reach: async (page) => {
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Budget', exact: true }).click()
+      await expect(page.getByRole('status')).toContainText('Loading Budget')
+    },
+  },
+  {
+    name: 'budget-error', mock: { ...signedIn, budget: 'error' },
+    reach: async (page) => {
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Budget', exact: true }).click()
+      await expect(page.getByRole('alert')).toContainText('Unable to load the Budget')
+    },
+  },
   ...pinnedLists.map((list): StateDef => ({
     name: `${list.name}-list-pinned`, mock: { ...signedIn, longLists: true },
     reach: async (page) => {
@@ -2005,17 +2189,22 @@ type Violations = Awaited<ReturnType<AxeBuilder['analyze']>>['violations']
 async function withoutClippedRows(page: Page, violations: Violations): Promise<Violations> {
   const kept: Violations = []
   for (const violation of violations) {
-    if (violation.id !== 'color-contrast') {
+    if (violation.id !== 'color-contrast' && violation.id !== 'target-size') {
       kept.push(violation)
       continue
     }
     const nodes: typeof violation.nodes = []
     for (const node of violation.nodes) {
-      const clipped = await page.locator(String(node.target[0])).evaluate((element) => {
-        const list = element.closest('tbody')?.closest('[role="region"]')?.getBoundingClientRect()
+      const clipped = await page.locator(String(node.target[0])).evaluate((element, rule) => {
+        const region = element.closest('tbody')?.closest('[role="region"]')
+        if (!region) return false
+        const list = region.getBoundingClientRect()
         const box = element.getBoundingClientRect()
-        return list !== undefined && (box.bottom <= list.top || box.top >= list.bottom)
-      })
+        if (rule === 'color-contrast') return box.bottom <= list.top || box.top >= list.bottom
+        // A control the list's edge or held header cuts through is full size once scrolled to.
+        const top = region.querySelector('thead')?.getBoundingClientRect().bottom ?? list.top
+        return box.top < top || box.bottom > list.bottom
+      }, violation.id)
       if (!clipped) nodes.push(node)
     }
     if (nodes.length > 0) kept.push({ ...violation, nodes })
@@ -2740,6 +2929,7 @@ for (const theme of ['Light', 'Dark'] as const) {
       const focused = page.locator(':focus')
       await table.evaluate((element) => (element.closest('[role="region"]') as HTMLElement).focus())
 
+      await tabPastHeader(page, list)
       // 24 rows, more than the list shows at once.
       for (let step = 0; step < 24 * list.buttonsPerRow; step += 1) {
         await page.keyboard.press('Tab')
@@ -2793,6 +2983,7 @@ for (const theme of ['Light', 'Dark'] as const) {
       await scrollListToMiddle(page, list)
       const table = listTable(page, list)
       await table.evaluate((element) => (element.closest('[role="region"]') as HTMLElement).focus({ preventScroll: true }))
+      await tabPastHeader(page, list)
       await page.keyboard.press('Tab')
       const focused = page.locator(':focus')
       await expect.poll(() => isShowingInList(focused)).toBe(true)
@@ -2884,7 +3075,7 @@ for (const theme of ['Light', 'Dark'] as const) {
     })
 
     test(`${list.name} on a short screen scrolls as an ordinary page [${theme}]`, async ({ page }) => {
-      await page.setViewportSize({ width: 1024, height: 330 })
+      await page.setViewportSize({ width: 1024, height: ('shortHeight' in list && list.shortHeight) || 330 })
       await open(page)
       const table = listTable(page, list)
       // Some lists are reached with the panel already scrolled.

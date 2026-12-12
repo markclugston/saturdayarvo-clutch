@@ -192,6 +192,23 @@
         "Dashboard"
       ]
     },
+    "budget": {
+      "$comment": "Budget review: monthly category totals, budgets and transaction allocation. Transactions and categories are shared data, so their areas also reach these tests.",
+      "paths": [
+        "src/clutch-web/src/features/budget/",
+        "src/Clutch.API/Application/Budget/",
+        "src/Clutch.API/Domain/Budget/",
+        "src/Clutch.API/Api/Endpoints/BudgetReviewEndpoints.cs"
+      ],
+      "specs": [
+        "budget-review.spec.ts",
+        "navigation.spec.ts"
+      ],
+      "styleGuide": "budget",
+      "dotnet": [
+        "Budget"
+      ]
+    },
     "balance-sheet": {
       "paths": [
         "src/clutch-web/src/features/balance-sheet/",

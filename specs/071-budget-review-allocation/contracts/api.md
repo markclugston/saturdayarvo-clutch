@@ -28,7 +28,7 @@ Month summary: every category node of the owner with its totals and budget, plus
 
 ## GET `/api/budget-review/transactions?month=yyyy-MM&category={guid|unallocated}`
 
-Outgoing transactions in the month allocated to the category or any descendant (FR-013), or with no
+Outgoing transactions in the month allocated to the category itself (FR-013), or with no
 category for `unallocated`. Newest first (date, then sequence descending).
 
 ```json
@@ -62,18 +62,18 @@ Allocate one or more transactions to one destination, all or none (FR-014, FR-01
 - 404 with `errors["transactionIds"]` listing each id that does not exist or is not the owner's,
   as "Transaction {id} does not exist or is not available to this user." Nothing is changed (FR-022).
 
-## PUT `/api/budget-review/budgets/{categoryId:guid}/{month}`
+## PUT `/api/budget-review/budgets/{categoryId:guid}`
 
-Set or change the category's budget for the month (FR-008a).
+Set or change the category's budget, which applies to every month (FR-008a).
 
 ```json
 { "amount": "1600.00" }
 ```
 
-- 200 `{ "categoryId": "guid", "month": "2026-11", "amount": "1600.00" }`.
-- 400 `amount` per the budget amount rules; 400 `month` invalid; 404 category not the owner's.
+- 200 `{ "categoryId": "guid", "amount": "1600.00" }`.
+- 400 `amount` per the budget amount rules; 404 category not the owner's.
 - Unallocated has no id, so a budget for it cannot be addressed; `unallocated` in the path is 404 (FR-020).
 
-## DELETE `/api/budget-review/budgets/{categoryId:guid}/{month}`
+## DELETE `/api/budget-review/budgets/{categoryId:guid}`
 
-Clear the budget. 204 whether or not one existed; 400 `month`; 404 category not the owner's.
+Clear the budget. 204 whether or not one existed; 404 category not the owner's.

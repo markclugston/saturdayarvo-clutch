@@ -1,6 +1,7 @@
 using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Assets;
 using Clutch.API.Domain.Audit;
+using Clutch.API.Domain.Budget;
 using Clutch.API.Domain.Categories;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Mortgages;
@@ -21,6 +22,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AvailableBalance> AccountAvailableBalances => Set<AvailableBalance>();
 
     public DbSet<CategoryNode> CategoryNodes => Set<CategoryNode>();
+
+    public DbSet<CategoryBudget> CategoryBudgets => Set<CategoryBudget>();
 
     public DbSet<ImportLimitSettings> ImportLimitSettings => Set<ImportLimitSettings>();
 
@@ -587,6 +590,34 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithMany()
                 .HasForeignKey(transaction => transaction.AccountId)
                 .OnDelete(DeleteBehavior.Restrict);
+            // Null is Unallocated: deleting a category leaves its transactions unallocated.
+            entity.HasOne<CategoryNode>()
+                .WithMany()
+                .HasForeignKey(transaction => transaction.CategoryNodeId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(transaction => transaction.CategoryNodeId)
+                .HasDatabaseName("IX_Transactions_CategoryNodeId");
+        });
+
+        builder.Entity<CategoryBudget>(entity =>
+        {
+            entity.ToTable("CategoryBudgets", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_CategoryBudgets_NonNegativeAmount",
+                    "[Amount] >= 0");
+            });
+            entity.HasKey(budget => budget.Id);
+            entity.Property(budget => budget.Amount)
+                .HasPrecision(19, 4);
+            entity.Property(budget => budget.UpdatedAtUtc)
+                .HasColumnType("datetimeoffset");
+            entity.HasOne<CategoryNode>()
+                .WithMany()
+                .HasForeignKey(budget => budget.CategoryNodeId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(budget => budget.CategoryNodeId)
+                .IsUnique();
         });
 
         builder.Entity<ImportReview>(entity =>

@@ -12,7 +12,7 @@
 
 ### Session 2026-12-12
 
-- Q: No budget amounts exist today; where does the summary's budget come from? → A: This feature lets users set a monthly budget per category (FR-008, FR-008a, FR-008b).
+- Q: No budget amounts exist today; where does the summary's budget come from? → A: This feature lets users set one monthly budget per category, applying to every month (FR-008, FR-008a, FR-008b).
 - Q: How do incoming transactions count toward totals? → A: Only outgoing transactions are tracked; incoming ones are excluded (FR-006).
 - Q: How does the existing group/category tree map to category and subcategory? → A: Groups and categories are the same thing: the top-level node is the category, and review drills down the hierarchy until there are no more subcategories (FR-010, FR-012).
 - Q: Should the outgoing side of a transfer between the user's own accounts count as spending? → A: Yes, it counts like any other outgoing transaction; users allocate it as they choose (FR-006). Transfer handling is out of scope.
@@ -41,7 +41,7 @@ The user selects the Budget button in the left navigation to open Budget Review,
 
 ### User Story 2 - Inspect A Category (Priority: P1)
 
-The user selects a category and sees its detail view: category information, a summary (total spend, transaction count, budget and variance), a subcategory breakdown, then the transactions that make up the total. The user can set the month's budget for the category there. Selecting a subcategory makes it the reviewed category, down as many levels as the tree has, and the context reads "Category > Subcategory > …".
+The user selects a category and sees its detail view: category information, a summary (total spend, transaction count, budget and variance), a subcategory breakdown, then the transactions that make up the total. The user can set the category's monthly budget there. Selecting a subcategory makes it the reviewed category, down as many levels as the tree has, and the context reads "Category > Subcategory > …".
 
 ![Category detail mockup](references/category-detail-mockup.webp)
 
@@ -56,7 +56,7 @@ The user selects a category and sees its detail view: category information, a su
 3. **Given** any transaction in the list, **When** it is displayed, **Then** its date, description, amount and current allocation are visible.
 4. **Given** a category with no subcategories, **When** the user selects it, **Then** no breakdown is shown and the transaction list follows the summary.
 5. **Given** Food > Groceries has subcategory Supermarket, **When** the user selects Supermarket in the Groceries breakdown, **Then** the context shows "Food > Groceries > Supermarket" and the user can return to Groceries or Food from the path.
-6. **Given** Groceries with no budget for November 2026, **When** the user sets its budget to $1,600.00, **Then** the summary shows budget $1,600.00 and variance $167.80 against spend of $1,432.20, without leaving the view; October 2026 still shows no budget.
+6. **Given** Groceries with no budget for November 2026, **When** the user sets its budget to $1,600.00, **Then** the summary shows budget $1,600.00, remaining $167.80 and variance -$167.80 (under budget) against spend of $1,432.20, without leaving the view; October 2026 still shows no budget.
 7. **Given** an incoming transaction allocated to Groceries in the month, **When** the user reviews Groceries, **Then** it is not in the list, the count or the total.
 
 ---
@@ -122,9 +122,9 @@ The user selects several transactions in the list and applies one category or su
 - Selecting a destination with nothing selected for bulk allocation → the apply action is unavailable.
 - A category deleted while it holds budgets → its budgets are removed with it.
 - A budget entry that is not a valid currency amount, or is negative → refused in the UI and on the server, naming the field and why.
-- A budget of $0.00 → a budget is set; variance is minus the total spend.
+- A budget of $0.00 → a budget is set; remaining is minus the total spend and variance is the total spend (over budget).
 - A transfer between the user's own accounts → its outgoing side is counted as spend wherever it is allocated (Unallocated until the user allocates it); its incoming side is excluded.
-- A month whose category has spend but no budget → summary shows "No Budget Set" and no variance.
+- A month whose category has spend but no budget → summary shows 0% of budget and no variance.
 
 ## Requirements *(mandatory)*
 
@@ -133,19 +133,19 @@ The user selects several transactions in the list and applies one category or su
 - **FR-000**: Budget Review MUST be its own page, opened from a "Budget" button in the left navigation placed between the Dashboard and Accounts buttons; while it is open, Budget MUST show as the current page.
 - **FR-001**: System MUST provide a Budget Review experience scoped to one selected month, with the selected month always visible.
 - **FR-002**: Users MUST be able to move to the previous and next month; changing month MUST refresh every category total, subcategory total, transaction count, summary and transaction list to that month.
-- **FR-003**: Budget Review MUST open on the current month by default.
+- **FR-003**: Budget Review MUST open on the last complete month by default, as the dashboards do, and MUST NOT show the current month, which has not ended (user feedback 2026-12-12).
 - **FR-004**: The category overview MUST list every top-level category of the user, plus Unallocated, each with its name and its total for the selected month, including categories with a $0.00 total.
 - **FR-005**: A subcategory's total MUST contribute to its parent's total at every level; a category's total MUST equal its own directly allocated transactions plus all of its subcategories' totals.
 - **FR-006**: Budget Review MUST track outgoing transactions only. A category or subcategory total MUST be the sum of the outgoing transactions allocated to it or to any subcategory below it whose transaction date falls in the selected month. Incoming transactions MUST NOT appear in any total, count or transaction list in Budget Review. The outgoing side of a transfer between the user's own accounts (for example a credit-card repayment) counts like any other outgoing transaction.
-- **FR-007**: Selecting a category MUST open its detail view showing category information (its name and its path in the hierarchy), a summary, the subcategory breakdown when it has subcategories, and the transaction list, in that order.
-- **FR-008**: The summary MUST show, for the selected category or subcategory and month: total spend, number of transactions, budget allocation and variance against budget (budget allocation minus total spend). When no budget is set for that category and month, the summary MUST show that no budget is set and show no variance. Unallocated's summary MUST show total spend and number of transactions only, with no budget and no variance.
-- **FR-008a**: Users MUST be able to set, change and clear a budget amount for any of their own categories or subcategories (not Unallocated) for the selected month from its detail view, without leaving the review. The amount MUST be a currency amount of zero or more, entered with the established currency entry control.
+- **FR-007**: Selecting a category MUST open its detail view headed by the category's name, with its path in the hierarchy beneath, then one group holding a summary, the subcategory breakdown when it has subcategories, and the transaction list, in that order.
+- **FR-008**: The summary MUST follow the format of the category detail mockup: Total Spent (with the change from the month before), Budgeted, Remaining (budget minus total spend) and Variance (total spend minus budget, with the percentage under or over budget) over a bar showing the percentage of budget used. When no budget is set the summary MUST show 0% of budget, with no remaining or variance. Unallocated shows the same summary with no budget control. The number of transactions is shown under the Transactions heading.
+- **FR-008a**: Users MUST be able to set, change and clear a budget amount for any of their own categories or subcategories (not Unallocated) from its detail view; the one amount applies to every month, past and future, without leaving the review. The amount MUST be a currency amount of zero or more, entered with the established currency entry control.
 - **FR-008b**: Changing a budget MUST update the summary's budget and variance immediately; a refused change MUST leave the previous budget and show an error naming the field and why.
 - **FR-009**: The subcategory breakdown MUST list each direct subcategory with its total for the month, and an entry for transactions allocated directly to the category itself when there are any. That entry MUST show only their total and MUST NOT be selectable; those transactions appear in the category's own transaction list.
 - **FR-010**: Selecting a subcategory in the breakdown MUST make it the reviewed category: its detail view shows its own summary, its breakdown when it has subcategories, and its transactions, with the context showing the full path (for example "Food > Groceries > Supermarket"). Users MUST be able to return to any level of the path.
 - **FR-011**: The review context MUST always show which category is being reviewed, its full path from the top-level category, and the selected month.
 - **FR-012**: The hierarchy reviewed MUST be the user's existing category tree, with groups and categories treated alike: a top-level node is a category, and each node under it is a subcategory, to any depth, until a node has no subcategories.
-- **FR-013**: The transaction list MUST show, for each outgoing transaction allocated to the current category or any subcategory below it in the month, its date, description, amount and current allocation (its category path).
+- **FR-013**: The transaction list MUST show, for each outgoing transaction allocated to the current category itself in the month (a subcategory's are listed under the subcategory), its date, description, amount and current allocation (its category path).
 - **FR-014**: Users MUST be able to change a transaction's allocation from the list to any category, any subcategory, or Unallocated, without leaving the current review context.
 - **FR-015**: Users MUST be able to select several transactions in the list and apply one category, subcategory or Unallocated to all of them in a single action; a bulk allocation MUST apply to all of them or none.
 - **FR-016**: After any allocation change, the source and destination category and subcategory totals, transaction counts, category summaries and the overview MUST show the new values without the user leaving or reloading the review.
@@ -164,7 +164,7 @@ The user selects several transactions in the list and applies one category or su
 - **Category / Subcategory**: the user's existing category tree nodes (groups and categories alike); a top-level node is a category, every node below is a subcategory, and totals roll up through every level.
 - **Unallocated**: a fixed, system-provided category meaning "no allocation"; not a node the user manages.
 - **Monthly Category Total**: derived, not stored: the total and count of outgoing transactions in a category and its subcategories in one month.
-- **Category Budget**: the amount the user plans to spend in one category in one month; at most one per category per month; never for Unallocated; owned by the user; set, changed and cleared in Budget Review.
+- **Category Budget**: the amount the user plans to spend in one category each month; at most one per category; never for Unallocated; owned by the user; set, changed and cleared in Budget Review.
 
 ### Constitution Scope
 
@@ -207,9 +207,9 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - Concurrent reallocation of the same transaction: last change wins; no edit leases (code-map default). The version check pattern applies if plan finds it needed.
 - The transaction list follows the list standard (`clutch-ui-style` §12, reference `AssetsPage.tsx`) and cards follow the card standard; mockups illustrate content, not styling, which comes from the style guide.
 - The mockup's Categories list with totals in the left navigation is illustrative only: the category overview sits inside the Budget Review page, and the left navigation gains only the Budget button (FR-000).
-- Mockup elements the description does not ask for are not specified: merchant logos, the Edit Category and "…" buttons, the comparison with last month, Remaining and percentage-of-budget figures, search, filter and sort controls, Recent Categories in the picker, the category description text and icons. The picker must offer every category, subcategory and Unallocated; how is a plan decision.
+- Mockup elements the description does not ask for are not specified: merchant logos, the Edit Category and "…" buttons, search, filter and sort controls, Recent Categories in the picker, the category description text and icons. The picker must offer every category, subcategory and Unallocated; how is a plan decision.
 - Months are calendar months by transaction date, across all of the user's accounts.
-- A budget applies to the one month it is set for; it does not carry forward to later months and is not copied from earlier ones.
+- A category has one budget, which applies to every month; changing it changes every month's figures (user decision 2026-12-12).
 - A category's budget is its own amount: subcategory budgets do not add up into a parent's budget, and a parent's budget does not divide among its subcategories. Variance compares each category's own budget with its total spend, which includes its subcategories.
 - Budget changes made in Budget Review are audited like allocation changes; allocations cleared and budgets removed by deleting a category on the Categories page are not audited by this feature.
 - Amounts display in the existing currency format (`src/clutch-web/src/lib/formatCurrencyAmount.ts`), with $ and no currency code (FR-024).

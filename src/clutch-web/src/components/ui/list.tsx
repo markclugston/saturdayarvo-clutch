@@ -48,16 +48,18 @@ type ListCardProps = {
   /** Added to the wrapper holding the card, for a card that must fill its grid cell. */
   trackClassName?: string
   'aria-labelledby'?: string
+  /** A list inside another card, which already pads it. */
+  nested?: boolean
 }
 
 /** A list's card: it stops at the top of the content panel while the page's scroll moves its rows. */
-export function ListCard({ label, children, title, end, empty, className, trackClassName, ...card }: ListCardProps) {
+export function ListCard({ label, children, title, end, empty, className, trackClassName, nested, ...card }: ListCardProps) {
   const { trackRef, listRef, spacerRef } = usePinnedList()
   const hasEnd = Boolean(end)
 
   return (
     <div className={cn('min-w-0 [overflow-anchor:none]', trackClassName)} ref={trackRef}>
-      <Card {...card} className={cn('sticky top-0 min-w-0', Boolean(title) && 'space-y-3', className)}>
+      <Card {...card} className={cn('sticky top-0 min-w-0', Boolean(title) && 'space-y-3', nested && 'p-0 xl:p-0', className)}>
         {title}
         {empty ?? (
           // The extra room keeps the focus ring of what follows the rows from being clipped.

@@ -1,0 +1,247 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '@/components/ui/toast'
+import { apiRequest } from '@/lib/api/client'
+import type { BudgetReview } from '@/lib/api/schemas'
+import { renderWithQueryClient } from '@/test/renderWithQueryClient'
+import { BudgetPage } from './BudgetPage'
+import { addMonths, lastCompleteMonth, monthLabel } from './months'
+import { sampleSummary, sampleTransactions } from './testSupport'
+
+vi.mock('@/lib/api/client', async (importActual) => ({
+  ...await importActual<typeof import('@/lib/api/client')>(),
+  apiRequest: vi.fn(),
+}))
+
+// The page opens on the last complete month: the current month is still open.
+const THIS_MONTH = lastCompleteMonth(new Date())
+
+function summaryFor(month: string, overrides: Partial<BudgetReview> = {}): BudgetReview {
+  return { ...sampleSummary, month, ...overrides }
+}
+
+function mockApi(onSummary: (month: string) => BudgetReview = (month) => summaryFor(month)) {
+  vi.mocked(apiRequest).mockImplementation(async (path: string, _schema: unknown, init?: RequestInit) => {
+    if (path.startsWith('/api/budget-review/transactions')) {
+      const category = new URL(path, 'http://localhost').searchParams.get('category')
+      return {
+        items: category === 'unallocated'
+          ? [{ ...sampleTransactions[0]!, id: 'u1', description: 'LOOSE CHANGE', categoryId: null }]
+          : sampleTransactions.map((item) => ({ ...item, categoryId: category })),
+      } as never
+    }
+    if (path === '/api/budget-review/allocations') {
+      return { changed: 1, unchanged: 0 } as never
+    }
+    if (init?.method) {
+      return undefined as never
+    }
+    return onSummary(new URL(path, 'http://localhost').searchParams.get('month') ?? '') as never
+  })
+}
+
+function renderPage() {
+  return renderWithQueryClient(<ToastProvider><BudgetPage /></ToastProvider>)
+}
+
+describe('BudgetPage', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('opens on the current month with every top-level category and Unallocated, with a Total footer', async () => {
+    mockApi()
+    renderPage()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading Budget…')
+    expect(await screen.findByRole('button', { name: 'Review Food' })).toBeInTheDocument()
+    expect(vi.mocked(apiRequest).mock.calls[0]?.[0]).toBe(`/api/budget-review?month=${THIS_MONTH}`)
+    expect(screen.getByRole('heading', { level: 1, name: 'Budget' })).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Category Overview' })
+    const rows = within(table).getAllByRole('row').map((row) => row.textContent)
+    expect(rows[1]).toContain('Food')
+    expect(rows[1]).toContain('$135.50')
+    expect(rows[2]).toContain('Home')
+    expect(rows[2]).toContain('$0.00')
+    expect(rows[3]).toContain('Unallocated')
+    expect(rows[3]).toContain('$210.00')
+    expect(rows[4]).toContain('Total')
+    expect(rows[4]).toContain('$345.50')
+  })
+
+  it('fetches the new month on change and shows progress instead of the previous month\'s figures', async () => {
+    mockApi()
+    renderPage()
+    await screen.findByRole('button', { name: 'Review Food' })
+    const next = summaryFor(addMonths(THIS_MONTH, -1), { unallocated: { total: '5.00', count: 1 } })
+    let release: (value: BudgetReview) => void = () => {}
+    const original = vi.mocked(apiRequest).getMockImplementation()!
+    vi.mocked(apiRequest).mockImplementation(async (path, schema, init) =>
+      String(path).includes('month=') && !String(path).includes('transactions') && !String(path).includes(THIS_MONTH)
+        ? await new Promise<BudgetReview>((resolve) => { release = resolve }) as never
+        : original(path, schema, init))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Previous Month' }))
+
+    expect(screen.queryByRole('button', { name: 'Review Food' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading Budget…')
+    release({ ...next, month: addMonths(THIS_MONTH, -1) })
+    expect(await screen.findByText('$5.00')).toBeInTheDocument()
+    expect(vi.mocked(apiRequest).mock.calls.some(([path]) => String(path).includes('month=') && !String(path).includes(THIS_MONTH))).toBe(true)
+  })
+
+  it('opens on the last complete month and cannot move into the current one', async () => {
+    mockApi()
+    renderPage()
+    await screen.findByRole('button', { name: 'Review Food' })
+
+    expect(screen.getByRole('button', { name: 'Next Month' })).toBeDisabled()
+    expect(screen.getByTestId('budget-month')).toHaveTextContent(monthLabel(THIS_MONTH))
+  })
+
+  it('names a failed load and retries it', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new Error('down'))
+    mockApi()
+    renderPage()
+
+    expect(await screen.findByText('Unable to load the Budget. Please try again.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('button', { name: 'Review Food' })).toBeInTheDocument()
+  })
+
+  it('drills down in order, and a breadcrumb part returns to its level', async () => {
+    mockApi()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Food' }))
+
+    const detail = await screen.findByTestId('budget-detail')
+    expect(within(detail).getByRole('navigation', { name: 'Category Path' })).toHaveTextContent('Budget')
+    // Path, then one group of summary, breakdown, transactions: in that order (FR-007).
+    const positions = [
+      within(detail).getByRole('navigation', { name: 'Category Path' }),
+      within(detail).getByTestId('budget-total-spend'),
+      within(detail).getByRole('table', { name: 'Subcategory Breakdown' }),
+      within(detail).getByRole('heading', { level: 2, name: 'Transactions' }),
+    ]
+    positions.slice(1).forEach((node, index) => {
+      expect(positions[index]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+    const group = within(detail).getByTestId('budget-group')
+    positions.slice(1).forEach((node) => expect(group).toContainElement(node))
+    expect(screen.getByRole('heading', { level: 1, name: 'Food' })).toBeInTheDocument()
+    // The parent's own spend leads the breakdown and cannot be opened.
+    const breakdown = screen.getByRole('table', { name: 'Subcategory Breakdown' })
+    expect(within(breakdown).getByText('Food (Direct)')).toBeInTheDocument()
+    expect(within(breakdown).queryByRole('button', { name: 'Review Food (Direct)' })).not.toBeInTheDocument()
+
+    await userEvent.click(within(breakdown).getByRole('button', { name: 'Review Groceries' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Produce' }))
+    const path = screen.getByRole('navigation', { name: 'Category Path' })
+    expect(path).toHaveTextContent('Budget')
+    expect(path).toHaveTextContent('Food')
+    expect(path).toHaveTextContent('Groceries')
+    expect(within(path).getByText('Produce')).toHaveAttribute('aria-current', 'page')
+
+    await userEvent.click(within(path).getByRole('button', { name: 'Food' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Food' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Category Path' })).getByRole('button', { name: 'Budget' }))
+    expect(await screen.findByRole('table', { name: 'Category Overview' })).toBeInTheDocument()
+  })
+
+  it('reaches the whole Unallocated detail with no breakdown and no budget controls', async () => {
+    mockApi()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Unallocated' }))
+
+    expect(await screen.findByText('LOOSE CHANGE')).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Subcategory Breakdown' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set Budget' })).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('budget-total-spend')).getByText('$210.00')).toBeInTheDocument()
+  })
+
+  it('moves one transaction to another category and refetches the month', async () => {
+    mockApi()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Unallocated' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Category For LOOSE CHANGE: Unallocated' }))
+
+    const dialog = await screen.findByRole('listbox', { name: 'Categories' }).then((list) => list.parentElement as HTMLElement)
+    const callsBefore = vi.mocked(apiRequest).mock.calls.length
+    await userEvent.click(within(dialog).getByRole('option', { name: 'Produce' }))
+
+    expect(await screen.findByText('Moved 1 transaction to Produce')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/api/budget-review/allocations',
+      expect.anything(),
+      { method: 'PUT', body: JSON.stringify({ transactionIds: ['u1'], categoryId: 'produce' }) },
+    )
+    const refetched = vi.mocked(apiRequest).mock.calls.slice(callsBefore).map(([path]) => String(path))
+    expect(refetched.some((path) => path.startsWith('/api/budget-review?month='))).toBe(true)
+    expect(refetched.some((path) => path.startsWith('/api/budget-review/transactions'))).toBe(true)
+  })
+
+  it('clears the selection when the category changes', async () => {
+    mockApi()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Food' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' }))
+    expect(screen.getByText('1 Selected')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Review Groceries' }))
+
+    expect(await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })).not.toBeChecked()
+    expect(screen.queryByText('1 Selected')).not.toBeInTheDocument()
+  })
+
+  it('does not bring the selection back on returning to the category', async () => {
+    mockApi()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Food' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' }))
+
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Category Path' })).getByRole('button', { name: 'Budget' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Food' }))
+
+    expect(await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })).not.toBeChecked()
+  })
+
+  it('confirms a move whose row leaves the list before the month has refetched', async () => {
+    mockApi()
+    const original = vi.mocked(apiRequest).getMockImplementation()!
+    let moved = false
+    let release: () => void = () => {}
+    vi.mocked(apiRequest).mockImplementation(async (path, schema, init) => {
+      if (String(path) === '/api/budget-review/allocations') {
+        moved = true
+      } else if (moved && String(path).startsWith('/api/budget-review/transactions')) {
+        return { items: [] } as never
+      } else if (moved) {
+        await new Promise<void>((resolve) => { release = resolve })
+      }
+      return original(path, schema, init)
+    })
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Unallocated' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Category For LOOSE CHANGE: Unallocated' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Produce' }))
+    await vi.waitFor(() => expect(screen.queryByText('LOOSE CHANGE')).not.toBeInTheDocument())
+
+    release()
+
+    expect(await screen.findByText('Moved 1 transaction to Produce')).toBeInTheDocument()
+  })
+
+  it('clears the selection when the month changes', async () => {
+    mockApi()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Food' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Previous Month' }))
+
+    expect(await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })).not.toBeChecked()
+  })
+})

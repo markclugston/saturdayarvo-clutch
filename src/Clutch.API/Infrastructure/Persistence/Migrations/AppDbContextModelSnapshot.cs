@@ -390,6 +390,33 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Clutch.API.Domain.Budget.CategoryBudget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<Guid>("CategoryNodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryNodeId")
+                        .IsUnique();
+
+                    b.ToTable("CategoryBudgets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CategoryBudgets_NonNegativeAmount", "[Amount] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Clutch.API.Domain.Categories.CategoryNode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -672,6 +699,9 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<Guid?>("CategoryNodeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -693,6 +723,9 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasColumnType("date");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoryNodeId")
+                        .HasDatabaseName("IX_Transactions_CategoryNodeId");
 
                     b.HasIndex("AccountId", "TransactionDate", "Sequence")
                         .IsUnique();
@@ -1135,6 +1168,15 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Clutch.API.Domain.Budget.CategoryBudget", b =>
+                {
+                    b.HasOne("Clutch.API.Domain.Categories.CategoryNode", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryNodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Clutch.API.Domain.Categories.CategoryNode", b =>
                 {
                     b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
@@ -1191,6 +1233,11 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Clutch.API.Domain.Categories.CategoryNode", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryNodeId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Clutch.API.Infrastructure.Persistence.Entities.ImportRateWindow", b =>
