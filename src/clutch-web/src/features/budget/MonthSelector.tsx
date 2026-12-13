@@ -11,14 +11,17 @@ type MonthSelectorProps = {
   onChange: (month: string) => void
 }
 
-/** Steps through months, one at a time, around the month's name (FR-001, FR-002). */
+/**
+ * Steps through months, one at a time, around the month's name. The left arrow goes to the later month
+ * and the right arrow to the earlier one (073 FR-001, FR-002).
+ */
 export function MonthSelector({ month, latest, onChange }: MonthSelectorProps) {
   return (
     <div className="flex items-center gap-2" role="group" aria-label="Month">
       <Button
-        aria-label="Previous Month"
-        disabled={month <= EARLIEST}
-        onClick={() => onChange(addMonths(month, -1))}
+        aria-label="Next Month"
+        disabled={month >= latest}
+        onClick={() => onChange(addMonths(month, 1))}
         size="icon"
         type="button"
         variant="tertiary"
@@ -29,9 +32,9 @@ export function MonthSelector({ month, latest, onChange }: MonthSelectorProps) {
         {monthLabel(month)}
       </p>
       <Button
-        aria-label="Next Month"
-        disabled={month >= latest}
-        onClick={() => onChange(addMonths(month, 1))}
+        aria-label="Previous Month"
+        disabled={month <= EARLIEST}
+        onClick={() => onChange(addMonths(month, -1))}
         size="icon"
         type="button"
         variant="tertiary"

@@ -136,12 +136,54 @@ test('lists the month\'s categories and Unallocated with totals, and the navigat
 test('changes month and shows that month\'s figures only', async ({ page }) => {
   await openBudget(page)
 
-  await page.getByRole('button', { name: 'Previous Month' }).click()
+  // By position: the left arrow goes to the later month, the right arrow to the earlier one (073).
+  const arrows = page.getByRole('group', { name: 'Month' }).getByRole('button')
+  const left = arrows.first()
+  const right = arrows.last()
+  await expect(left).toHaveAccessibleName('Next Month')
+  await expect(right).toHaveAccessibleName('Previous Month')
+  await expect(left).toBeDisabled()
+
+  await right.click()
 
   await expect(page.getByTestId('budget-month')).toHaveText('October 2026')
   await expect(overview(page).getByRole('row', { name: /Food/ })).toContainText('$0.00')
-  await page.getByRole('button', { name: 'Next Month' }).click()
+  await left.click()
+  await expect(page.getByTestId('budget-month')).toHaveText('November 2026')
   await expect(overview(page).getByRole('row', { name: /Food/ })).toContainText('$88.90')
+  await expect(left).toBeDisabled()
+})
+
+test('puts the breadcrumb under the heading at the Accounts description\'s gap', async ({ page }) => {
+  await openBudget(page)
+  const heading = page.getByRole('heading', { level: 1, name: 'Budget' })
+  const bottomOf = async (target: Locator) => {
+    const box = await target.boundingBox()
+    return box!.y + box!.height
+  }
+  // Where the text's line box starts: a breadcrumb link's pressable box is taller than its line.
+  const lineTop = (target: Locator) => target.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.top + box.height / 2 - parseFloat(getComputedStyle(element).lineHeight) / 2
+  })
+
+  await page.getByRole('button', { name: 'Review Food' }).click()
+  const link = page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Budget' })
+  await expect(page.getByRole('row', { name: /LUNCH/ })).toBeVisible()
+  const textTop = await lineTop(link)
+  const gap = textTop - await bottomOf(heading)
+  // The cards follow the breadcrumb's text line (20px) at the page's usual block gap.
+  const contentGap = (await page.getByTestId('budget-detail').boundingBox())!.y - (textTop + 20)
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(40)
+  expect(contentGap).toBeCloseTo(16, 0)
+
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts', exact: true }).click()
+  const description = page.getByText('Each account keeps its own transactions.')
+  await expect(description).toBeVisible()
+  const accountsGap = (await description.boundingBox())!.y
+    - await bottomOf(page.getByRole('heading', { level: 1, name: 'Your Accounts' }))
+
+  expect(gap).toBeCloseTo(accountsGap, 0)
 })
 
 test('drills down three levels in three selections and returns by breadcrumb', async ({ page }) => {

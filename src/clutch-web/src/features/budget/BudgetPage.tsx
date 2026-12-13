@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { ListLoadError, ListLoading } from '@/components/ui/list'
 import { PageHeading } from '@/components/ui/page-heading'
 import { useBudgetReview } from './api'
-import { findCategory, overviewRows, UNALLOCATED } from './budgetTree'
+import { categoryPath, findCategory, overviewRows, UNALLOCATED } from './budgetTree'
 import { CategoryDetail } from './CategoryDetail'
 import { CategoryOverviewCard } from './CategoryOverviewCard'
+import { CategoryPath } from './CategoryPath'
 import { MonthSelector } from './MonthSelector'
 import { lastCompleteMonth } from './months'
 
@@ -20,9 +21,9 @@ export function BudgetPage() {
     && (categoryKey === UNALLOCATED || findCategory(summary, categoryKey))
     ? categoryKey
     : null
-  const heading = open === null || !summary
-    ? 'Budget'
-    : open === UNALLOCATED ? 'Unallocated' : findCategory(summary, open)?.name ?? 'Budget'
+  const path = !summary || open === null
+    ? null
+    : open === UNALLOCATED ? [{ id: UNALLOCATED, name: 'Unallocated' }] : categoryPath(summary, open)
 
   // The selection belongs to one month and category, so changing either clears it (Story 5).
   function openCategory(key: string | null) {
@@ -32,8 +33,11 @@ export function BudgetPage() {
 
   return (
     <section aria-label="Budget" className="space-y-4" data-testid="budget-page">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeading>{heading}</PageHeading>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <PageHeading>Budget</PageHeading>
+          {path && <CategoryPath onSelect={openCategory} path={path} />}
+        </div>
         <MonthSelector
           latest={lastCompleteMonth(new Date())}
           month={month}

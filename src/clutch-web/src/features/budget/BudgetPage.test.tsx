@@ -117,10 +117,9 @@ describe('BudgetPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Review Food' }))
 
     const detail = await screen.findByTestId('budget-detail')
-    expect(within(detail).getByRole('navigation', { name: 'Category Path' })).toHaveTextContent('Budget')
     // Path, then one group of summary, breakdown, transactions: in that order (FR-007).
     const positions = [
-      within(detail).getByRole('navigation', { name: 'Category Path' }),
+      screen.getByRole('navigation', { name: 'Category Path' }),
       within(detail).getByTestId('budget-total-spend'),
       within(detail).getByRole('table', { name: 'Subcategory Breakdown' }),
       within(detail).getByRole('heading', { level: 2, name: 'Transactions' }),
@@ -130,7 +129,6 @@ describe('BudgetPage', () => {
     })
     const group = within(detail).getByTestId('budget-group')
     positions.slice(1).forEach((node) => expect(group).toContainElement(node))
-    expect(screen.getByRole('heading', { level: 1, name: 'Food' })).toBeInTheDocument()
     // The parent's own spend leads the breakdown and cannot be opened.
     const breakdown = screen.getByRole('table', { name: 'Subcategory Breakdown' })
     expect(within(breakdown).getByText('Food (Direct)')).toBeInTheDocument()
@@ -145,7 +143,7 @@ describe('BudgetPage', () => {
     expect(within(path).getByText('Produce')).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(within(path).getByRole('button', { name: 'Food' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'Food' })).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Subcategory Breakdown' })).toHaveTextContent('Food (Direct)')
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Category Path' })).getByRole('button', { name: 'Budget' }))
     expect(await screen.findByRole('table', { name: 'Category Overview' })).toBeInTheDocument()
   })
@@ -243,5 +241,45 @@ describe('BudgetPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Previous Month' }))
 
     expect(await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })).not.toBeChecked()
+  })
+
+  it('keeps the heading "Budget" on every view and after a month change (073 FR-005)', async () => {
+    mockApi()
+    renderPage()
+    const heading = () => screen.getByRole('heading', { level: 1 })
+    await screen.findByRole('button', { name: 'Review Food' })
+    expect(heading()).toHaveTextContent(/^Budget$/)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Review Food' }))
+    await screen.findByTestId('budget-detail')
+    expect(heading()).toHaveTextContent(/^Budget$/)
+    await userEvent.click(screen.getByRole('button', { name: 'Review Groceries' }))
+    await screen.findByTestId('budget-detail')
+    expect(heading()).toHaveTextContent(/^Budget$/)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Previous Month' }))
+    await screen.findByTestId('budget-detail')
+    expect(heading()).toHaveTextContent(/^Budget$/)
+
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Category Path' })).getByRole('button', { name: 'Budget' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Unallocated' }))
+    await screen.findByTestId('budget-detail')
+    expect(heading()).toHaveTextContent(/^Budget$/)
+  })
+
+  it('puts the Category Path on the line under the heading, and none on the overview (073 FR-006)', async () => {
+    mockApi()
+    renderPage()
+    await screen.findByRole('button', { name: 'Review Food' })
+    expect(screen.queryByRole('navigation', { name: 'Category Path' })).not.toBeInTheDocument()
+
+    for (const [open, current] of [['Review Food', 'Food'], ['Review Unallocated', 'Unallocated']] as const) {
+      await userEvent.click(await screen.findByRole('button', { name: open }))
+      await screen.findByTestId('budget-detail')
+      const path = screen.getByRole('navigation', { name: 'Category Path' })
+      expect(screen.getByRole('heading', { level: 1 }).nextElementSibling).toBe(path)
+      expect(within(path).getByText(current)).toHaveAttribute('aria-current', 'page')
+      await userEvent.click(within(path).getByRole('button', { name: 'Budget' }))
+    }
   })
 })

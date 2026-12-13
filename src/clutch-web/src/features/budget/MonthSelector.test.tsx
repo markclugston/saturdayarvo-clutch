@@ -1,17 +1,25 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { MonthSelector } from './MonthSelector'
 import { addMonths, lastCompleteMonth, monthLabel, monthOf } from './months'
 
+// The arrows by position, left then right, so a swapped pair cannot pass on names alone.
+function arrows() {
+  const [left, right] = within(screen.getByRole('group', { name: 'Month' })).getAllByRole('button')
+  return { left: left!, right: right! }
+}
+
 describe('MonthSelector', () => {
-  it('shows the month by name and steps to the previous and next month', async () => {
+  it('steps back in time with the right arrow and forward with the left arrow', async () => {
     const onChange = vi.fn()
     render(<MonthSelector latest="2026-12" month="2026-11" onChange={onChange} />)
 
     expect(screen.getByText('November 2026')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Previous Month' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Next Month' }))
+    expect(arrows().left).toHaveAccessibleName('Next Month')
+    expect(arrows().right).toHaveAccessibleName('Previous Month')
+    await userEvent.click(arrows().right)
+    await userEvent.click(arrows().left)
 
     expect(onChange).toHaveBeenNthCalledWith(1, '2026-10')
     expect(onChange).toHaveBeenNthCalledWith(2, '2026-12')
@@ -21,16 +29,18 @@ describe('MonthSelector', () => {
     const onChange = vi.fn()
     render(<MonthSelector latest="2026-12" month="2026-01" onChange={onChange} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Previous Month' }))
+    await userEvent.click(arrows().right)
 
     expect(onChange).toHaveBeenCalledWith('2025-12')
   })
 
-  it('stops at the first month the server accepts and at the last complete month', () => {
+  it('stops the right arrow at the first month and the left arrow at the last complete month', () => {
     const { rerender } = render(<MonthSelector latest="2026-12" month="0001-01" onChange={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Previous Month' })).toBeDisabled()
+    expect(arrows().right).toBeDisabled()
+    expect(arrows().left).toBeEnabled()
     rerender(<MonthSelector latest="2026-12" month="2026-12" onChange={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Next Month' })).toBeDisabled()
+    expect(arrows().left).toBeDisabled()
+    expect(arrows().right).toBeEnabled()
   })
 })
 
