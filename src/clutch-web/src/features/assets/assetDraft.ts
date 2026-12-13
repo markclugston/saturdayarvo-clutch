@@ -4,12 +4,13 @@ import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { nameKey } from '@/lib/nameKey'
 import { trimLikeServer } from '@/lib/serverText'
 import {
-  AssetValueSchema, type AssetDetail, type AssetInput, type CashFlowRulesInput, type Currency,
+  AssetValueSchema, type AssetDetail, type AssetInput, type CashFlowRulesInput,
 } from '@/lib/api/schemas'
 import { cashFlowRuleErrors } from './assetCashFlowRules'
 
 const MAX_NAME = 100
 const MAX_DESCRIPTION = 500
+const DECIMAL_PLACES = 2
 
 export type ValuationDraft = {
   key: string
@@ -25,18 +26,14 @@ export type AccountDraft = { key: string; accountId: string; descriptions: strin
 export type AssetDraft = {
   name: string
   description: string
-  /** '' until a currency is chosen. */
-  currencyCode: string
   valuations: ValuationDraft[]
   /** The cash flow rules. Only a change of a stored asset sends them. */
   incomeAccounts: AccountDraft[]
   expenseAccounts: AccountDraft[]
 }
 
-/** Messages keyed `name`, `description`, `currencyCode`, `valuations`, `{rowKey}.value`, `{rowKey}.date`, and by the server's names for the cash flow rule fields. */
+/** Messages keyed `name`, `description`, `valuations`, `{rowKey}.value`, `{rowKey}.date`, and by the server's names for the cash flow rule fields. */
 export type AssetDraftErrors = Record<string, string>
-
-export type CurrencyPrecision = Pick<Currency, 'code' | 'minorUnits'>
 
 let rowCounter = 0
 
@@ -53,7 +50,7 @@ export const newIncomeAccount = newExpenseAccount
 
 export function emptyAssetDraft(): AssetDraft {
   return {
-    name: '', description: '', currencyCode: '', valuations: [],
+    name: '', description: '', valuations: [],
     incomeAccounts: [], expenseAccounts: [],
   }
 }
@@ -62,7 +59,6 @@ export function assetToDraft(asset: AssetDetail): AssetDraft {
   return {
     name: asset.name,
     description: asset.description ?? '',
-    currencyCode: asset.currencyCode,
     valuations: asset.valuations.map((valuation) => ({
       key: nextKey(),
       id: valuation.id,
@@ -89,7 +85,6 @@ export function newestFirst(rows: ValuationDraft[]): ValuationDraft[] {
 export function draftsEqual(left: AssetDraft, right: AssetDraft): boolean {
   if (left.name !== right.name
     || left.description !== right.description
-    || left.currencyCode !== right.currencyCode
     || left.valuations.length !== right.valuations.length
     || rulesText(left) !== rulesText(right)) {
     return false
@@ -126,20 +121,14 @@ const DescriptionSchema = z.string()
   .trim()
   .max(MAX_DESCRIPTION, 'Enter a description of up to 500 characters')
 
-function valueSchema(currencyCode: string, minorUnits: number) {
-  return z.string()
-    .trim()
-    .regex(/^-?(\d+(\.\d*)?|\.\d+)$/, { error: 'Enter a value', abort: true })
-    .refine((text) => Number(text) >= 0, { error: 'Enter a value of 0 or more', abort: true })
-    .refine((text) => AssetValueSchema.safeParse(Number(text)).success, {
-      error: 'Enter a value up to 999,999,999,999.99', abort: true,
-    })
-    .refine((text) => decimalPlaces(text) <= minorUnits, {
-      error: minorUnits === 0
-        ? `${currencyCode} values have no decimal places`
-        : `Enter at most ${minorUnits} decimal places`,
-    })
-}
+const ValueSchema = z.string()
+  .trim()
+  .regex(/^-?(\d+(\.\d*)?|\.\d+)$/, { error: 'Enter a value', abort: true })
+  .refine((text) => Number(text) >= 0, { error: 'Enter a value of 0 or more', abort: true })
+  .refine((text) => AssetValueSchema.safeParse(Number(text)).success, {
+    error: 'Enter a value up to 999,999,999,999.99', abort: true,
+  })
+  .refine((text) => decimalPlaces(text) <= DECIMAL_PLACES, { error: 'Enter at most 2 decimal places' })
 
 function dateSchema(today: string, usedTwice: ReadonlySet<string>) {
   return z.string()
@@ -159,7 +148,6 @@ function firstError(schema: z.ZodType, value: unknown): string | undefined {
 
 export function validateAssetDraft(
   draft: AssetDraft,
-  currencies: readonly CurrencyPrecision[],
   today: string,
   /** The names of the user's other assets. */
   otherNames: readonly string[] = [],
@@ -175,10 +163,6 @@ export function validateAssetDraft(
 
   add('name', firstError(NameSchema, draft.name) ?? nameClash(draft.name, otherNames))
   add('description', firstError(DescriptionSchema, draft.description))
-  const currency = currencies.find((candidate) => candidate.code === draft.currencyCode)
-  if (!currency) {
-    add('currencyCode', 'Select a currency')
-  }
   if (draft.valuations.length === 0) {
     add('valuations', 'Add at least one valuation')
   }
@@ -190,11 +174,9 @@ export function validateAssetDraft(
   for (const row of draft.valuations) {
     (seen.has(row.date) ? usedTwice : seen).add(row.date)
   }
-  // Without a currency no value can have more than the two decimals any currency allows.
-  const value = valueSchema(draft.currencyCode, currency?.minorUnits ?? 2)
   const date = dateSchema(today, usedTwice)
   for (const row of draft.valuations) {
-    add(`${row.key}.value`, firstError(value, row.value))
+    add(`${row.key}.value`, firstError(ValueSchema, row.value))
     add(`${row.key}.date`, firstError(date, row.date))
   }
 
@@ -206,12 +188,11 @@ export function validateNewValuation(
   draft: AssetDraft,
   value: string,
   date: string,
-  currencies: readonly CurrencyPrecision[],
   today: string,
 ): { value?: string; date?: string } {
   const candidate = addValuation(draft, value, date)
   const key = candidate.valuations.at(-1)!.key
-  const errors = validateAssetDraft(candidate, currencies, today)
+  const errors = validateAssetDraft(candidate, today)
   const result: { value?: string; date?: string } = {}
   const valueError = errors[`${key}.value`]
   const dateError = errors[`${key}.date`]
@@ -248,7 +229,6 @@ export function draftToInput(draft: AssetDraft): { input: AssetInput; rowKeys: s
     input: {
       name: trimLikeServer(draft.name),
       description: description === '' ? null : description,
-      currencyCode: draft.currencyCode,
       valuations: draft.valuations.map((row) => ({
         ...(row.id ? { id: row.id } : {}),
         value: Number(row.value),
@@ -278,22 +258,17 @@ export function mapServerErrors(
 }
 
 /**
- * A value formatted in its asset's currency. Text that is not a number the currency can hold is
+ * A value formatted as dollars. Text that is not a number with at most two decimal places is
  * shown as entered, so a value is never silently rounded.
  */
-export function formatAssetValue(
-  raw: string,
-  currencyCode: string,
-  minorUnits: number,
-  locale?: string,
-): string {
+export function formatAssetValue(raw: string, locale?: string): string {
   const text = raw.trim()
   const match = /^(\d*)(?:\.(\d*))?$/.exec(text)
   const whole = match?.[1] ?? ''
   const fraction = match?.[2] ?? ''
-  if (!match || (whole === '' && fraction === '') || fraction.length > minorUnits) {
+  if (!match || (whole === '' && fraction === '') || fraction.length > DECIMAL_PLACES) {
     return raw
   }
   const amount = fraction === '' ? whole || '0' : `${whole || '0'}.${fraction}`
-  return formatCurrencyAmount(amount, currencyCode, locale)
+  return formatCurrencyAmount(amount, locale)
 }

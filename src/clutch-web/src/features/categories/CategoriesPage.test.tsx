@@ -279,7 +279,8 @@ describe('CategoriesPage', () => {
     const trigger = await screen.findByRole('button', { name: 'Delete Food' })
     await user.click(trigger)
     const cancel = await screen.findByRole('button', { name: 'Cancel' })
-    expect(cancel).toHaveFocus()
+    // The dialog moves focus after it renders.
+    await waitFor(() => expect(cancel).toHaveFocus())
 
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()

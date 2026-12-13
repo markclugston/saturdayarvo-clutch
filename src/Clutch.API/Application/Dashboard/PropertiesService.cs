@@ -12,7 +12,6 @@ public sealed record PropertiesResponse(IReadOnlyList<AssetNetPositionItem> Asse
 
 public sealed record AssetNetPositionItem(
     string Name,
-    string CurrencyCode,
     AssetLatestValuationItem? LatestValuation,
     IReadOnlyList<AssetNetPositionMonthItem> Months,
     string Debt);
@@ -46,7 +45,7 @@ public sealed class PropertiesService(
             var date = PropertiesRequest.ParseAsOf(asOf, timeProvider);
             var rows = await monthEndData.ReadAsync(ownerUserId, date, cancellationToken);
             var accounts = rows.Accounts
-                .Select(account => new CashAccount(account.Id, account.CurrencyCode))
+                .Select(account => new CashAccount(account.Id))
                 .ToList();
             var ownedAssets = dbContext.Assets
                 .AsNoTracking()
@@ -82,14 +81,13 @@ public sealed class PropertiesService(
         DateOnly date,
         CancellationToken cancellationToken)
     {
-        var currencies = ownedAccounts.ToDictionary(account => account.Id, account => account.CurrencyCode);
+        var ownedIds = ownedAccounts.Select(account => account.Id).ToHashSet();
         var linked = await ownedAssets
             .Where(asset => asset.IncomeAccounts.Any() && asset.ExpenseAccounts.Any())
             .Select(asset => new
             {
                 asset.Id,
                 asset.Name,
-                asset.CurrencyCode,
                 Income = asset.IncomeAccounts
                     .Select(entry => new { entry.AccountId, Descriptions = entry.Descriptions.Select(item => item.Description) }),
                 Expense = asset.ExpenseAccounts
@@ -98,15 +96,14 @@ public sealed class PropertiesService(
             .ToListAsync(cancellationToken);
 
         NetPositionLinkedAccount[] Link(IEnumerable<(Guid AccountId, List<string> Descriptions)> entries) => entries
-            .Where(entry => currencies.ContainsKey(entry.AccountId))
-            .Select(entry => new NetPositionLinkedAccount(entry.AccountId, currencies[entry.AccountId], entry.Descriptions))
+            .Where(entry => ownedIds.Contains(entry.AccountId))
+            .Select(entry => new NetPositionLinkedAccount(entry.AccountId, entry.Descriptions))
             .ToArray();
 
         var rules = linked
             .Select(asset => new NetPositionAssetRules(
                 asset.Id,
                 asset.Name,
-                asset.CurrencyCode,
                 Link(asset.Income.Select(entry => (entry.AccountId, entry.Descriptions.ToList()))),
                 Link(asset.Expense.Select(entry => (entry.AccountId, entry.Descriptions.ToList())))))
             .ToList();
@@ -146,10 +143,9 @@ public sealed class PropertiesService(
 
     private static AssetNetPositionItem ToItem(AssetNetPositionCard card)
     {
-        var amount = AmountFormatter(card.CurrencyCode);
+        Func<decimal, string> amount = AmountPrecision.Format;
         return new AssetNetPositionItem(
             card.Name,
-            card.CurrencyCode,
             card.LatestValuation is { } valuation
                 ? new AssetLatestValuationItem(
                     amount(valuation.Value),
@@ -163,13 +159,5 @@ public sealed class PropertiesService(
                     amount(month.Expense)))
                 .ToList(),
             amount(card.Debt));
-    }
-
-    // Amounts are written to the currency's minor units.
-    private static Func<decimal, string> AmountFormatter(string currencyCode)
-    {
-        var minorUnits = Currency.TryGet(currencyCode, out var currency) ? currency!.MinorUnits : 2;
-        var format = "F" + minorUnits.ToString(CultureInfo.InvariantCulture);
-        return value => value.ToString(format, CultureInfo.InvariantCulture);
     }
 }

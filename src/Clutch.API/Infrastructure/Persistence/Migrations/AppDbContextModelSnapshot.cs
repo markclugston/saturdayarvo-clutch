@@ -34,12 +34,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CsvFileConfigurationId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("CurrencyCode")
-                        .IsRequired()
-                        .HasMaxLength(3)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(3)");
-
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -86,8 +80,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Accounts_MortgageDetailsAllOrNone", "([MortgageOpeningBalance] IS NULL AND [MortgageDisbursalDate] IS NULL AND [MortgageDuration] IS NULL AND [MortgagePaymentFrequency] IS NULL) OR ([MortgageOpeningBalance] IS NOT NULL AND [MortgageDisbursalDate] IS NOT NULL AND [MortgageDuration] IS NOT NULL AND [MortgagePaymentFrequency] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Accounts_NonBlankDescription", "LEN(LTRIM(RTRIM([Description]))) > 0");
-
-                            t.HasCheckConstraint("CK_Accounts_SupportedCurrency", "[CurrencyCode] IN ('AUD', 'CAD', 'EUR', 'GBP', 'HKD', 'INR', 'JPY', 'NZD', 'SGD', 'USD')");
                         });
                 });
 
@@ -127,11 +119,6 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<string>("CurrencyCode")
-                        .IsRequired()
-                        .HasMaxLength(3)
-                        .HasColumnType("nvarchar(3)");
-
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -160,10 +147,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.HasIndex("OwnerUserId", "CreatedAtUtc", "Id")
                         .HasDatabaseName("IX_Assets_OwnerUserId_CreatedAtUtc");
 
-                    b.ToTable("Assets", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_Assets_SupportedCurrency", "[CurrencyCode] IN ('AUD', 'CAD', 'EUR', 'GBP', 'HKD', 'INR', 'JPY', 'NZD', 'SGD', 'USD')");
-                        });
+                    b.ToTable("Assets", (string)null);
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Assets.AssetEdit", b =>

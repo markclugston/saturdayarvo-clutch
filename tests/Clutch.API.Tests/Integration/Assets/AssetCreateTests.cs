@@ -18,25 +18,39 @@ public sealed class AssetCreateTests(SqlServerFixture fixture)
         using var response = await SendAsync(client, HttpMethod.Post, "/api/assets", Body(
             "  Bond  ",
             "Held in Tokyo",
-            "JPY",
             [Valuation(4000m, "2025-01-01"), Valuation(5000m, "2026-01-01")]));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = (await response.Content.ReadFromJsonAsync<DetailDto>())!;
         Assert.Equal($"/api/assets/{created.Id}", response.Headers.Location!.ToString());
         Assert.Equal("Bond", created.Name);
-        Assert.Equal("JPY", created.CurrencyCode);
         Assert.Equal(["2026-01-01", "2025-01-01"], created.Valuations.Select(item => item.ValuationDate));
         var listed = Assert.Single((await ListAsync(client)).Assets);
-        Assert.Equal("JPY", listed.CurrencyCode);
         Assert.Equal(new LatestDto(5000m, "2026-01-01"), listed.LatestValuation);
 
         var audit = Assert.Single(await AuditsAsync(fixture, created.Id));
         Assert.Equal("AssetCreate", audit.EventCode);
         Assert.Contains("Name: Bond.", audit.Description, StringComparison.Ordinal);
-        Assert.Contains("Currency: JPY.", audit.Description, StringComparison.Ordinal);
-        Assert.Contains("5000 JPY on 2026-01-01", audit.Description, StringComparison.Ordinal);
-        Assert.Contains("4000 JPY on 2025-01-01", audit.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("Currency", audit.Description, StringComparison.Ordinal);
+        Assert.Contains("5000.00 on 2026-01-01", audit.Description, StringComparison.Ordinal);
+        Assert.Contains("4000.00 on 2025-01-01", audit.Description, StringComparison.Ordinal);
+    }
+
+    // A client that still sends a currency is not refused (072); the field is ignored.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_currency_code_in_the_request_is_ignored()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+
+        await CreateAsync(client, new
+        {
+            name = "Ignored",
+            currencyCode = "JPY",
+            valuations = new[] { Valuation(1.25m) },
+        });
+
+        Assert.Equal("1.25", (await ListAsync(client)).TotalValue);
     }
 
     public static TheoryData<string, object> InvalidBodies => new()
@@ -44,15 +58,12 @@ public sealed class AssetCreateTests(SqlServerFixture fixture)
         { "name", Body(name: " ") },
         { "name", Body(name: new string('n', 101)) },
         { "description", Body(description: new string('d', 501)) },
-        { "currencyCode", Body(currencyCode: null) },
-        { "currencyCode", Body(currencyCode: "XXX") },
         { "valuations", Body(valuations: []) },
         { "valuations[0].value", Body(valuations: [new { valuationDate = "2026-01-01" }]) },
         { "valuations[0].value", Body(valuations: [new { value = "100", valuationDate = "2026-01-01" }]) },
         { "valuations[0].value", Body(valuations: [Valuation(-1m)]) },
         { "valuations[0].value", Body(valuations: [Valuation(1_000_000_000_000m)]) },
         { "valuations[0].value", Body(valuations: [Valuation(1.001m)]) },
-        { "valuations[0].value", Body(currencyCode: "JPY", valuations: [Valuation(1.5m)]) },
         { "valuations[0].value", Body(valuations: [null!]) },
         { "valuations[0].valuationDate", Body(valuations: [Valuation(1m, "not-a-date")]) },
         { "valuations[0].valuationDate", Body(valuations: [Valuation(1m, "9999-01-01")]) },

@@ -4,7 +4,6 @@ public sealed class Asset
 {
     public const int MaximumNameLength = 100;
     public const int MaximumDescriptionLength = 500;
-    public const string CurrencyFixedMessage = "The currency cannot be changed";
 
     public const int MaximumIncomeAccounts = 5;
     public const int MaximumExpenseAccounts = 5;
@@ -32,8 +31,6 @@ public sealed class Asset
 
     public string? Description { get; private set; }
 
-    public string CurrencyCode { get; private set; } = string.Empty;
-
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     // Lease pointer to the active AssetEdit; changed only by conditional updates.
@@ -55,8 +52,6 @@ public sealed class Asset
             Id = Guid.NewGuid(),
             OwnerUserId = ownerUserId,
             CreatedAtUtc = createdAtUtc,
-            // Chosen once: nothing changes an asset's currency after this (029 FR-007).
-            CurrencyCode = values.Currency.Code,
         };
         asset.Update(values);
         foreach (var valuation in values.Valuations)

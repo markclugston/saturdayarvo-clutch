@@ -3,10 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AddValuationDialog } from './AddValuationDialog'
 import { addValuation, emptyAssetDraft } from './assetDraft'
-import { currencies, money } from './testSupport'
-
-const aud = currencies[0]!
-const yen = currencies[1]!
+import { money } from './testSupport'
 
 describe('AddValuationDialog', () => {
   const onAdd = vi.fn()
@@ -14,9 +11,9 @@ describe('AddValuationDialog', () => {
 
   beforeEach(() => vi.resetAllMocks())
 
-  function open(currency = aud) {
-    const draft = addValuation({ ...emptyAssetDraft(), currencyCode: currency.code }, '1', '2026-01-01')
-    render(<AddValuationDialog currency={currency} draft={draft} onAdd={onAdd} onClose={onClose} />)
+  function open() {
+    const draft = addValuation(emptyAssetDraft(), '1', '2026-01-01')
+    render(<AddValuationDialog draft={draft} onAdd={onAdd} onClose={onClose} />)
     return userEvent.setup()
   }
 
@@ -72,26 +69,25 @@ describe('AddValuationDialog', () => {
     expect(value()).toHaveValue('12.5')
   })
 
-  it('formats the value in the asset currency when focus leaves it', async () => {
+  it('formats the value in dollars when focus leaves it', async () => {
     const user = open()
 
     await user.type(value(), '1250.5')
     await user.tab()
 
-    expect(value()).toHaveValue(money(1250.5, 'AUD'))
+    expect(value()).toHaveValue(money(1250.5))
     expect(value()).toHaveClass('text-right', 'tabular-nums')
   })
 
-  it('takes no decimals for yen', async () => {
-    const user = open(yen)
+  it('takes at most two decimals, typed or pasted', async () => {
+    const user = open()
 
-    await user.type(value(), '5000.75')
-    expect(value()).toHaveValue('500075')
+    await user.type(value(), '5000.756')
+    expect(value()).toHaveValue('5000.75')
     await user.clear(value())
-    await user.paste('1,234.')
-    expect(value()).toHaveValue('1234')
+    await user.paste('AUD 1,234.5')
     await user.tab()
 
-    expect(value()).toHaveValue(money(1234, 'JPY'))
+    expect(value()).toHaveValue(money(1234.5))
   })
 })

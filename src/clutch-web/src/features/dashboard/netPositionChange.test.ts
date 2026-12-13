@@ -23,7 +23,7 @@ describe('netPositionChange', () => {
     ['150.00', '150.00', '0.00', '0.0%'],
     // Binary floating point would give 0.19999999999999998.
     ['0.30', '0.10', '0.20', '+200.0%'],
-    // Currencies without minor units keep none.
+    // Whole amounts keep no decimals.
     ['5500', '5000', '500', '+10.0%'],
     ['-50.00', '-200.00', '150.00', '+75.0%'],
     ['-300.00', '-200.00', '-100.00', '−50.0%'],

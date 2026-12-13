@@ -81,15 +81,14 @@ public sealed class Transaction
         TransactionDirection direction,
         decimal? balance,
         int sequence,
-        Currency currency,
         DateTimeOffset createdAtUtc,
         out Transaction? transaction)
     {
         if (accountId == Guid.Empty
             || !AccountDescriptionValidator.IsValid(description)
             || amount < 0
-            || decimal.Round(amount, currency.MinorUnits) != amount
-            || (balance is not null && decimal.Round(balance.Value, currency.MinorUnits) != balance.Value)
+            || !AmountPrecision.IsValid(amount)
+            || (balance is not null && !AmountPrecision.IsValid(balance.Value))
             || sequence < 1
             || !Enum.IsDefined(direction))
         {

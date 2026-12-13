@@ -9,7 +9,7 @@ import { FormattedNumberField } from '@/features/mortgages/FormattedNumberField'
 import { localToday } from '@/features/mortgages/loanDraft'
 import { parseDate } from '@/features/mortgages/repaymentDates'
 import { ApiError } from '@/lib/api/client'
-import type { Account, AvailableBalanceItem, Currency } from '@/lib/api/schemas'
+import type { Account, AvailableBalanceItem } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { maximumDescriptionLength, validateAccountDescription } from './accountDescriptionValidation'
 import { updateAccountDescription } from './api'
@@ -31,7 +31,6 @@ const emptyBalance: BalanceDraft = { balanceDate: '', amount: '' }
 
 type AccountDetailsFormProps = {
   account: Pick<Account, 'id' | 'description'>
-  currency: Pick<Currency, 'code' | 'minorUnits'>
   onDeleted: () => void
 }
 
@@ -39,7 +38,7 @@ type AccountDetailsFormProps = {
  * The account's description and, on the line beneath, an optional available balance, saved
  * together by one Save (spec FR-003, FR-004). Each is its own request, so one can fail alone.
  */
-export function AccountDetailsForm({ account, currency, onDeleted }: AccountDetailsFormProps) {
+export function AccountDetailsForm({ account, onDeleted }: AccountDetailsFormProps) {
   const accountId = account.id
   const queryClient = useQueryClient()
   const [description, setDescription] = useState<string | null>(null)
@@ -157,9 +156,8 @@ export function AccountDetailsForm({ account, currency, onDeleted }: AccountDeta
           allowNegative
           autoComplete="off"
           className="w-56 max-w-full"
-          decimals={currency.minorUnits}
           error={errors.amount}
-          format={(raw) => formatEntry(raw, currency.code)}
+          format={formatEntry}
           id="available-balance-amount"
           label="Available Balance"
           onValueChange={(value) => changeBalance('amount', value)}
@@ -175,17 +173,17 @@ export function AccountDetailsForm({ account, currency, onDeleted }: AccountDeta
   )
 }
 
-/** A complete amount in the account currency; anything partial is shown as typed. */
-function formatEntry(raw: string, currencyCode: string): string {
+/** A complete amount as dollars; anything partial is shown as typed. */
+function formatEntry(raw: string): string {
   if (!completeAmount.test(raw)) {
     return raw
   }
   // `-.5` and `12.` are amounts; the formatter wants `-0.5` and `12`.
-  return formatCurrencyAmount(raw.replace(/^(-?)\./, '$10.').replace(/\.$/, ''), currencyCode)
+  return formatCurrencyAmount(raw.replace(/^(-?)\./, '$10.').replace(/\.$/, ''))
 }
 
 // The server's rules (contracts/available-balances.md). The amount field already refuses more
-// decimal places than the currency has.
+// than two decimal places.
 function validateBalance(draft: BalanceDraft, today: string, saved: AvailableBalanceItem[]): FieldErrors {
   const errors: FieldErrors = {}
 

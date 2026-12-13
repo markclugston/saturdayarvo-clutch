@@ -4,12 +4,11 @@ import { Dialog, DialogBackdrop, DialogPopup, DialogPortal, DialogTitle } from '
 import { FloatingField } from '@/components/ui/floating-field'
 import { FormattedNumberField } from '@/features/mortgages/FormattedNumberField'
 import { localToday } from '@/features/mortgages/loanDraft'
-import { formatAssetValue, validateNewValuation, type AssetDraft, type CurrencyPrecision } from './assetDraft'
+import { formatAssetValue, validateNewValuation, type AssetDraft } from './assetDraft'
 
 type AddValuationDialogProps = {
   /** The unsaved asset, for the unique-date rule. */
   draft: AssetDraft
-  currency: CurrencyPrecision
   disabled?: boolean
   /** Adds to the unsaved asset only; nothing is stored. */
   onAdd: (value: string, date: string) => void
@@ -20,7 +19,6 @@ type AddValuationDialogProps = {
 
 export function AddValuationDialog({
   draft,
-  currency,
   disabled = false,
   onAdd,
   onClose,
@@ -37,7 +35,7 @@ export function AddValuationDialog({
     if (disabled) {
       return
     }
-    const found = validateNewValuation(draft, value, date, [currency], localToday())
+    const found = validateNewValuation(draft, value, date, localToday())
     setErrors(found)
     if (found.value || found.date) {
       return
@@ -55,10 +53,9 @@ export function AddValuationDialog({
             <DialogTitle>Add Valuation</DialogTitle>
             <FormattedNumberField
               autoComplete="off"
-              decimals={currency.minorUnits}
               disabled={disabled}
               error={errors.value}
-              format={(raw) => formatAssetValue(raw, currency.code, currency.minorUnits)}
+              format={(raw) => formatAssetValue(raw)}
               id="valuation-value"
               inputMode="decimal"
               label="Value"

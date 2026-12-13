@@ -3,7 +3,7 @@ import { focusManager, onlineManager } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/toast'
-import { getAccount, getCurrencies } from '@/features/accounts/api'
+import { getAccount } from '@/features/accounts/api'
 import { ApiError } from '@/lib/api/client'
 import type { AccountCsvFileConfigurations, ImportReview, ImportStatus } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
@@ -24,7 +24,6 @@ import { readCsvRows } from './readCsvHeaders'
 
 vi.mock('@/features/accounts/api', () => ({
   getAccount: vi.fn(),
-  getCurrencies: vi.fn(),
 }))
 
 // The real reader, counted.
@@ -47,30 +46,7 @@ vi.mock('./api', () => ({
 const account = {
   id: '550e8400-e29b-41d4-a716-446655440000',
   description: 'Everyday spending',
-  currencyCode: 'AUD',
   lastSuccessfulImportAtUtc: null,
-}
-
-const currency = {
-  code: 'AUD',
-  minorUnits: 2,
-  name: 'Australian Dollar',
-  amountFormats: [
-    {
-      id: 'dot-decimal-comma-grouping',
-      decimalSeparator: '.',
-      groupSeparator: ',',
-      reference: 'CLDR',
-      version: '44.0',
-    },
-    {
-      id: 'comma-decimal-dot-grouping',
-      decimalSeparator: ',',
-      groupSeparator: '.',
-      reference: 'CLDR',
-      version: '44.0',
-    },
-  ],
 }
 
 const savedMapping: ImportMapping = {
@@ -125,7 +101,7 @@ const fileLabel = 'Step 1: Select A CSV File To Import'
 const stepTwo = 'Step 2: Select The Configuration of The CSV File'
 const saveLabel = 'Save Configuration & Review Import'
 const mismatchMessage =
-  'This configuration does not match this file or account currency. Change its values or select another configuration.'
+  'This configuration does not match this file. Change its values or select another configuration.'
 const unreadableMessage =
   'This CSV file configuration cannot be read. Select another or enter a new configuration.'
 const goneMessage =
@@ -137,7 +113,6 @@ const takenMessage = 'A configuration with this name already exists. Enter a dif
 const createdReview: ImportReview = {
   id: '550e8400-e29b-41d4-a716-446655440002',
   accountId: account.id,
-  currencyCode: 'AUD',
   rowCount: 1,
   importRowCount: 1,
   duplicateConfirmationRequired: false,
@@ -241,7 +216,6 @@ describe('ImportPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(getAccount).mockResolvedValue(account)
-    vi.mocked(getCurrencies).mockResolvedValue([currency])
     vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(nothingRemembered)
     vi.mocked(getImportStatus).mockImplementation(async (accountId, watchedId) => watchedId ? ({
       accountId, availability: 'Blocked',
@@ -858,7 +832,7 @@ describe('ImportPage', () => {
       ),
     )
     expect(await screen.findByText('Market')).toBeInTheDocument()
-    expect(screen.getByText(formatCurrencyAmount('1234.50', 'AUD'))).toBeInTheDocument()
+    expect(screen.getByText(formatCurrencyAmount('1234.50'))).toBeInTheDocument()
     expect(invalidate).toHaveBeenCalledWith(everyAccount)
 
     await user.click(screen.getByRole('button', { name: 'Confirm Import' }))
@@ -1702,7 +1676,7 @@ describe('ImportPage', () => {
     })
     const { user } = await showOwnReview()
 
-    expect(screen.getByText(`${importRowCount} transactions will be imported into this account in AUD.`))
+    expect(screen.getByText(`${importRowCount} transactions will be imported into this account.`))
       .toBeInTheDocument()
     expect(screen.getAllByText('Will Not Be Imported')).toHaveLength(excluded.filter(Boolean).length)
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
@@ -1773,7 +1747,6 @@ describe('ImportPage format detection', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(getAccount).mockResolvedValue(account)
-    vi.mocked(getCurrencies).mockResolvedValue([currency])
     vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue(nothingRemembered)
     vi.mocked(getImportStatus).mockImplementation(async (accountId) => ({
       accountId, availability: 'Available', activeImport: null, watchedImport: null,

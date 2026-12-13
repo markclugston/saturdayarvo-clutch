@@ -66,7 +66,7 @@ describe('balancePoints', () => {
 })
 
 describe('useActualBalances', () => {
-  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account', currencyCode: 'NZD' }
+  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account' }
   const rateChanges = [{ annualRatePercent: 12, effectiveDate: '2026-01-01' }]
   const params = { duration: 3, disbursalDate: '2026-01-01', paymentFrequency: 'Monthly' as const, rateChanges }
   let server: FakeServer
@@ -103,8 +103,8 @@ describe('useActualBalances', () => {
     expect(server.balanceRequests).toHaveLength(0)
   })
 
-  it('is loading, then ready with the balances and the response currency', async () => {
-    server.balances = { currencyCode: 'AUD', periodCount: 3, balances: [null, '980.00'], payments: [] }
+  it('is loading, then ready with the balances', async () => {
+    server.balances = { periodCount: 3, balances: [null, '980.00'], payments: [] }
     const release = server.holdBalances()
     const { result } = renderHook(() => useActualBalances(account.id, params), { wrapper })
 
@@ -112,7 +112,6 @@ describe('useActualBalances', () => {
     release()
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(result.current.balances).toEqual([null, '980.00'])
-    expect(result.current.currencyCode).toBe('AUD')
     expect(result.current.periodCount).toBe(3)
   })
 
@@ -124,14 +123,6 @@ describe('useActualBalances', () => {
     expect(result.current.balances).toEqual([])
   })
 
-  it('falls back to the account currency while the response is not available', async () => {
-    const release = server.holdBalances()
-    const { result } = renderHook(() => useActualBalances(account.id, params), { wrapper })
-
-    await waitFor(() => expect(result.current.status).toBe('loading'))
-    expect(result.current.currencyCode).toBe('NZD')
-    release()
-  })
 
   it('sends the same request as the table: account, disbursal date, frequency and duration', async () => {
     renderHook(() => useActualBalances(account.id, params), { wrapper })
@@ -154,7 +145,6 @@ describe('useActualBalances', () => {
   describe('forecast', () => {
     beforeEach(() => {
       server.balances = {
-        currencyCode: 'AUD',
         periodCount: 3,
         balances: ['1000.00', '900.00'],
         payments: ['0.00', '100.00'],

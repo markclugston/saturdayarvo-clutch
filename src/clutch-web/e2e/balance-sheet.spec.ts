@@ -37,14 +37,15 @@ const sample: Sheet = {
 
 const total = (lines: Line[]) => lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100
 
-function currencySheet(currencyCode: string, sheet: Sheet, decimals: number) {
+/** The Balance Sheet response. */
+function response(sheet: Sheet) {
   const assets = total(sheet.assets)
   const liabilities = total(sheet.liabilities)
   const totals = (month: string, a: number, l: number) => ({
-    month, totalAssets: a.toFixed(decimals), totalLiabilities: l.toFixed(decimals), netPosition: (a - l).toFixed(decimals),
+    month, totalAssets: a.toFixed(2), totalLiabilities: l.toFixed(2), netPosition: (a - l).toFixed(2),
   })
   return {
-    currencyCode,
+    month: '2026-11',
     latest: totals('2026-11', assets, liabilities),
     prior: sheet.prior ? totals('2026-10', assets + 5262.67, liabilities + 1000) : null,
     assets: sheet.assets,
@@ -60,34 +61,16 @@ function currencySheet(currencyCode: string, sheet: Sheet, decimals: number) {
       const owed = Math.max(1, Math.round(Number(net) / 10))
       return {
         month,
-        totalAssets: (Number(net) + owed).toFixed(decimals),
-        totalLiabilities: owed.toFixed(decimals),
-        netPosition: Number(net).toFixed(decimals),
+        totalAssets: (Number(net) + owed).toFixed(2),
+        totalLiabilities: owed.toFixed(2),
+        netPosition: Number(net).toFixed(2),
       }
     }),
   }
 }
 
-/** The Balance Sheet response: an AUD sheet, and a JPY sheet when `yen` is given (065: every currency's lines open). */
-function response(sheet: Sheet, yen?: Sheet) {
-  return {
-    month: '2026-11',
-    sheets: [currencySheet('AUD', sheet, 2), ...(yen ? [currencySheet('JPY', yen, 0)] : [])],
-  }
-}
-
-const yenSheet: Sheet = {
-  assets: [
-    { kind: 'asset', id: lineId(21), name: 'Gold', amount: '5000000' },
-    { kind: 'savings', id: null, name: 'Savings', amount: '120000' },
-  ],
-  liabilities: [{ kind: 'account', id: lineId(22), name: 'Yen Card', amount: '80000' }],
-  trend: MONTHS.map(() => '5040000'),
-  prior: false,
-}
-
-async function mockApi(page: Page, sheet: Sheet = sample, yen?: Sheet) {
-  const names = new Map([...sheet.assets, ...(yen?.assets ?? [])].map((line) => [line.id, line.name]))
+async function mockApi(page: Page, sheet: Sheet = sample) {
+  const names = new Map(sheet.assets.map((line) => [line.id, line.name]))
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/security/session') await route.fulfill({ json: { id: 'browser-user', roles: [] } })
@@ -95,18 +78,11 @@ async function mockApi(page: Page, sheet: Sheet = sample, yen?: Sheet) {
     else if (path === '/api/preferences/theme') await route.fulfill({ json: { mode: 'Light' } })
     else if (path === '/api/security/csrf-token') await route.fulfill({ json: { requestToken: 'test-token' } })
     else if (path === '/api/accounts') await route.fulfill({ json: [] })
-    else if (path === '/api/currencies') {
-      const format = { id: 'dot', decimalSeparator: '.', groupSeparator: ',', reference: 'CLDR', version: '44.0' }
-      await route.fulfill({ json: [
-        { code: 'AUD', name: 'Australian Dollar', minorUnits: 2, amountFormats: [format] },
-        { code: 'JPY', name: 'Japanese Yen', minorUnits: 0, amountFormats: [format] },
-      ] })
-    }
     else if (path === '/api/dashboard/cash-at-bank-delta') {
-      await route.fulfill({ json: { charts: [] } })
+      await route.fulfill({ json: { months: [] } })
     } else if (path === '/api/dashboard/properties') {
       await route.fulfill({ json: { assets: [] } })
-    } else if (path === '/api/balance-sheet') await route.fulfill({ json: response(sheet, yen) })
+    } else if (path === '/api/balance-sheet') await route.fulfill({ json: response(sheet) })
     else if (path.startsWith('/api/assets/') && path.endsWith('/edits') && route.request().method() === 'POST') {
       const assetId = path.split('/')[3]!
       const now = Date.now()
@@ -115,7 +91,7 @@ async function mockApi(page: Page, sheet: Sheet = sample, yen?: Sheet) {
         serverTimeUtc: new Date(now).toISOString(),
         expiresAtUtc: new Date(now + 300_000).toISOString(),
         asset: {
-          id: assetId, name: names.get(assetId) ?? 'Property', description: null, currencyCode: 'AUD',
+          id: assetId, name: names.get(assetId) ?? 'Property', description: null,
           valuations: [{ id: lineId(901), value: 100, valuationDate: '2026-01-01' }],
           incomeAccounts: [], expenseAccounts: [],
         },
@@ -185,28 +161,14 @@ test('opens an account from its liability row with Accounts current', async ({ p
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('opens the asset and account lines of a second currency', async ({ page }) => {
-  await mockApi(page, sample, yenSheet)
+test('shows one set of cards, in dollars with no currency code', async ({ page }) => {
+  await mockApi(page)
   await openBalanceSheet(page)
-  // The JPY sheet follows the AUD one, so its cards are the second of each.
-  const yenAssets = page.getByTestId('balance-assets').nth(1)
-  const yenLiabilities = page.getByTestId('balance-liabilities').nth(1)
-  await expect(page.getByRole('heading', { level: 2, name: 'JPY' })).toBeVisible()
-  await expect(yenAssets.getByRole('row', { name: /Savings/ }).getByRole('button')).toHaveCount(0)
 
-  await yenAssets.getByRole('button', { name: 'Gold' }).click()
-
-  await expect(page).toHaveURL(`/assets/${lineId(21)}`)
-  await expect(page.getByLabel('Name')).toHaveValue('Gold')
-  await expect(assetsNav(page)).toHaveAttribute('aria-current', 'page')
-
-  await page.goBack()
-  await expect(page.getByRole('heading', { level: 2, name: 'JPY' })).toBeVisible()
-
-  await yenLiabilities.getByRole('button', { name: 'Yen Card' }).click()
-
-  await expect(accountsNav(page)).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('region', { name: 'Balance Sheet' })).toHaveCount(0)
+  await expect(page.getByTestId('balance-assets')).toHaveCount(1)
+  await expect(page.getByTestId('balance-liabilities')).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'Balance Sheet' })).not.toContainText(/\b(AUD|USD|JPY)\b/)
+  await expect(page.getByTestId('net-total-assets')).toContainText('$')
 })
 
 test('opens once from Enter on a row button', async ({ page }) => {

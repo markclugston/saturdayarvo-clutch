@@ -7,12 +7,6 @@ import {
   type ImportContentRules,
 } from './importContentValidation'
 
-const amountFormats = [
-  { decimalSeparator: '.', groupSeparator: ',' },
-  { decimalSeparator: ',', groupSeparator: '.' },
-]
-const minorUnits: Record<string, number> = { AUD: 2, JPY: 0, USD: 2 }
-
 function bytesOf(sample: { text?: string; base64?: string }): Uint8Array {
   return sample.base64 === undefined
     ? new TextEncoder().encode(sample.text)
@@ -21,13 +15,7 @@ function bytesOf(sample: { text?: string; base64?: string }): Uint8Array {
 
 function rulesFor(sample: (typeof samples)[number]): ImportContentRules {
   const mapping = sample.mapping as ImportMapping
-  return {
-    mapping,
-    currency: { code: sample.currency, minorUnits: minorUnits[sample.currency]! },
-    amountFormats,
-    currencyCodes: Object.keys(minorUnits),
-    maximumRows: sample.maximumRows,
-  }
+  return { mapping, maximumRows: sample.maximumRows }
 }
 
 const signed = samples[0]!

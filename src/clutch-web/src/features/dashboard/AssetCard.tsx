@@ -16,10 +16,10 @@ type Figures = ReturnType<typeof assetCardFigures>
 
 /** One asset: whether the user is better off, the figures behind that and its cash invested by month (061). */
 export function AssetCard({ asset, plotHeight }: { asset: AssetNetPosition, plotHeight?: number }) {
-  const { name, currencyCode } = asset
+  const { name } = asset
   const figures = assetCardFigures(asset)
   const { better, betterOffBy, cashInvested, latestMonth } = figures
-  const amount = (value: string) => wholeAmount(value, currencyCode)
+  const amount = wholeAmount
   const Trend = better ? TrendingUp : TrendingDown
 
   return (

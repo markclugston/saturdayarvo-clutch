@@ -1,9 +1,8 @@
-import type { AssetNetPosition, CashDeltaChart } from '@/lib/api/schemas'
+import type { AssetNetPosition, CashAtBankDelta } from '@/lib/api/schemas'
 
 /** A chart of consecutive months from Jan 2024, one per delta. */
-export function chartOf(deltas: string[], currencyCode = 'AUD'): CashDeltaChart {
+export function chartOf(deltas: string[]): CashAtBankDelta {
   return {
-    currencyCode,
     months: deltas.map((delta, index) => ({
       month: `${2024 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
       total: '150.00',
@@ -15,7 +14,6 @@ export function chartOf(deltas: string[], currencyCode = 'AUD'): CashDeltaChart 
 /** The 061 spec's sample asset (US1, US2): better off by $531,829, 58% debt; its newest month is Nov 2026. */
 export const specAsset: AssetNetPosition = {
   name: 'Gympie Property',
-  currencyCode: 'AUD',
   latestValuation: { value: '1594000.00', valuationDate: '2026-09-01' },
   debt: '-925815.00',
   months: [
@@ -31,7 +29,6 @@ export function assetNetPositionOf(
 ): AssetNetPosition {
   return {
     name: 'Rental Unit',
-    currencyCode: 'AUD',
     latestValuation: { value: '420000.00', valuationDate: '2026-09-01' },
     debt: '0.00',
     months: months.map(([position, income, expense], index) => ({

@@ -7,9 +7,8 @@ import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
 import { useToast } from '@/components/ui/toast'
 import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
-import { getCurrencies } from '@/features/accounts/api'
 import { localToday } from '@/features/mortgages/loanDraft'
-import type { AssetDetail, Currency } from '@/lib/api/schemas'
+import type { AssetDetail } from '@/lib/api/schemas'
 import {
   acquireEdit,
   assetErrorCode,
@@ -43,7 +42,6 @@ export const SAVE_FAILED_MESSAGE = 'The asset could not be saved. Please try aga
 export const OPEN_FAILED_MESSAGE = 'The asset could not be opened. Please try again.'
 export const END_FAILED_MESSAGE = 'The other edit could not be ended. Please try again.'
 export const CHECK_FAILED_MESSAGE = 'Edit availability could not be checked.'
-export const CURRENCIES_FAILED_MESSAGE = 'The currencies could not be loaded. Please try again.'
 export const NAMES_FAILED_MESSAGE = 'Your assets could not be loaded, so the name cannot be checked.'
 export const BLOCKED_MESSAGE = 'This asset is being edited in another session.'
 export const GONE_MESSAGE = 'This asset no longer exists.'
@@ -61,10 +59,6 @@ export function AssetPage({ assetId, onExit }: AssetPageProps) {
   return assetId === undefined
     ? <NewAsset onExit={onExit} />
     : <ExistingAsset assetId={assetId} key={assetId} onExit={onExit} />
-}
-
-function useCurrencies() {
-  return useQuery({ queryKey: ['currencies'], queryFn: getCurrencies })
 }
 
 /** Reports unsaved edits to the app's prompt for as long as the form is on screen. */
@@ -130,18 +124,13 @@ function NamesFailure({ onRetry }: { onRetry: () => void }) {
 }
 
 /** Validates the draft, and keeps the errors until the field they belong to is changed. */
-function useAssetDraft(initial: AssetDraft, currencies: Currency[], otherNames?: readonly string[]) {
+function useAssetDraft(initial: AssetDraft, otherNames?: readonly string[]) {
   const [draft, setDraft] = useState(initial)
   const [errors, setErrors] = useState<AssetDraftErrors>({})
-  // A value the chosen currency cannot hold is flagged as soon as the currency changes.
-  const valueErrors = Object.fromEntries(
-    Object.entries(draft.currencyCode === '' ? {} : validateAssetDraft(draft, currencies, localToday()))
-      .filter(([key]) => key.endsWith('.value')),
-  )
 
   return {
     draft,
-    errors: { ...errors, ...valueErrors },
+    errors,
     setErrors,
     change(next: AssetDraft) {
       setErrors((current) => Object.fromEntries(Object.entries(current).flatMap(([key, message]) => {
@@ -158,10 +147,8 @@ function useAssetDraft(initial: AssetDraft, currencies: Currency[], otherNames?:
           return index < 0 ? [] : [[`${list}[${index}]${accounts[3]}`, message]]
         }
         let keep: boolean
-        if (key === 'name' || key === 'description' || key === 'currencyCode') {
+        if (key === 'name' || key === 'description') {
           keep = next[key] === draft[key]
-        } else if (next.currencyCode !== draft.currencyCode && key.endsWith('.value')) {
-          keep = false
         } else {
           keep = next.valuations === draft.valuations
             || (key !== 'valuations' && next.valuations.some((row) => key.startsWith(`${row.key}.`)))
@@ -172,7 +159,7 @@ function useAssetDraft(initial: AssetDraft, currencies: Currency[], otherNames?:
     },
     /** The request to send; null when the draft is invalid, with the errors shown. */
     request(accounts?: readonly { id: string }[]) {
-      const found = validateAssetDraft(draft, currencies, localToday(), otherNames, accounts)
+      const found = validateAssetDraft(draft, localToday(), otherNames, accounts)
       setErrors(found)
       return Object.keys(found).length > 0 ? null : draftToInput(draft)
     },
@@ -180,33 +167,20 @@ function useAssetDraft(initial: AssetDraft, currencies: Currency[], otherNames?:
 }
 
 function NewAsset({ onExit }: { onExit: () => void }) {
-  const currencies = useCurrencies()
-  const { run } = useUnsavedChanges()
-
   return (
     <PageFrame title="Add Asset">
-      {currencies.isPending ? (
-        <Loading label="Loading currencies…" />
-      ) : currencies.isError ? (
-        <LoadFailure
-          message={CURRENCIES_FAILED_MESSAGE}
-          onRetry={() => void currencies.refetch()}
-          onReturn={() => run(onExit)}
-        />
-      ) : (
-        <NewAssetForm currencies={currencies.data} onExit={onExit} />
-      )}
+      <NewAssetForm onExit={onExit} />
     </PageFrame>
   )
 }
 
-function NewAssetForm({ currencies, onExit }: { currencies: Currency[]; onExit: () => void }) {
+function NewAssetForm({ onExit }: { onExit: () => void }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const { run, setDirty } = useUnsavedChanges()
   const [empty] = useState(emptyAssetDraft)
   const others = useOtherNames()
-  const form = useAssetDraft(empty, currencies, others.names)
+  const form = useAssetDraft(empty, others.names)
   useDirtyReport(!draftsEqual(form.draft, empty))
   const creation = useMutation({
     mutationFn: createAsset,
@@ -243,7 +217,6 @@ function NewAssetForm({ currencies, onExit }: { currencies: Currency[]; onExit: 
     <>
       {others.failed && <NamesFailure onRetry={others.retry} />}
       <AssetForm
-        currencies={currencies}
         draft={form.draft}
         errors={form.errors}
         onCancel={() => run(onExit)}
@@ -276,7 +249,6 @@ function ignore() {
 function ExistingAsset({ assetId, onExit }: { assetId: string; onExit: () => void }) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const currencies = useCurrencies()
   const { run, setDirty } = useUnsavedChanges()
   const [session, setSession] = useState<Session>({ phase: 'opening' })
   /** The edit to release when the page is left. */
@@ -387,18 +359,9 @@ function ExistingAsset({ assetId, onExit }: { assetId: string; onExit: () => voi
           onGone={() => depart('gone')}
           onReturn={leave}
         />
-      ) : currencies.isPending ? (
-        <Loading label="Opening asset…" />
-      ) : currencies.isError ? (
-        <LoadFailure
-          message={CURRENCIES_FAILED_MESSAGE}
-          onRetry={() => void currencies.refetch()}
-          onReturn={leave}
-        />
       ) : (
         <OpenAsset
           assetId={assetId}
-          currencies={currencies.data}
           key={session.lease.editId}
           lease={session.lease}
           loaded={session.loaded}
@@ -506,7 +469,6 @@ type OpenAssetProps = {
   assetId: string
   lease: HeldEdit
   loaded: AssetDraft
-  currencies: Currency[]
   onCancel: () => void
   onDepart: (reason: Departure) => void
   onEnded: () => void
@@ -518,7 +480,6 @@ function OpenAsset({
   assetId,
   lease,
   loaded,
-  currencies,
   onCancel,
   onDepart,
   onEnded,
@@ -528,7 +489,7 @@ function OpenAsset({
   const queryClient = useQueryClient()
   const toast = useToast()
   const others = useOtherNames(assetId)
-  const form = useAssetDraft(loaded, currencies, others.names)
+  const form = useAssetDraft(loaded, others.names)
   const linkable = useLinkableAccounts()
   useDirtyReport(!draftsEqual(form.draft, loaded))
   const saving = useMutation({
@@ -593,8 +554,6 @@ function OpenAsset({
       )}
       {others.failed && <NamesFailure onRetry={others.retry} />}
       <AssetForm
-        currencies={currencies}
-        currencyFixed
         disabled={!check.validated || kind === 'ended'}
         draft={form.draft}
         errors={form.errors}

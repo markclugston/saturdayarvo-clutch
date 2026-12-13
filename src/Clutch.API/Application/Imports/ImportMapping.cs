@@ -42,4 +42,4 @@ public sealed record ParsedImportRow(
 
 public sealed record CsvImportResult(
     IReadOnlyList<ParsedImportRow> Rows,
-    Clutch.API.Domain.Shared.CurrencyAmountFormat CurrencyFormat);
+    Clutch.API.Domain.Shared.AmountFormat AmountFormat);

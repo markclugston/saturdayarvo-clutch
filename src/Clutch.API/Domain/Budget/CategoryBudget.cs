@@ -1,6 +1,6 @@
 namespace Clutch.API.Domain.Budget;
 
-/// <summary>One category's monthly budget, the same for every month. Ownership is the category's; there is no currency.</summary>
+/// <summary>One category's monthly budget, the same for every month. Ownership is the category's.</summary>
 public sealed class CategoryBudget
 {
     private CategoryBudget()

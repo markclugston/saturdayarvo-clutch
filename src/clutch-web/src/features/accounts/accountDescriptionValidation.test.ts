@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateAccountDescription, validateCurrencyCode } from './accountDescriptionValidation'
+import { validateAccountDescription } from './accountDescriptionValidation'
 
 describe('validateAccountDescription', () => {
   it.each(['', '   ', '\t\n', '\u0085', ' '])('rejects the blank description %j', (description) => {
@@ -28,12 +28,5 @@ describe('validateAccountDescription', () => {
     '﻿',
   ])('accepts %j', (description) => {
     expect(validateAccountDescription(description)).toBeUndefined()
-  })
-})
-
-describe('validateCurrencyCode', () => {
-  it('requires a currency', () => {
-    expect(validateCurrencyCode('')).toBe('Select a currency')
-    expect(validateCurrencyCode('AUD')).toBeUndefined()
   })
 })

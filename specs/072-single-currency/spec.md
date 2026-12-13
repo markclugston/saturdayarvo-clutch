@@ -15,6 +15,10 @@
 - Q: When an imported CSV amount contains a currency code (such as "123.45 USD"), should import strip it and accept the amount, or reject it? → A: Strip any one supported currency code and accept the amount; refuse an amount with two or more codes; currency symbols such as $ stay unaccepted, as today.
 - Q: When an asset has linked income or expense accounts previously in a different currency from the asset, should the dashboard asset net position card include them? → A: Yes. Every linked income and expense account is included, so some cards may show new or larger figures.
 
+### Session 2026-12-13
+
+- Q: Should import still recognise and strip currency codes in amounts? → A: No. Import does no currency-code check; an amount field holds a number only. This replaces the 2026-12-12 answer on currency codes.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Create And Edit Without A Currency (Priority: P1)
@@ -69,9 +73,7 @@ Dashboard and balance sheet figures that were split by currency are shown as one
 
 - An account or asset previously in a currency with no decimal places (JPY) → its stored amounts are kept unchanged and shown with two decimal places (for example 1500 shows $1,500.00).
 - An amount entered with more than two decimal places → refused, naming the field and why, as today for two-decimal currencies.
-- A CSV import amount containing one supported currency code (for example "123.45 USD" or "AUD 123.45") → the code is removed and the amount accepted, whatever the code; the code is not stored.
-- A CSV import amount containing two or more currency codes → refused, naming the row and field.
-- A CSV import amount containing a currency symbol (for example "$123.45") → refused as an invalid amount, as today.
+- A CSV import amount containing anything other than a number, such as a currency code ("123.45 USD") or symbol ("$123.45") → refused as an invalid amount, naming the row and field.
 - An asset with linked income or expense accounts previously in a different currency → the dashboard asset net position card includes them, so it may show new or larger figures, or appear for an asset that previously had no card.
 - An existing audit record that names a currency → left unchanged; new audit records name no currency.
 
@@ -86,7 +88,7 @@ Dashboard and balance sheet figures that were split by currency are shown as one
 - **FR-005**: Existing accounts, assets, transactions, balances, valuations and mortgage figures MUST keep their stored amounts unchanged; no conversion between currencies is applied.
 - **FR-006**: Figures previously grouped by currency (dashboard charts and cards, balance sheet lines and totals) MUST be shown as one set covering all of the user's accounts and assets. Each asset's net position MUST include every income and expense account linked to it, including accounts previously excluded because their currency differed from the asset's.
 - **FR-007**: The application MUST no longer store a currency for accounts or assets.
-- **FR-008**: CSV import MUST keep accepting the amount formats it accepts today, including the choice of decimal separator, without depending on an account currency. An amount with exactly one supported currency code MUST be accepted with the code removed; an amount with two or more codes MUST be refused.
+- **FR-008**: CSV import MUST keep accepting the amount formats it accepts today, including the choice of decimal separator, without depending on an account currency. Amount fields hold a number only: import MUST NOT recognise or remove currency codes, and a value containing one MUST be refused as an invalid amount.
 - **FR-009**: New audit records MUST NOT include a currency; existing audit records MUST NOT be altered.
 
 ### Key Entities *(include if feature involves data)*

@@ -13,7 +13,7 @@ export function changeStatus(change: string, goodWhen: GoodWhen) {
 
 /**
  * The latest amount less the prior one, and that as a percentage of the prior amount's size (none when it
- * is zero). Both amounts carry their currency's minor units, so the sums are exact in minor units.
+ * is zero). Both amounts carry the same decimals, so the sums are exact as whole cents.
  */
 export function netPositionChange(latest: string, prior: string) {
   const decimals = latest.split('.')[1]?.length ?? 0

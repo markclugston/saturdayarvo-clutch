@@ -1,5 +1,5 @@
 import type { BalanceSheetLine } from '@/lib/api/schemas'
-import { amountOf, minorUnits } from './allocationSegments'
+import { amountOf, wholeUnits } from './allocationSegments'
 
 /** The most lines a list shows: the 5 largest, then Other. */
 export const MAX_LINES = 6
@@ -17,6 +17,6 @@ export function topLines(lines: BalanceSheetLine[]): ShownLine[] {
   const shown = lines.slice(0, MAX_LINES - 1)
   const rest = lines.slice(MAX_LINES - 1)
   const decimals = rest[0]!.amount.split('.')[1]?.length ?? 0
-  const amount = amountOf(rest.reduce((sum, line) => sum + minorUnits(line.amount), 0n), decimals)
+  const amount = amountOf(rest.reduce((sum, line) => sum + wholeUnits(line.amount), 0n), decimals)
   return [...shown, { kind: 'other', id: null, name: 'Other', amount }]
 }

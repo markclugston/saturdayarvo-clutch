@@ -8,7 +8,9 @@ public sealed class CashAtBankDeltaTests
     private static readonly Guid Second = Guid.Parse("00000000-0000-0000-0000-000000000002");
     private static readonly DateOnly AsOf = new(2026, 5, 20);
 
-    private static CashAccount Account(Guid id, string currency = "AUD") => new(id, currency);
+    private sealed record Chart(IReadOnlyList<CashDeltaMonth> Months);
+
+    private static CashAccount Account(Guid id) => new(id);
 
     private static CashBalance Balance(Guid id, int month, int day, decimal amount, int sequence = 1) =>
         new(id, new DateOnly(2026, month, day), sequence, amount);
@@ -16,14 +18,14 @@ public sealed class CashAtBankDeltaTests
     private static CashAvailable Available(Guid id, int month, int day, decimal amount) =>
         new(id, new DateOnly(2026, month, day), amount);
 
-    private static CashDeltaChart Single(
+    private static Chart Single(
         IReadOnlyList<CashBalance> balances,
         IReadOnlyList<CashAvailable>? available = null,
         params CashAccount[] accounts) =>
-        Assert.Single(CashAtBankDelta.Calculate(
+        new(CashAtBankDelta.Calculate(
             accounts.Length == 0 ? [Account(First)] : accounts, balances, available ?? [], AsOf));
 
-    private static IEnumerable<(int Month, decimal Delta)> Deltas(CashDeltaChart chart) =>
+    private static IEnumerable<(int Month, decimal Delta)> Deltas(Chart chart) =>
         chart.Months.Select(month => (month.Month.Month, month.Delta));
 
     [Fact]
@@ -127,21 +129,19 @@ public sealed class CashAtBankDeltaTests
     }
 
     [Fact]
-    public void No_accounts_give_no_charts() =>
+    public void No_accounts_give_no_months() =>
         Assert.Empty(CashAtBankDelta.Calculate([], [], [], AsOf));
 
     [Fact]
-    public void Currencies_are_charted_separately_ordered_by_code()
+    public void Every_account_is_in_one_series_from_the_earliest_data()
     {
-        var charts = CashAtBankDelta.Calculate(
-            [Account(First, "USD"), Account(Second)],
+        var chart = Single(
             [Balance(First, 1, 1, 7m), Balance(Second, 3, 1, 5m)],
-            [],
-            AsOf);
+            null,
+            Account(First), Account(Second));
 
-        Assert.Equal(["AUD", "USD"], charts.Select(chart => chart.CurrencyCode));
-        Assert.Equal([4], charts[0].Months.Select(month => month.Month.Month));
-        Assert.Equal([2, 3, 4], charts[1].Months.Select(month => month.Month.Month));
+        Assert.Equal([2, 3, 4], chart.Months.Select(month => month.Month.Month));
+        Assert.Equal([7m, 12m, 12m], chart.Months.Select(month => month.Total));
     }
 
     [Fact]

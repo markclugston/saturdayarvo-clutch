@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { focusManager, useQuery } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAccount, getCurrencies } from '@/features/accounts/api'
+import { getAccount } from '@/features/accounts/api'
 import { getSession, signIn, signOut } from '@/features/auth/api'
 import { acquireEdit, getEditStatus, listAssets, releaseEdit } from '@/features/assets/api'
 import { confirmImportReview, createImportReview, getAccountCsvFileConfigurations, getImportStatus } from '@/features/imports/api'
@@ -119,7 +119,6 @@ vi.mock('@/features/accounts/AccountDetails', () => ({
 vi.mock('@/features/accounts/api', () => ({
   getAccount: vi.fn(),
   getAccounts: vi.fn(async () => []),
-  getCurrencies: vi.fn(),
 }))
 
 vi.mock('@/features/imports/api', () => ({
@@ -218,7 +217,7 @@ describe('session loading', () => {
     vi.resetAllMocks()
     window.history.replaceState(null, '', '/')
     respondToNavigation()
-    vi.mocked(listAssets).mockResolvedValue({ assets: [], totals: [] })
+    vi.mocked(listAssets).mockResolvedValue({ assets: [], totalValue: '0.00' })
     vi.mocked(releaseEdit).mockResolvedValue(undefined)
     vi.mocked(getImportStatus).mockImplementation(async (accountId, reviewId) => reviewId ? ({
       accountId, availability: 'Blocked',
@@ -230,21 +229,8 @@ describe('session loading', () => {
     vi.mocked(getAccount).mockResolvedValue({
       id: 'account-1',
       description: 'Everyday spending',
-      currencyCode: 'AUD',
       lastSuccessfulImportAtUtc: null,
     })
-    vi.mocked(getCurrencies).mockResolvedValue([{
-      code: 'AUD',
-      minorUnits: 2,
-      name: 'Australian Dollar',
-      amountFormats: [{
-        id: 'dot-decimal-comma-grouping',
-        decimalSeparator: '.',
-        groupSeparator: ',',
-        reference: 'CLDR',
-        version: '44.0',
-      }],
-    }])
     vi.mocked(getAccountCsvFileConfigurations).mockResolvedValue({
       rememberedConfigurationId: '550e8400-e29b-41d4-a716-4466554400a1',
       configurations: [{
@@ -265,7 +251,6 @@ describe('session loading', () => {
     vi.mocked(createImportReview).mockResolvedValue({
       id: '550e8400-e29b-41d4-a716-446655440002',
       accountId: 'account-1',
-      currencyCode: 'AUD',
       rowCount: 1,
       importRowCount: 1,
       duplicateConfirmationRequired: false,
@@ -1028,7 +1013,7 @@ describe('session loading', () => {
         serverTimeUtc: new Date(now).toISOString(),
         expiresAtUtc: new Date(now + secondsLeft * 1000).toISOString(),
         asset: {
-          id: assetId, name: 'House', description: null, currencyCode: 'AUD',
+          id: assetId, name: 'House', description: null,
           valuations: [{ id: editId, value: 100, valuationDate: '2026-01-01' }],
           incomeAccounts: [], expenseAccounts: [],
         },

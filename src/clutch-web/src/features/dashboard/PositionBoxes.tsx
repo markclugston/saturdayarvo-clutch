@@ -55,7 +55,7 @@ export function PositionBoxes({ position }: { position: NetPosition }) {
 }
 
 function PositionBox({ box, position }: { box: Box, position: NetPosition }) {
-  const { currencyCode, latest, prior } = position
+  const { latest, prior } = position
   const movement = prior && netPositionChange(latest[box.amount], prior[box.amount])
 
   return (
@@ -66,7 +66,7 @@ function PositionBox({ box, position }: { box: Box, position: NetPosition }) {
       <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         <div className="min-w-0">
           <dt className="text-xs font-medium">{box.label}</dt>
-          <dd className="text-2xl font-semibold break-words tabular-nums">{formatCurrencyAmount(latest[box.amount], currencyCode)}</dd>
+          <dd className="text-2xl font-semibold break-words tabular-nums">{formatCurrencyAmount(latest[box.amount])}</dd>
           {/* Full text colour: secondary text is under 4.5:1 on the Dark Net Position tint. */}
           <dd className="text-xs">{asOfText(latest.month)}</dd>
         </div>
@@ -74,7 +74,7 @@ function PositionBox({ box, position }: { box: Box, position: NetPosition }) {
           <div>
             <dt className="sr-only">Change</dt>
             <dd className="flex flex-col items-start gap-1" data-testid="month-change">
-              <ChangeBadge change={movement.change} currencyCode={currencyCode} goodWhen={box.goodWhen} />
+              <ChangeBadge change={movement.change} goodWhen={box.goodWhen} />
               <span className="text-xs tabular-nums">
                 {movement.percentage && `${movement.percentage} `}vs {monthText(prior.month)}
               </span>

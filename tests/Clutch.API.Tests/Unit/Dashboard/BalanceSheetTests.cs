@@ -16,8 +16,7 @@ public sealed class BalanceSheetTests
 
     private static DateOnly Day(int month, int day) => new(2026, month, day);
 
-    private static BalanceSheetAccount Account(Guid id, string description = "Everyday", string currency = "AUD") =>
-        new(id, description, currency);
+    private static BalanceSheetAccount Account(Guid id, string description = "Everyday") => new(id, description);
 
     private static CashBalance Balance(Guid id, int month, int day, decimal amount, int sequence = 1) =>
         new(id, Day(month, day), sequence, amount);
@@ -25,19 +24,20 @@ public sealed class BalanceSheetTests
     private static CashAvailable Available(Guid id, int month, int day, decimal amount) =>
         new(id, Day(month, day), amount);
 
-    private static BalanceSheetAsset Asset(Guid id, string name, string currency = "AUD") => new(id, name, currency);
+    private static BalanceSheetAsset Asset(Guid id, string name) => new(id, name);
 
     private static NetPositionValuation Valuation(Guid id, int month, int day, decimal value) =>
         new(id, Day(month, day), value);
 
+    // The one sheet, as a list so each test can take it with Assert.Single.
     private static IReadOnlyList<BalanceSheet> Calculate(
         BalanceSheetAccount[]? accounts = null,
         CashBalance[]? balances = null,
         CashAvailable[]? available = null,
         BalanceSheetAsset[]? assets = null,
         NetPositionValuation[]? valuations = null) =>
-        BalanceSheet.Calculate(
-            accounts ?? [], balances ?? [], available ?? [], assets ?? [], valuations ?? [], AsOf);
+        [BalanceSheet.Calculate(
+            accounts ?? [], balances ?? [], available ?? [], assets ?? [], valuations ?? [], AsOf)];
 
     [Fact]
     public void Assets_and_a_liability_are_listed_with_their_month_end_amounts()
@@ -150,22 +150,20 @@ public sealed class BalanceSheetTests
     }
 
     [Fact]
-    public void Currencies_are_kept_apart_and_ordered_by_code()
+    public void Every_account_is_on_one_sheet()
     {
-        var sheets = Calculate(
-            [Account(First, "Local", "USD"), Account(Second, "Home", "AUD")],
-            [Balance(First, 4, 30, 40m), Balance(Second, 4, 30, -25m)]);
+        var sheet = Assert.Single(Calculate(
+            [Account(First, "Local"), Account(Second, "Home")],
+            [Balance(First, 4, 30, 40m), Balance(Second, 4, 30, -25m)]));
 
-        Assert.Equal(["AUD", "USD"], sheets.Select(sheet => sheet.CurrencyCode));
-        Assert.Equal(25m, Assert.Single(sheets[0].LiabilityLines).Amount);
-        Assert.Equal(40m, Assert.Single(sheets[1].AssetLines).Amount);
-        Assert.Empty(sheets[1].LiabilityLines);
+        Assert.Equal(25m, Assert.Single(sheet.LiabilityLines).Amount);
+        Assert.Equal(40m, Assert.Single(sheet.AssetLines).Amount);
     }
 
     [Fact]
     public void Latest_and_prior_equal_the_net_position_for_the_same_inputs()
     {
-        BalanceSheetAccount[] accounts = [Account(First), Account(Second, "Loan"), Account(Third, "Yen", "JPY")];
+        BalanceSheetAccount[] accounts = [Account(First), Account(Second, "Loan"), Account(Third, "Holiday")];
         CashBalance[] balances =
         [
             Balance(First, 3, 31, 800m), Balance(First, 4, 30, 900m),
@@ -176,18 +174,17 @@ public sealed class BalanceSheetTests
         BalanceSheetAsset[] assets = [Asset(House, "Property")];
         NetPositionValuation[] valuations = [Valuation(House, 3, 1, 10_000m), Valuation(House, 4, 15, 11_000m)];
 
-        var sheets = BalanceSheet.Calculate(accounts, balances, available, assets, valuations, AsOf);
-        var cards = NetPosition.Calculate(
-            accounts.Select(account => new CashAccount(account.Id, account.CurrencyCode)).ToList(),
+        var sheet = BalanceSheet.Calculate(accounts, balances, available, assets, valuations, AsOf);
+        var card = NetPosition.Calculate(
+            accounts.Select(account => new CashAccount(account.Id)).ToList(),
             balances,
             available,
-            assets.Select(asset => new NetPositionAsset(asset.Id, asset.CurrencyCode)).ToList(),
+            assets.Select(asset => new NetPositionAsset(asset.Id)).ToList(),
             valuations,
-            AsOf);
+            AsOf)!;
 
-        Assert.Equal(cards.Select(card => card.CurrencyCode), sheets.Select(sheet => sheet.CurrencyCode));
-        Assert.Equal(cards.Select(card => card.Latest), sheets.Select(sheet => sheet.Latest));
-        Assert.Equal(cards.Select(card => card.Prior), sheets.Select(sheet => sheet.Prior));
+        Assert.Equal(card.Latest, sheet.Latest);
+        Assert.Equal(card.Prior, sheet.Prior);
     }
 
     [Fact]
@@ -324,11 +321,10 @@ public sealed class BalanceSheetTests
     }
 
     [Fact]
-    public void With_no_data_one_empty_sheet_in_aud_is_returned()
+    public void With_no_data_an_empty_sheet_is_returned()
     {
         var sheet = Assert.Single(Calculate());
 
-        Assert.Equal("AUD", sheet.CurrencyCode);
         Assert.Equal(new DateOnly(2026, 4, 1), sheet.Latest.Month);
         Assert.Equal(0m, sheet.Latest.TotalAssets);
         Assert.Equal(0m, sheet.Latest.TotalLiabilities);

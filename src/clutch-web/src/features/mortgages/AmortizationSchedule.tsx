@@ -124,7 +124,7 @@ function AccountSchedule({
     const value = values[period - 1]
     return value === null || value === undefined
       ? ''
-      : formatCurrencyAmount(value, actual.currencyCode ?? '')
+      : formatCurrencyAmount(value)
   }
   const balanceColumns: BalanceColumns = {
     loading,

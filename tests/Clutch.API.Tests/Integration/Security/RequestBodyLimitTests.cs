@@ -41,7 +41,7 @@ public sealed class RequestBodyLimitTests(SqlServerFixture fixture)
         var path = template
             .Replace("{account}", accountId.ToString())
             .Replace("{random}", Guid.NewGuid().ToString());
-        var body = Padded("""{"description":"Renamed","currencyCode":"AUD"}""", limit + 1);
+        var body = Padded("""{"description":"Renamed"}""", limit + 1);
 
         using var declared = await SendAsync(client, method, path, body, declareLength: true);
         using var undeclared = await SendAsync(client, method, path, body, declareLength: false);
@@ -73,7 +73,7 @@ public sealed class RequestBodyLimitTests(SqlServerFixture fixture)
             client,
             "POST",
             "/api/accounts",
-            Padded("""{"description":"At the limit","currencyCode":"AUD"}""", SmallJsonLimit),
+            Padded("""{"description":"At the limit"}""", SmallJsonLimit),
             declareLength: true);
         var email = $"{Guid.NewGuid():N}@example.test";
         using var registered = await SendAsync(

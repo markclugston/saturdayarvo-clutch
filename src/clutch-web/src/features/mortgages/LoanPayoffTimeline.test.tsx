@@ -174,7 +174,7 @@ describe('LoanPayoffTimeline calculation', () => {
 })
 
 describe('LoanPayoffTimeline Actual Balance', () => {
-  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account', currencyCode: 'AUD' }
+  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account' }
   const calculation = {
     openingBalanceCents: 50000000,
     disbursalDate: '2023-11-29',
@@ -191,7 +191,6 @@ describe('LoanPayoffTimeline Actual Balance', () => {
     const server = installFakeApi([])
     server.accounts = [account]
     server.balances = {
-      currencyCode: 'AUD',
       periodCount: 12,
       balances: ['480000.00', '470000.00'],
       payments: ['0.00', '10000.00'],
@@ -216,7 +215,6 @@ describe('LoanPayoffTimeline Actual Balance', () => {
     const server = installFakeApi([])
     server.accounts = [account]
     server.balances = {
-      currencyCode: 'AUD',
       periodCount: 12,
       balances: ['480000.00', '470000.00'],
       payments: ['0.00', '10000.00'],
@@ -239,7 +237,7 @@ describe('LoanPayoffTimeline Actual Balance', () => {
 })
 
 describe('LoanPayoffTimeline Burndown layout', () => {
-  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account', currencyCode: 'AUD' }
+  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account' }
   const calculation = {
     openingBalanceCents: 50000000,
     disbursalDate: '2023-11-29',
@@ -255,7 +253,7 @@ describe('LoanPayoffTimeline Burndown layout', () => {
   function renderWithBalances(balances: string[], payments: string[]) {
     const server = installFakeApi([])
     server.accounts = [account]
-    server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments }
+    server.balances = { periodCount: 360, balances, payments }
     renderWithProviders(
       <LoanPayoffTimeline
         accountId={account.id}

@@ -66,19 +66,13 @@ public sealed class AvailableBalanceValidatorTests
     }
 
     [Fact]
-    public void Decimals_are_limited_to_the_currency_minor_units()
+    public void Decimals_are_limited_to_two_places()
     {
+        Assert.Empty(Validate("2026-11-01", -5000m).Errors);
         Assert.Empty(Validate("2026-11-01", 1.25m).Errors);
         Assert.Empty(Validate("2026-11-01", -1.2500m).Errors);
         AssertError(Validate("2026-11-01", 1.255m), "amount", "Enter at most 2 decimal places");
         AssertError(Validate("2026-11-01", -1.255m), "amount", "Enter at most 2 decimal places");
-    }
-
-    [Fact]
-    public void A_currency_without_minor_units_takes_whole_amounts_only()
-    {
-        Assert.Empty(Validate("2026-11-01", -5000.00m, "JPY").Errors);
-        AssertError(Validate("2026-11-01", 5000.5m, "JPY"), "amount", "JPY values have no decimal places");
     }
 
     [Fact]
@@ -97,17 +91,8 @@ public sealed class AvailableBalanceValidatorTests
         Assert.Equal(["amount", "balanceDate"], result.Errors.Keys.Order(StringComparer.Ordinal));
     }
 
-    private static AvailableBalanceValidationResult Validate(
-        string? date,
-        decimal? amount,
-        string currencyCode = "AUD")
-    {
-        Assert.True(Currency.TryGet(currencyCode, out var currency));
-        return AvailableBalanceValidator.Validate(
-            new AvailableBalanceCandidate(date, amount),
-            currency!,
-            Clock);
-    }
+    private static AvailableBalanceValidationResult Validate(string? date, decimal? amount) =>
+        AvailableBalanceValidator.Validate(new AvailableBalanceCandidate(date, amount), Clock);
 
     private static void AssertError(AvailableBalanceValidationResult result, string field, string message)
     {

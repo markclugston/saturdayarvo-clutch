@@ -4,9 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
 import { BalanceSheetPage } from './BalanceSheetPage'
-import { CARD_ID, emptySheet, PROPERTY_ID, sampleBalanceSheet, sampleSheet, SUPER_ID, trendOf } from './testSupport'
-
-const GOLD_ID = '00000000-0000-4000-8000-000000000031'
+import { CARD_ID, emptySheet, PROPERTY_ID, sampleSheet, SUPER_ID } from './testSupport'
 
 vi.mock('@/lib/api/client', async (importActual) => ({
   ...await importActual<typeof import('@/lib/api/client')>(),
@@ -35,7 +33,7 @@ describe('BalanceSheetPage', () => {
   })
 
   it('shows the title, the last day of the latest month and the Assets and Liabilities cards', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet() as never)
+    vi.mocked(apiRequest).mockResolvedValue(sampleSheet as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
     expect(await screen.findAllByText('As of 30 Nov 2026')).toHaveLength(3)
@@ -53,7 +51,7 @@ describe('BalanceSheetPage', () => {
   })
 
   it('shows the Total of each card as the matching box', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet() as never)
+    vi.mocked(apiRequest).mockResolvedValue(sampleSheet as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
     await screen.findAllByText('As of 30 Nov 2026')
@@ -62,7 +60,7 @@ describe('BalanceSheetPage', () => {
   })
 
   it('shows the three boxes with their change against the prior month', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet() as never)
+    vi.mocked(apiRequest).mockResolvedValue(sampleSheet as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
     await screen.findAllByText('As of 30 Nov 2026')
@@ -75,7 +73,7 @@ describe('BalanceSheetPage', () => {
   })
 
   it('shows the boxes with no change when there is no prior month', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet([{ ...sampleSheet, prior: null }]) as never)
+    vi.mocked(apiRequest).mockResolvedValue({ ...sampleSheet, prior: null } as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
     await screen.findAllByText('As of 30 Nov 2026')
@@ -84,7 +82,7 @@ describe('BalanceSheetPage', () => {
   })
 
   it('shows the boxes above the cards, each equal to the Total in its card', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet() as never)
+    vi.mocked(apiRequest).mockResolvedValue(sampleSheet as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
     await screen.findAllByText('As of 30 Nov 2026')
@@ -98,7 +96,7 @@ describe('BalanceSheetPage', () => {
   })
 
   it('shows empty cards with $0.00 Totals and no error when there is no data', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet([emptySheet]) as never)
+    vi.mocked(apiRequest).mockResolvedValue(emptySheet as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
     expect(await screen.findByText('Add an account or an asset to see it here.')).toBeInTheDocument()
@@ -108,20 +106,19 @@ describe('BalanceSheetPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('shows one section per currency, headed by its code, only when there is more than one', async () => {
-    const yen = { ...sampleSheet, currencyCode: 'JPY', assets: [{ kind: 'asset' as const, id: GOLD_ID, name: 'Gold', amount: '5000' }],
-      liabilities: [], latest: { ...sampleSheet.latest, totalAssets: '5000', totalLiabilities: '0', netPosition: '5000' },
-      prior: null, trend: trendOf(Array.from({ length: 13 }, () => '5000')) }
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet([sampleSheet, yen]) as never)
+  it('shows one set of cards, with no section heading', async () => {
+    vi.mocked(apiRequest).mockResolvedValue(sampleSheet as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'AUD' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'JPY' })).toBeInTheDocument()
-    expect(screen.getAllByTestId('balance-assets')).toHaveLength(2)
+    await screen.findAllByText('As of 30 Nov 2026')
+    expect(screen.getAllByTestId('balance-assets')).toHaveLength(1)
+    expect(screen.getAllByTestId('balance-liabilities')).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
+      .toEqual(['Assets', 'Liabilities', 'Net Position Trend', 'Asset Allocation'])
   })
 
   it('opens an asset from the Assets card and an account from the Liabilities card, by id', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet() as never)
+    vi.mocked(apiRequest).mockResolvedValue(sampleSheet as never)
     const onOpenAsset = vi.fn()
     const onOpenAccount = vi.fn()
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={onOpenAccount} onOpenAsset={onOpenAsset} />)
@@ -135,32 +132,9 @@ describe('BalanceSheetPage', () => {
     expect(onOpenAccount.mock.calls).toEqual([[CARD_ID]])
   })
 
-  it('opens the lines of every currency, and gives Savings no button', async () => {
-    const yen = { ...sampleSheet, currencyCode: 'JPY', assets: [{ kind: 'asset' as const, id: GOLD_ID, name: 'Gold', amount: '5000' }],
-      liabilities: [], latest: { ...sampleSheet.latest, totalAssets: '5000', totalLiabilities: '0', netPosition: '5000' },
-      prior: null, trend: trendOf(Array.from({ length: 13 }, () => '5000')) }
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet([sampleSheet, yen]) as never)
-    const onOpenAsset = vi.fn()
-    renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={onOpenAsset} />)
-    await screen.findByRole('heading', { level: 2, name: 'JPY' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Gold' }))
-
-    expect(onOpenAsset).toHaveBeenCalledExactlyOnceWith(GOLD_ID)
-    expect(screen.queryByRole('button', { name: 'Savings' })).not.toBeInTheDocument()
-  })
-
-  it('has no currency heading when there is one sheet', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet() as never)
-    renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
-
-    await screen.findAllByText('As of 30 Nov 2026')
-    expect(screen.queryByRole('heading', { level: 2, name: 'AUD' })).not.toBeInTheDocument()
-  })
-
   it('shows an error with Retry, which loads again', async () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValue(sampleBalanceSheet() as never)
+      .mockResolvedValue(sampleSheet as never)
     renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the Balance Sheet.')
@@ -173,7 +147,7 @@ describe('BalanceSheetPage', () => {
   })
 
   it('shows the error rather than an earlier result when reloading fails', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(sampleBalanceSheet() as never)
+    vi.mocked(apiRequest).mockResolvedValue(sampleSheet as never)
     const { queryClient } = renderWithQueryClient(<BalanceSheetPage onOpenAccount={vi.fn()} onOpenAsset={vi.fn()} />)
     await screen.findAllByText('As of 30 Nov 2026')
 

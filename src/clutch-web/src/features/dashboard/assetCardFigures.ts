@@ -53,18 +53,12 @@ export function assetCardFigures({ latestValuation, debt, months }: AssetNetPosi
   }
 }
 
-/** An amount in the asset's currency, rounded to whole units, half away from zero (061 FR-013). */
-export function wholeAmount(amount: string, currencyCode: string): string {
+/** A dollar amount rounded to whole dollars, half away from zero (061 FR-013). */
+export function wholeAmount(amount: string): string {
   const places = placesOf(amount)
   const value = units(amount, places)
   const one = 10n ** BigInt(places)
   const rounded = (size(value) * 2n + one) / (one * 2n)
-  const text = new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency: currencyCode,
-    currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(rounded)
+  const text = `$${new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(rounded)}`
   return value < 0n && rounded > 0n ? `-${text}` : text
 }

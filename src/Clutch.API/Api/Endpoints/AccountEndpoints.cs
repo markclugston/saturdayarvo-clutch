@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Clutch.API.Application.Accounts;
 using Clutch.API.Domain.Accounts;
-using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Api.Endpoints;
 
@@ -9,11 +8,6 @@ public static class AccountEndpoints
 {
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/currencies", () =>
-            Results.Ok(AccountService.GetCurrencies().Select(CurrencyResponse.FromDomain)))
-            .WithTags("Accounts")
-            .RequireAuthorization();
-
         var group = endpoints.MapGroup("/api/accounts")
             .WithTags("Accounts")
             .RequireAuthorization()
@@ -48,13 +42,11 @@ public static class AccountEndpoints
 
             var body = await JsonBody.ReadAsync(request, cancellationToken);
             var description = body.Text("description");
-            var currencyCode = body.Text("currencyCode");
             body.ThrowIfWrongTypes();
 
             var account = await accountService.CreateAsync(
                 ownerUserId,
                 description,
-                currencyCode,
                 cancellationToken);
             return Results.Created(
                 $"/api/accounts/{account.Id}",
@@ -126,53 +118,19 @@ public static class AccountEndpoints
     }
 
     // The bodies' shapes, for the API description; the endpoints read them.
-    private sealed record CreateAccountRequest(string? Description, string? CurrencyCode);
+    private sealed record CreateAccountRequest(string? Description);
 
     private sealed record UpdateAccountDescriptionRequest(string? Description);
 
     private sealed record AccountResponse(
         Guid Id,
         string Description,
-        string CurrencyCode,
         DateTimeOffset? LastSuccessfulImportAtUtc)
     {
         public static AccountResponse FromDomain(Account account) =>
             new(
                 account.Id,
                 account.Description,
-                account.CurrencyCode,
                 account.LastSuccessfulImportAtUtc);
-    }
-
-    private sealed record CurrencyResponse(
-        string Code,
-        string Name,
-        int MinorUnits,
-        IReadOnlyList<CurrencyAmountFormatResponse> AmountFormats)
-    {
-        public static CurrencyResponse FromDomain(Currency currency) =>
-            new(
-                currency.Code,
-                currency.Name,
-                currency.MinorUnits,
-                CurrencyAmountFormatRegistry.GetFormats(currency.Code)
-                    .Select(CurrencyAmountFormatResponse.FromDomain)
-                    .ToArray());
-    }
-
-    private sealed record CurrencyAmountFormatResponse(
-        string Id,
-        string DecimalSeparator,
-        string GroupSeparator,
-        string Reference,
-        string Version)
-    {
-        public static CurrencyAmountFormatResponse FromDomain(CurrencyAmountFormat format) =>
-            new(
-                format.Id,
-                format.DecimalSeparator,
-                format.GroupSeparator,
-                format.Reference,
-                format.Version);
     }
 }

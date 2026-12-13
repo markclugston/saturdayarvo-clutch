@@ -197,10 +197,9 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        Assert.True(Account.TryCreate(ownerUserId, "Delete test account", "AUD", out var account));
+        Assert.True(Account.TryCreate(ownerUserId, "Delete test account", out var account));
         dbContext.Accounts.Add(account!);
 
-        Assert.True(Currency.TryGet("AUD", out var currency));
         Assert.True(Transaction.TryCreate(
             account!.Id,
             new DateOnly(2026, 1, 15),
@@ -209,7 +208,6 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
             TransactionDirection.Outgoing,
             100m,
             1,
-            currency!,
             DateTimeOffset.UtcNow,
             out var transaction));
         dbContext.Transactions.Add(transaction!);

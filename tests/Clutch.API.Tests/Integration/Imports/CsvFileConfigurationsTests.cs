@@ -1670,7 +1670,7 @@ public sealed class CsvFileConfigurationsTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode = "AUD" });
+            new { description });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AccountResponse>())!.Id;
     }

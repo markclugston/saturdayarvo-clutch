@@ -79,17 +79,15 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Owner_can_create_accounts_and_edit_descriptions_without_changing_currency()
+    public async Task Owner_can_create_accounts_and_edit_descriptions()
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
 
-        var first = await CreateAccountAsync(client, "Daily spending", "AUD");
-        var second = await CreateAccountAsync(client, "Travel savings", "NZD");
+        var first = await CreateAccountAsync(client, "Daily spending");
+        var second = await CreateAccountAsync(client, "Travel savings");
 
         Assert.NotEqual(first.Id, second.Id);
-        Assert.Equal("AUD", first.CurrencyCode);
-        Assert.Equal("NZD", second.CurrencyCode);
 
         using var response = await SendJsonAsync(
             client,
@@ -101,7 +99,6 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
         var updated = await response.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(updated);
         Assert.Equal("Household spending", updated.Description);
-        Assert.Equal("AUD", updated.CurrencyCode);
     }
 
     [Fact]
@@ -110,7 +107,7 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
     {
         using var firstSession = CreateClient();
         var (email, password) = await RegisterAndSignInAsync(firstSession);
-        var account = await CreateAccountAsync(firstSession, "Shared session", "AUD");
+        var account = await CreateAccountAsync(firstSession, "Shared session");
         using var secondSession = CreateClient();
         await SignInAsync(secondSession, email, password);
 
@@ -134,13 +131,13 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
             owner,
             HttpMethod.Post,
             "/api/accounts",
-            new { description = "BSB 123456", currencyCode = "AUD" });
+            new { description = "BSB 123456" });
 
         Assert.Equal(HttpStatusCode.BadRequest, invalidResponse.StatusCode);
         var invalidBody = await invalidResponse.Content.ReadAsStringAsync();
         Assert.DoesNotContain("123456", invalidBody, StringComparison.Ordinal);
 
-        var account = await CreateAccountAsync(owner, "Savings", "AUD");
+        var account = await CreateAccountAsync(owner, "Savings");
         const string cardPattern = "4000 0000 0000 0000";
         using var cardResponse = await SendJsonAsync(
             owner,
@@ -187,8 +184,6 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var account = await dbContext.Accounts.SingleAsync(value => value.Id == accountId);
-        Assert.True(Currency.TryGet(account.CurrencyCode, out var currency));
         Assert.True(Transaction.TryCreate(
             accountId,
             new DateOnly(2026, 1, 2),
@@ -197,7 +192,6 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
             TransactionDirection.Outgoing,
             null,
             1,
-            currency!,
             DateTimeOffset.UtcNow,
             out var transaction));
         dbContext.Transactions.Add(transaction!);
@@ -238,14 +232,13 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
 
     private static async Task<AccountResponse> CreateAccountAsync(
         HttpClient client,
-        string description,
-        string currencyCode)
+        string description)
     {
         using var response = await SendJsonAsync(
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode });
+            new { description });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         var account = await response.Content.ReadFromJsonAsync<AccountResponse>();
@@ -277,6 +270,5 @@ public sealed class FamilyAccountAuthorizationTests(SqlServerFixture fixture)
     private sealed record AccountResponse(
         Guid Id,
         string Description,
-        string CurrencyCode,
         DateTimeOffset? LastSuccessfulImportAtUtc);
 }

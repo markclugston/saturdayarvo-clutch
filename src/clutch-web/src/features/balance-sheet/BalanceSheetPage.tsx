@@ -1,7 +1,6 @@
-import { CardTitle } from '@/components/ui/card'
 import { ListLoadError, ListLoading } from '@/components/ui/list'
 import { PositionBoxes } from '@/features/dashboard/PositionBoxes'
-import type { BalanceSheetCurrency } from '@/lib/api/schemas'
+import type { BalanceSheet } from '@/lib/api/schemas'
 import { useBalanceSheet } from './api'
 import { AssetAllocationCard } from './AssetAllocationCard'
 import { BalanceLinesCard } from './BalanceLinesCard'
@@ -14,10 +13,9 @@ type BalanceSheetPageProps = {
   onOpenAccount: (accountId: string) => void
 }
 
-/** The month-end assets and liabilities behind the Dashboard Net Position card, per currency (064). */
+/** The month-end assets and liabilities behind the Dashboard Net Position card (064). */
 export function BalanceSheetPage({ onOpenAsset, onOpenAccount }: BalanceSheetPageProps) {
   const query = useBalanceSheet()
-  const sheets = query.data?.sheets
 
   return (
     <section aria-label="Balance Sheet" className="space-y-4" data-testid="balance-sheet-page">
@@ -25,16 +23,8 @@ export function BalanceSheetPage({ onOpenAsset, onOpenAccount }: BalanceSheetPag
         <ListLoadError onRetry={() => void query.refetch()}>
           Unable to load the Balance Sheet. Please try again.
         </ListLoadError>
-      ) : sheets ? (
-        sheets.map((sheet) => (
-          <SheetSection
-            heading={sheets.length > 1}
-            key={sheet.currencyCode}
-            onOpenAccount={onOpenAccount}
-            onOpenAsset={onOpenAsset}
-            sheet={sheet}
-          />
-        ))
+      ) : query.data ? (
+        <Sheet onOpenAccount={onOpenAccount} onOpenAsset={onOpenAsset} sheet={query.data} />
       ) : (
         <ListLoading>Loading Balance Sheet…</ListLoading>
       )}
@@ -42,16 +32,14 @@ export function BalanceSheetPage({ onOpenAsset, onOpenAccount }: BalanceSheetPag
   )
 }
 
-function SheetSection({ sheet, heading, onOpenAsset, onOpenAccount }: { sheet: BalanceSheetCurrency, heading: boolean } & BalanceSheetPageProps) {
-  const { currencyCode, latest } = sheet
+function Sheet({ sheet, onOpenAsset, onOpenAccount }: { sheet: BalanceSheet } & BalanceSheetPageProps) {
+  const { latest } = sheet
 
   return (
     <div className="space-y-4">
-      {heading && <CardTitle as="h2">{currencyCode}</CardTitle>}
       <PositionBoxes position={sheet} />
       <div className="grid gap-4 lg:grid-cols-2">
         <BalanceLinesCard
-          currencyCode={currencyCode}
           emptyMessage="Add an account or an asset to see it here."
           lines={sheet.assets}
           onOpen={onOpenAsset}
@@ -60,7 +48,6 @@ function SheetSection({ sheet, heading, onOpenAsset, onOpenAccount }: { sheet: B
           total={latest.totalAssets}
         />
         <BalanceLinesCard
-          currencyCode={currencyCode}
           emptyMessage="There are no liabilities at this month end."
           lines={sheet.liabilities}
           onOpen={onOpenAccount}
@@ -72,9 +59,9 @@ function SheetSection({ sheet, heading, onOpenAsset, onOpenAccount }: { sheet: B
       {/* The allocation is as wide as its ring and legend need, and the trend takes the rest of the row. */}
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="min-w-0 lg:flex-1">
-          <NetPositionTrendChart currencyCode={currencyCode} trend={sheet.trend} />
+          <NetPositionTrendChart trend={sheet.trend} />
         </div>
-        <AssetAllocationCard currencyCode={currencyCode} lines={sheet.assets} total={latest.totalAssets} />
+        <AssetAllocationCard lines={sheet.assets} total={latest.totalAssets} />
       </div>
     </div>
   )

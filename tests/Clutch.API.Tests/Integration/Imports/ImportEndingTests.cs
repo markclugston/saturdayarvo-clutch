@@ -445,7 +445,7 @@ public sealed class ImportEndingTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode = "AUD" });
+            new { description });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var account = await response.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(account);

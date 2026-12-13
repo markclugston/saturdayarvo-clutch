@@ -3,12 +3,11 @@ using Clutch.API.Domain.Transactions;
 namespace Clutch.API.Domain.Dashboard;
 
 // An account linked to an asset, with the descriptions of its rule (empty for an expense account that counts everything).
-public sealed record NetPositionLinkedAccount(Guid AccountId, string CurrencyCode, IReadOnlyList<string> Descriptions);
+public sealed record NetPositionLinkedAccount(Guid AccountId, IReadOnlyList<string> Descriptions);
 
 public sealed record NetPositionAssetRules(
     Guid AssetId,
     string Name,
-    string CurrencyCode,
     IReadOnlyList<NetPositionLinkedAccount> IncomeAccounts,
     IReadOnlyList<NetPositionLinkedAccount> ExpenseAccounts);
 
@@ -26,7 +25,6 @@ public sealed record AssetLatestValuation(decimal Value, DateOnly Date);
 
 public sealed record AssetNetPositionCard(
     string Name,
-    string CurrencyCode,
     AssetLatestValuation? LatestValuation,
     IReadOnlyList<AssetNetPositionMonth> Months,
     decimal Debt);
@@ -57,8 +55,8 @@ public static class AssetNetPosition
         var cards = new List<AssetNetPositionCard>();
         foreach (var asset in assets)
         {
-            var income = asset.IncomeAccounts.Where(account => account.CurrencyCode == asset.CurrencyCode).ToList();
-            var expense = asset.ExpenseAccounts.Where(account => account.CurrencyCode == asset.CurrencyCode).ToList();
+            var income = asset.IncomeAccounts;
+            var expense = asset.ExpenseAccounts;
             if (!Qualifies(income, expense))
             {
                 continue;
@@ -70,7 +68,6 @@ public static class AssetNetPosition
                 .FirstOrDefault();
             cards.Add(new AssetNetPositionCard(
                 asset.Name,
-                asset.CurrencyCode,
                 latest,
                 Months(income, expense, byAccount, current),
                 Debt(expense, latestBalance)));

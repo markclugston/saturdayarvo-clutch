@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-// 068 FR-011, SC-007 (research R1): one currency's Cash at Bank cards fit a maximised Chrome window on a
+// 068 FR-011, SC-007 (research R1): the Cash at Bank cards fit a maximised Chrome window on a
 // 1920×1080 screen at 100% scaling, so the content panel does not scroll.
 const VIEWPORT = { width: 1920, height: 913 }
 
@@ -10,7 +10,7 @@ const months = Array.from({ length: 30 }, (_, index) => ({
   delta: `${index % 3 === 1 ? '-' : ''}${(index % 4 + 1) * 1250}.00`,
 }))
 
-test('one currency of Cash at Bank fits 1920×1080 with no vertical scroll', async ({ page }) => {
+test('Cash at Bank fits 1920×1080 with no vertical scroll', async ({ page }) => {
   await page.setViewportSize(VIEWPORT)
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -19,7 +19,7 @@ test('one currency of Cash at Bank fits 1920×1080 with no vertical scroll', asy
     else if (path === '/api/preferences/theme') await route.fulfill({ json: { mode: 'Light' } })
     else if (path === '/api/security/csrf-token') await route.fulfill({ json: { requestToken: 'test-token' } })
     else if (path === '/api/dashboard/cash-at-bank-delta') {
-      await route.fulfill({ json: { charts: [{ currencyCode: 'AUD', months }] } })
+      await route.fulfill({ json: { months } })
     } else await route.fulfill({ status: 404, json: { title: `Unexpected request: ${path}` } })
   })
 
@@ -39,7 +39,6 @@ test('one currency of Cash at Bank fits 1920×1080 with no vertical scroll', asy
 
 const asset = (name: string) => ({
   name,
-  currencyCode: 'AUD',
   latestValuation: { value: '420000.00', valuationDate: '2026-09-01' },
   debt: '-123456.78',
   months: Array.from({ length: 14 }, (_, index) => ({

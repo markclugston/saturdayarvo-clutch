@@ -18,7 +18,7 @@ describe('TransactionsTable', () => {
     vi.resetAllMocks()
   })
 
-  it('displays localized dates, exact currency formatting, and clear directions', async () => {
+  it('displays localized dates, exact dollar formatting, and clear directions', async () => {
     const user = userEvent.setup()
     vi.mocked(getTransactions)
       .mockResolvedValueOnce({
@@ -43,7 +43,7 @@ describe('TransactionsTable', () => {
       })
 
     renderWithQueryClient(
-      <TransactionsTable accountId="account-id" currencyCode="AUD" />,
+      <TransactionsTable accountId="account-id" />,
     )
 
     expect(await screen.findByText('Market')).toBeInTheDocument()
@@ -51,7 +51,7 @@ describe('TransactionsTable', () => {
     expect(screen.getByRole('row', { name: /Market/ })).toHaveTextContent(
       formatLocalDate('2025-01-15'),
     )
-    expect(screen.getByText(formatCurrencyAmount('12.3', 'AUD'))).toBeInTheDocument()
+    expect(screen.getByText(formatCurrencyAmount('12.3'))).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Load More' }))
     await waitFor(() => expect(screen.getByText('Salary')).toBeInTheDocument())
@@ -82,7 +82,7 @@ describe('TransactionsTable', () => {
     })
 
     renderWithQueryClient(
-      <TransactionsTable accountId="account-id" currencyCode="AUD" />,
+      <TransactionsTable accountId="account-id" />,
     )
 
     expect(await screen.findByText('Market')).toBeInTheDocument()
@@ -91,7 +91,7 @@ describe('TransactionsTable', () => {
     expect(headers.at(-1)).toBe('Actions')
     expect(headers.indexOf('Balance')).toBe(headers.indexOf('Amount') + 1)
     expect(screen.getByRole('row', { name: /Market/ })).toHaveTextContent(
-      formatCurrencyAmount('-20.25', 'AUD'),
+      formatCurrencyAmount('-20.25'),
     )
     const salaryCells = within(screen.getByRole('row', { name: /Salary/ })).getAllByRole('cell')
     expect(salaryCells.at(-1)).toHaveTextContent('')
@@ -100,7 +100,7 @@ describe('TransactionsTable', () => {
   it('shows a loading state at once while the list loads', () => {
     vi.mocked(getTransactions).mockReturnValue(new Promise(() => {}))
 
-    renderWithQueryClient(<TransactionsTable accountId="account-id" currencyCode="AUD" />)
+    renderWithQueryClient(<TransactionsTable accountId="account-id" />)
 
     const status = screen.getByRole('status')
     expect(status).toHaveTextContent('Loading transactions…')
@@ -114,7 +114,7 @@ describe('TransactionsTable', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue({ items: [], nextCursor: null })
 
-    renderWithQueryClient(<TransactionsTable accountId="account-id" currencyCode="AUD" />)
+    renderWithQueryClient(<TransactionsTable accountId="account-id" />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The request could not be completed.')
     await user.click(screen.getByRole('button', { name: 'Retry' }))
@@ -139,7 +139,7 @@ describe('TransactionsTable', () => {
       nextCursor: null,
     })
 
-    renderWithQueryClient(<TransactionsTable accountId="account-id" currencyCode="AUD" />)
+    renderWithQueryClient(<TransactionsTable accountId="account-id" />)
 
     expect(await screen.findByTitle(description)).toHaveClass('block', 'max-w-72', 'truncate', 'text-fg-secondary')
     const cells = within(screen.getByRole('row', { name: /Outgoing/ })).getAllByRole('cell')
@@ -172,7 +172,7 @@ describe('TransactionsTable', () => {
     })
 
     renderWithQueryClient(
-      <TransactionsTable accountId="account-id" currencyCode="AUD" />,
+      <TransactionsTable accountId="account-id" />,
     )
 
     expect(await screen.findByText('First row')).toBeInTheDocument()
@@ -200,7 +200,7 @@ describe('TransactionsTable', () => {
     })
 
     renderWithQueryClient(
-      <TransactionsTable accountId="account-id" currencyCode="AUD" />,
+      <TransactionsTable accountId="account-id" />,
     )
 
     const table = await screen.findByRole('table', { name: 'Transactions for this account' })
@@ -254,7 +254,7 @@ describe('TransactionsTable', () => {
       .mockRejectedValue(new Error('offline'))
 
     renderWithQueryClient(
-      <TransactionsTable accountId="account-id" currencyCode="AUD" />,
+      <TransactionsTable accountId="account-id" />,
     )
 
     const table = await screen.findByRole('table')
@@ -286,7 +286,7 @@ describe('TransactionsTable', () => {
     })
 
     renderWithQueryClient(
-      <TransactionsTable accountId="account-id" currencyCode="AUD" />,
+      <TransactionsTable accountId="account-id" />,
     )
 
     expect(await screen.findByText('Market')).toBeInTheDocument()

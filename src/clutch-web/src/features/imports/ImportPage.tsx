@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
 import { PageHeading } from '@/components/ui/page-heading'
-import { getAccount, getCurrencies } from '@/features/accounts/api'
+import { getAccount } from '@/features/accounts/api'
 import { periodBalancesQueryKey } from '@/features/mortgages/api'
 import { ApiError } from '@/lib/api/client'
 import type { CsvFileConfiguration, ImportReview } from '@/lib/api/schemas'
@@ -103,10 +103,6 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const accountQuery = useQuery({
     queryKey: ['account', accountId],
     queryFn: () => getAccount(accountId),
-  })
-  const currenciesQuery = useQuery({
-    queryKey: ['currencies'],
-    queryFn: getCurrencies,
   })
   const configurationsQuery = useQuery({
     queryKey: ['accountCsvFileConfigurations', accountId],
@@ -301,9 +297,6 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
   const savedFields = selected ? fieldsFromMapping(selected.mapping, selected.name) : null
   const enteredFields = draft?.fields ?? savedFields ?? emptyCsvFileConfigurationFields
 
-  const currency = currenciesQuery.data?.find(
-    (supportedCurrency) => supportedCurrency.code === accountQuery.data?.currencyCode,
-  )
   const maximumFileSize = uploadLimitsQuery.data?.maxFileSizeBytes
   const sizeError = chosenSize !== null && maximumFileSize !== undefined && chosenSize > maximumFileSize
     ? `Choose a file of up to ${formatFileSize(maximumFileSize)}`
@@ -326,16 +319,12 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
         ? [['incomingAmountColumn', incomingAmountColumn],
           ['outgoingAmountColumn', outgoingAmountColumn]]
         : amountMode === 'AmountWithDirection' ? [['amountColumn', amountColumn]] : []
-    if (!usableRows || !currency || amounts.every(([, column]) => column === '')) {
+    if (!usableRows || amounts.every(([, column]) => column === '')) {
       return null
     }
 
-    return detectNumberFormat(
-      amountValues(usableRows, [...amounts, ['balanceColumn', balanceColumn]]),
-      currency.amountFormats,
-      { currency, currencyCodes: currenciesQuery.data!.map(({ code }) => code) },
-    )
-  }, [usableRows, currency, currenciesQuery.data, amountMode, signedAmountColumn,
+    return detectNumberFormat(amountValues(usableRows, [...amounts, ['balanceColumn', balanceColumn]]))
+  }, [usableRows, amountMode, signedAmountColumn,
     incomingAmountColumn, outgoingAmountColumn, amountColumn, balanceColumn])
   const fields = dateIsSaved
     ? enteredFields
@@ -367,7 +356,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     )
   }
 
-  if (accountQuery.isPending || currenciesQuery.isPending) {
+  if (accountQuery.isPending) {
     return <p className="text-fg-secondary" role="status">Loading import details…</p>
   }
 
@@ -375,14 +364,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     return <ErrorMessage>{getErrorMessage(accountQuery.error)}</ErrorMessage>
   }
 
-  if (currenciesQuery.isError) {
-    return <ErrorMessage>{getErrorMessage(currenciesQuery.error)}</ErrorMessage>
-  }
-
   const account = accountQuery.data
-  if (!currency) {
-    return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
-  }
 
   // A rejection of the file's contents, by the browser or the server, belongs to the file.
   const fileRejected = isFileRejection(reviewError)
@@ -525,9 +507,6 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
     const mapping = toImportMapping(fields)
     return {
       mapping,
-      currency: currency!,
-      amountFormats: currency!.amountFormats,
-      currencyCodes: currenciesQuery.data!.map(({ code }) => code),
       maximumRows: uploadLimitsQuery.data?.maxRowsPerImport,
     }
   }
@@ -597,7 +576,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
           Import Transactions
         </PageHeading>
         <p className="mt-2 text-fg-secondary">
-          Destination: {account.description} — {currency.name} ({account.currencyCode})
+          Destination: {account.description}
         </p>
       </div>
 
@@ -661,7 +640,7 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
         </Card>
       ) : review ? (
         <>
-          <ImportReviewTable review={review} currencyCode={account.currencyCode} />
+          <ImportReviewTable review={review} />
           <Card className="space-y-4">
             {review.duplicateConfirmationRequired && (
               <label className="flex items-start gap-2">
@@ -782,8 +761,8 @@ export function ImportPage({ accountId, onBack }: ImportPageProps) {
           />
           {mismatch && (
             <ErrorMessage>
-              This configuration does not match this file or account currency. Change its values or
-              select another configuration.
+              This configuration does not match this file. Change its values or select another
+              configuration.
             </ErrorMessage>
           )}
           {showReviewError && (

@@ -4,7 +4,7 @@ import { PLOT_HEIGHT } from './chartAxis'
 /**
  * The plot height that makes the page's content fill the content panel (046 FR-011): the room left
  * under it, or the overflow past it, is shared between the plots. Never below `minimum`, so a short
- * screen or several currencies scroll instead.
+ * screen or several plots scroll instead.
  */
 export function usePlotHeight(
   content: RefObject<HTMLElement | null>,

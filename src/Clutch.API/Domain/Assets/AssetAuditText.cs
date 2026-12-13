@@ -7,7 +7,6 @@ namespace Clutch.API.Domain.Assets;
 public sealed record AssetAuditDetails(
     string Name,
     string? Description,
-    string CurrencyCode,
     IReadOnlyList<AssetAuditAccount>? IncomeAccounts = null,
     IReadOnlyList<AssetAuditAccount>? ExpenseAccounts = null);
 
@@ -40,8 +39,8 @@ public static class AssetAuditText
         var text = new StringBuilder($"Asset {assetId} was updated.");
         AppendChange(text, "Name", before.Name, after.Name);
         AppendChange(text, "Description", before.Description, after.Description);
-        AppendValuations(text, "Valuations added", added, after.CurrencyCode);
-        AppendValuations(text, "Valuations removed", removed, before.CurrencyCode);
+        AppendValuations(text, "Valuations added", added);
+        AppendValuations(text, "Valuations removed", removed);
         var oldIncome = before.IncomeAccounts ?? [];
         var currentIncome = after.IncomeAccounts ?? [];
         AppendChange(
@@ -111,8 +110,7 @@ public static class AssetAuditText
             text.Append(CultureInfo.InvariantCulture, $" Description: {details.Description}.");
         }
 
-        text.Append(CultureInfo.InvariantCulture, $" Currency: {details.CurrencyCode}.");
-        AppendValuations(text, label, valuations, details.CurrencyCode);
+        AppendValuations(text, label, valuations);
         return text.ToString();
     }
 
@@ -157,20 +155,17 @@ public static class AssetAuditText
     private static void AppendValuations(
         StringBuilder text,
         string label,
-        IReadOnlyList<AssetAuditValuation> valuations,
-        string currencyCode)
+        IReadOnlyList<AssetAuditValuation> valuations)
     {
         if (valuations.Count == 0)
         {
             return;
         }
 
-        var minorUnits = Currency.TryGet(currencyCode, out var currency) ? currency!.MinorUnits : 2;
-        var format = $"F{minorUnits}";
         text.Append(CultureInfo.InvariantCulture, $" {label}: ");
         text.AppendJoin("; ", valuations.Select(valuation => string.Create(
             CultureInfo.InvariantCulture,
-            $"{valuation.Value.ToString(format, CultureInfo.InvariantCulture)} {currencyCode} on {valuation.ValuationDate:yyyy-MM-dd}")));
+            $"{AmountPrecision.Format(valuation.Value)} on {valuation.ValuationDate:yyyy-MM-dd}")));
         text.Append('.');
     }
 }

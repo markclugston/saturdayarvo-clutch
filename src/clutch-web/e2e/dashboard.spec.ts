@@ -31,7 +31,7 @@ test('shows seeded balances and available amounts as bars and a line, with line 
 
   async function createAccount(description: string) {
     const response = await api.post('/api/accounts', {
-      headers: await csrfHeaders(api), data: { description, currencyCode: 'AUD' },
+      headers: await csrfHeaders(api), data: { description },
     })
     expect(response.status()).toBe(201)
     return (await response.json() as { id: string }).id
@@ -42,7 +42,6 @@ test('shows seeded balances and available amounts as bars and a line, with line 
     headers: await csrfHeaders(api),
     data: {
       name: 'House',
-      currencyCode: 'AUD',
       valuations: [{ value: 1000, valuationDate: monthStart(2) }, { value: 1200, valuationDate: monthStart(1) }],
     },
   })
@@ -89,13 +88,17 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   // 050: Assets counts the accounts once, in Savings: the everyday account's latest $120.
   const list = await (await api.get('/api/assets')).json() as {
     assets: Array<{ name: string; latestValuation: { value: number } }>
-    totals: Array<{ currencyCode: string; totalValue: string }>
+    totalValue: string
   }
   expect(list.assets.map((item) => [item.name, item.latestValuation.value])).toEqual([['Savings', 120], ['House', 1200]])
-  expect(list.totals).toEqual([{ currencyCode: 'AUD', totalValue: '1320.00' }])
+  expect(list.totalValue).toBe('1320.00')
   const delta = card('Cash at Bank Delta')
   const line = card('Cash at Bank')
   await expect(delta).toBeVisible()
+  // 072: one set of cards, with no currency code.
+  await expect(delta).toHaveCount(1)
+  await expect(line).toHaveCount(1)
+  await expect(page.locator('body')).not.toContainText(/\b(AUD|USD|JPY)\b/)
   // 051: each card is dated the last day of last month, under its title.
   const today = new Date()
   const lastMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0)
@@ -153,18 +156,22 @@ test('shows seeded balances and available amounts as bars and a line, with line 
   async function expectPanelOverPoint(month: Locator) {
     const label = (await month.getAttribute('aria-label'))!
     await expect(panel).toContainText(label.slice(0, label.indexOf(':')))
-    const point = (await month.locator('[data-part="point"]').boundingBox())!
-    const box = (await panel.boundingBox())!
-    const frame = (await panel.locator('..').boundingBox())!
     // Half a pixel of slack for sub-pixel layout.
-    const expectInside = (inner: typeof box, outer: typeof box) => {
+    type Box = { x: number, y: number, width: number, height: number }
+    const expectInside = (inner: Box, outer: Box) => {
       expect(inner.x, label).toBeGreaterThanOrEqual(outer.x - 0.5)
       expect(inner.y, label).toBeGreaterThanOrEqual(outer.y - 0.5)
       expect(inner.x + inner.width, label).toBeLessThanOrEqual(outer.x + outer.width + 0.5)
       expect(inner.y + inner.height, label).toBeLessThanOrEqual(outer.y + outer.height + 0.5)
     }
-    expectInside(point, box)
-    expectInside(box, frame)
+    // The boxes are read one at a time, so read them again while the layout is still moving.
+    await expect(async () => {
+      const point = (await month.locator('[data-part="point"]').boundingBox())!
+      const box = (await panel.boundingBox())!
+      const frame = (await panel.locator('..').boundingBox())!
+      expectInside(point, box)
+      expectInside(box, frame)
+    }).toPass({ timeout: 5000 })
   }
 
   // Leaving the chart first, so the last panel is not in the way of the next month.
@@ -201,7 +208,7 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
 
   async function createAccount(description: string) {
     const response = await api.post('/api/accounts', {
-      headers: await csrfHeaders(api), data: { description, currencyCode: 'AUD' },
+      headers: await csrfHeaders(api), data: { description },
     })
     expect(response.status()).toBe(201)
     return (await response.json() as { id: string }).id
@@ -237,7 +244,6 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
     headers: await csrfHeaders(api),
     data: {
       name: 'Rental Unit',
-      currencyCode: 'AUD',
       valuations: [{ value: 1500000, valuationDate: monthStart(2) }, { value: 1594000, valuationDate: monthStart(1) }],
     },
   })
@@ -250,7 +256,6 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
     headers: await csrfHeaders(api),
     data: {
       name: 'Rental Unit',
-      currencyCode: 'AUD',
       valuations: asset.valuations,
       editId,
       incomeAccounts: [{ accountId: rent, descriptions: ['Rent'] }],
@@ -340,7 +345,6 @@ test('shows each qualifying asset\'s running net position and latest valuation, 
     headers: await csrfHeaders(api),
     data: {
       name: 'Rental Unit',
-      currencyCode: 'AUD',
       valuations: [...asset.valuations, { value: 1500000, valuationDate: monthStart(0) }],
       editId: (await relet.json() as { editId: string }).editId,
       ...rules,
@@ -364,7 +368,7 @@ test('an asset gets a card only once it has both an income and an expense accoun
 
   async function createAccount(description: string) {
     const response = await api.post('/api/accounts', {
-      headers: await csrfHeaders(api), data: { description, currencyCode: 'AUD' },
+      headers: await csrfHeaders(api), data: { description },
     })
     expect(response.status()).toBe(201)
     return (await response.json() as { id: string }).id
@@ -374,7 +378,7 @@ test('an asset gets a card only once it has both an income and an expense accoun
 
   const created = await api.post('/api/assets', {
     headers: await csrfHeaders(api),
-    data: { name: 'Half Set Unit', currencyCode: 'AUD', valuations: [{ value: 1000, valuationDate: monthStart(1) }] },
+    data: { name: 'Half Set Unit', valuations: [{ value: 1000, valuationDate: monthStart(1) }] },
   })
   expect(created.status()).toBe(201)
   const asset = await created.json() as { id: string; valuations: Array<{ id: string; value: number; valuationDate: string }> }
@@ -388,7 +392,7 @@ test('an asset gets a card only once it has both an income and an expense accoun
     const { editId } = await lease.json() as { editId: string }
     const saved = await api.put(`/api/assets/${asset.id}`, {
       headers: await csrfHeaders(api),
-      data: { name: 'Half Set Unit', currencyCode: 'AUD', valuations: asset.valuations, editId, incomeAccounts, expenseAccounts },
+      data: { name: 'Half Set Unit', valuations: asset.valuations, editId, incomeAccounts, expenseAccounts },
     })
     expect(saved.status()).toBe(200)
   }

@@ -51,12 +51,11 @@ type PayoffBoxesProps = {
   summary: PayoffSummary | null
   /** The forecast's rate and payment; null without a forecast. */
   terms: ForecastTerms | null
-  currencyCode?: string
 }
 
 /** The three information boxes above the Burndown; every value that cannot be shown is a dash. */
-export function PayoffBoxes({ summary, terms, currencyCode }: PayoffBoxesProps) {
-  const payment = terms && currencyCode ? `${formatCurrencyAmount(terms.payment, currencyCode)} Repayment` : NOT_AVAILABLE
+export function PayoffBoxes({ summary, terms }: PayoffBoxesProps) {
+  const payment = terms ? `${formatCurrencyAmount(terms.payment)} Repayment` : NOT_AVAILABLE
   return (
     // In columns, every box takes the width of the widest.
     <div className="grid gap-3 lg:w-fit lg:grid-cols-3">

@@ -56,8 +56,8 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
         var audit = Assert.Single(await AuditsAsync(fixture, created.Id), row => row.EventCode == "AssetUpdate");
         Assert.Contains("Name changed from Old name to New name.", audit.Description, StringComparison.Ordinal);
         Assert.Contains("Description changed from Old words to (none).", audit.Description, StringComparison.Ordinal);
-        Assert.Contains("300.00 AUD on 2026-01-01", audit.Description, StringComparison.Ordinal);
-        Assert.Contains("Valuations removed: 100.00 AUD on 2024-01-01.", audit.Description, StringComparison.Ordinal);
+        Assert.Contains("300.00 on 2026-01-01", audit.Description, StringComparison.Ordinal);
+        Assert.Contains("Valuations removed: 100.00 on 2024-01-01.", audit.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("200.00", audit.Description, StringComparison.Ordinal);
     }
 
@@ -108,34 +108,6 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
             name, valuations: [Valuation(created.Valuations[0])], editId: lease.EditId));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("USD")]
-    [InlineData("JPY")]
-    [Trait("Category", "SqlServer")]
-    public async Task A_saved_assets_currency_cannot_be_changed(string currencyCode)
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        var created = await CreateAsync(client, Body("Unchanged", valuations: [Valuation(5000m)]));
-        var lease = await LeaseAsync(client, created.Id);
-
-        using var response = await SaveAsync(client, created.Id, Body(
-            "Renamed",
-            currencyCode: currencyCode,
-            valuations: [Valuation(created.Valuations[0])],
-            editId: lease.EditId));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(
-            ["The currency cannot be changed"],
-            (await ProblemAsync(response)).Errors!["currencyCode"]);
-        var listed = Assert.Single((await ListAsync(client)).Assets);
-        Assert.Equal("Unchanged", listed.Name);
-        Assert.Equal("AUD", listed.CurrencyCode);
-        Assert.Equal(AssetEditState.Active, (await EditAsync(fixture, lease.EditId)).State);
-        Assert.Equal(lease.EditId, await ActiveEditIdAsync(fixture, created.Id));
-        Assert.Single(await AuditsAsync(fixture, created.Id));
     }
 
     [Fact]
@@ -443,7 +415,6 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
             new AssetCandidate(
                 "Flat",
                 null,
-                "AUD",
                 [new ValuationCandidate(valuation.Id.ToString(), valuation.Value, valuation.ValuationDate)],
                 new CashFlowRulesCandidate(
                     [new IncomeAccountCandidate(keptId.ToString(), ["Rent"]), new IncomeAccountCandidate(accountId.ToString(), ["Rent"])],
@@ -530,14 +501,13 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
     private static Task<Guid> Accounts(HttpClient client, string description) =>
         Mortgages.MortgageTestSupport.CreateAccountAsync(client, description);
 
-    public static TheoryData<string, string?, string?, string?, decimal?, string?> InvalidFields => new()
+    public static TheoryData<string, string?, string?, decimal?, string?> InvalidFields => new()
     {
-        { "name", " ", null, "AUD", 100m, "2026-01-01" },
-        { "description", "House", new string('d', 501), "AUD", 100m, "2026-01-01" },
-        { "currencyCode", "House", null, "XXX", 100m, "2026-01-01" },
-        { "valuations[0].value", "House", null, "AUD", -1m, "2026-01-01" },
-        { "valuations[0].value", "House", null, "AUD", 1.001m, "2026-01-01" },
-        { "valuations[0].valuationDate", "House", null, "AUD", 100m, "9999-01-01" },
+        { "name", " ", null, 100m, "2026-01-01" },
+        { "description", "House", new string('d', 501), 100m, "2026-01-01" },
+        { "valuations[0].value", "House", null, -1m, "2026-01-01" },
+        { "valuations[0].value", "House", null, 1.001m, "2026-01-01" },
+        { "valuations[0].valuationDate", "House", null, 100m, "9999-01-01" },
     };
 
     [Theory]
@@ -547,14 +517,12 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
         string field,
         string? name,
         string? description,
-        string? currencyCode,
         decimal? value,
         string? date)
     {
         await AssertRejectedAsync(field, (_, editId) => Body(
             name,
             description,
-            currencyCode,
             [Valuation(value!.Value, date!)],
             editId));
     }
@@ -667,7 +635,6 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
         Assert.Contains(field, (await ProblemAsync(response)).Errors!.Keys);
         var listed = Assert.Single((await ListAsync(client)).Assets);
         Assert.Equal("Unchanged", listed.Name);
-        Assert.Equal("AUD", listed.CurrencyCode);
         Assert.Equal(new LatestDto(100m, "2026-01-01"), listed.LatestValuation);
         Assert.Equal(AssetEditState.Active, (await EditAsync(fixture, lease.EditId)).State);
         Assert.Single(await AuditsAsync(fixture, created.Id));

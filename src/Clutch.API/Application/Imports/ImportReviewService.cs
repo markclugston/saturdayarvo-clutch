@@ -147,7 +147,6 @@ public sealed class ImportReviewService(
         {
             parsed = await parser.ParseAsync(
                 file,
-                account.CurrencyCode,
                 mapping,
                 limits,
                 now.UtcDateTime.Year,
@@ -188,16 +187,14 @@ public sealed class ImportReviewService(
                         dbContext.ChangeTracker.Clear();
                         // A retried attempt can be rejected by the save its first attempt committed.
                         return new CreationAttempt(
-                            await FindCreatedReviewAsync(
-                                ownerUserId, reviewId, account.CurrencyCode, cancellationToken),
+                            await FindCreatedReviewAsync(ownerUserId, reviewId, cancellationToken),
                             saved);
                     }
                 }
 
                 if (!await importLease.TryAcquireAsync(accountId, reviewId, cancellationToken))
                 {
-                    var existing = await FindCreatedReviewAsync(
-                        ownerUserId, reviewId, account.CurrencyCode, cancellationToken);
+                    var existing = await FindCreatedReviewAsync(ownerUserId, reviewId, cancellationToken);
                     await transaction.RollbackAsync(cancellationToken);
                     dbContext.ChangeTracker.Clear();
                     return new CreationAttempt(existing, saved);
@@ -222,7 +219,7 @@ public sealed class ImportReviewService(
                     cancellationToken));
                 dbContext.ImportReviews.Add(review);
                 auditWriter.Add(account.Description, ownerUserId, "ReviewCreated", createdAt);
-                var result = ToResponse(review, account.CurrencyCode);
+                var result = ToResponse(review);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return new CreationAttempt(result, saved);
@@ -970,14 +967,13 @@ public sealed class ImportReviewService(
     private async Task<ImportReviewResponse?> FindCreatedReviewAsync(
         string ownerUserId,
         Guid reviewId,
-        string currencyCode,
         CancellationToken cancellationToken)
     {
         var existing = await OwnedReviews(ownerUserId)
             .AsNoTracking()
             .Include(candidate => candidate.Rows)
             .SingleOrDefaultAsync(candidate => candidate.Id == reviewId, cancellationToken);
-        return existing is null ? null : ToResponse(existing, currencyCode);
+        return existing is null ? null : ToResponse(existing);
     }
 
     private static RejectedConfigurationException RejectSelection(
@@ -1068,7 +1064,6 @@ public sealed class ImportReviewService(
             .Where(candidate => candidate.Id == accountId)
             .Select(candidate => new AccountImportInfo(
                 candidate.Id,
-                candidate.CurrencyCode,
                 candidate.ActiveImportId,
                 candidate.Description))
             .SingleOrDefaultAsync(cancellationToken)
@@ -1112,11 +1107,10 @@ public sealed class ImportReviewService(
                 settings.MaxImportAttemptsPerUserPerMinute))
             .SingleOrDefaultAsync(cancellationToken) ?? ImportLimits.Default;
 
-    private static ImportReviewResponse ToResponse(ImportReview review, string currencyCode) =>
+    private static ImportReviewResponse ToResponse(ImportReview review) =>
         new(
             review.Id,
             review.AccountId,
-            currencyCode,
             review.Rows.Count,
             review.Rows.Count(row => !row.IsExcluded),
             review.DuplicateConfirmationRequired,
@@ -1203,7 +1197,6 @@ public sealed class ImportReviewService(
 
     private sealed record AccountImportInfo(
         Guid Id,
-        string CurrencyCode,
         Guid? ActiveImportId,
         string Description);
 
@@ -1233,7 +1226,6 @@ public sealed class ImportReviewService(
 public sealed record ImportReviewResponse(
     Guid Id,
     Guid AccountId,
-    string CurrencyCode,
     int RowCount,
     int ImportRowCount,
     bool DuplicateConfirmationRequired,

@@ -101,7 +101,6 @@ test('provisions two real API sessions and denies cross-user account access', as
 
     const description = 'Private browser test account'
     await ownerPage.getByLabel('Account Description').fill(description)
-    await ownerPage.getByLabel('Currency').selectOption('AUD')
     await ownerPage.getByRole('button', { name: 'Add Account' }).click()
     await expect(ownerPage.getByRole('heading', { name: 'Account Details' })).toBeVisible()
 
@@ -147,7 +146,6 @@ test.describe('authenticated personal accounts and transaction import', () => {
     await expect(page.getByRole('heading', { name: 'Your Accounts' })).not.toBeFocused()
     const description = `Playwright ${Date.now()}`
     await page.getByLabel('Account Description').fill(description)
-    await page.getByLabel('Currency').selectOption('AUD')
     const accountCreation = page.waitForResponse((response) =>
       response.url().endsWith('/api/accounts')
       && response.request().method() === 'POST')
@@ -186,7 +184,7 @@ test.describe('authenticated personal accounts and transaction import', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Possible duplicates are highlighted' })).toBeVisible()
     await expect(page.getByRole('row', { name: /Pending AUTH .*Will Not Be Imported/ })).toBeVisible()
     await expect(page.getByText('Will Not Be Imported', { exact: true })).toHaveCount(1)
-    await expect(page.getByText('2 transactions will be imported into this account in AUD.')).toBeVisible()
+    await expect(page.getByText('2 transactions will be imported into this account.')).toBeVisible()
     const accessibility = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze()

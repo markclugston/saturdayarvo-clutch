@@ -98,14 +98,13 @@ internal static class MortgageTestSupport
 
     public static async Task<Guid> CreateAccountAsync(
         HttpClient client,
-        string description = "Offset account",
-        string currencyCode = "AUD")
+        string description = "Offset account")
     {
         using var response = await SendAsync(
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode });
+            new { description });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AccountDto>())!.Id;
     }
@@ -123,7 +122,6 @@ internal static class MortgageTestSupport
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.True(Clutch.API.Domain.Shared.Currency.TryGet("AUD", out var currency));
         var nextSequence = (await db.Transactions
             .Where(existing => existing.AccountId == accountId && existing.TransactionDate == date)
             .MaxAsync(existing => (int?)existing.Sequence) ?? 0) + 1;
@@ -135,7 +133,6 @@ internal static class MortgageTestSupport
             direction,
             balance,
             nextSequence,
-            currency!,
             DateTimeOffset.UtcNow,
             out var transaction));
         db.Transactions.Add(transaction!);

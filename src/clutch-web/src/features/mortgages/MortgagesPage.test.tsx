@@ -37,7 +37,7 @@ function setupUser() {
 
 const home = (overrides = {}) => makeMortgage({ accountName: 'Home', ...overrides })
 const accountFor = (mortgage: { accountId: string; accountName: string }) =>
-  ({ id: mortgage.accountId, description: mortgage.accountName, currencyCode: 'AUD' })
+  ({ id: mortgage.accountId, description: mortgage.accountName })
 const timeline = (name = 'Home') => screen.getByRole('region', { name: `${name} Amortization Schedule` })
 
 // The timeline's own view announcer, not the chart's hover announcer inside "Burndown Values".
@@ -375,14 +375,14 @@ describe('MortgagesPage Forecast Balance values', () => {
     const mortgage = home({ openingBalance: 100000, duration: 18 })
     const server = installFakeApi([mortgage], 'Schedule')
     server.accounts = [accountFor(mortgage)]
-    server.balances = { currencyCode: 'AUD', periodCount: 18, balances: history, payments: paymentsFor(history) }
+    server.balances = { periodCount: 18, balances: history, payments: paymentsFor(history) }
     const { queryClient } = renderWithProviders(<MortgagesPage userId="user-1" />)
     // 800.00 is left; 5.25% a year adds 3.50 and the median payment of 15.00 comes off.
     await waitFor(() => expect(firstForecast()).toBe('$788.50'))
     expect(server.balanceRequests).toHaveLength(1)
 
     const balances = [...history.slice(0, -1), '790.00']
-    server.balances = { currencyCode: 'AUD', periodCount: 18, balances, payments: paymentsFor(balances) }
+    server.balances = { periodCount: 18, balances, payments: paymentsFor(balances) }
     await act(async () => {
       await queryClient.invalidateQueries({ queryKey: periodBalancesQueryKey })
     })
@@ -405,13 +405,13 @@ describe('MortgagesPage Actual Balance line', () => {
     const mortgage = home({ openingBalance: 100000, duration: 12 })
     const server = installFakeApi([mortgage])
     server.accounts = [accountFor(mortgage)]
-    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '80000.00'], payments: [] }
+    server.balances = { periodCount: 12, balances: ['90000.00', '80000.00'], payments: [] }
     const { queryClient } = renderWithProviders(<MortgagesPage userId="user-1" />)
     await waitFor(() => expect(actualLine()).not.toBeNull())
     expect(server.balanceRequests[0]).toContain(`accountId=${mortgage.accountId}`)
     const before = lastActualY()
 
-    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '50000.00'], payments: [] }
+    server.balances = { periodCount: 12, balances: ['90000.00', '50000.00'], payments: [] }
     await act(async () => {
       await queryClient.invalidateQueries({ queryKey: periodBalancesQueryKey })
     })
@@ -430,7 +430,7 @@ describe('MortgagesPage Actual Balance line', () => {
     })
     const server = installFakeApi([mortgage])
     server.accounts = [accountFor(mortgage)]
-    server.balances = { currencyCode: 'AUD', periodCount: 12, balances: ['90000.00', '80000.00'], payments: [] }
+    server.balances = { periodCount: 12, balances: ['90000.00', '80000.00'], payments: [] }
     renderWithProviders(<MortgagesPage userId="user-1" />)
 
     await waitFor(() => expect(chart().querySelector('[data-part="callout"][data-series="today"]'))

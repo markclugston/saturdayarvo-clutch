@@ -168,11 +168,6 @@ public sealed class ConfirmImportService(
             return await RollbackOutcomeAsync(transaction, LeaseNotOwned());
         }
 
-        if (!Currency.TryGet(account.CurrencyCode, out var currency) || currency is null)
-        {
-            return await RollbackOutcomeAsync(transaction, AccountNotFound());
-        }
-
         var reviewRows = review.Rows.OrderBy(row => row.SourceRowNumber).ToArray();
         if (reviewRows.Length == 0)
         {
@@ -288,7 +283,6 @@ public sealed class ConfirmImportService(
                     row.Direction,
                     row.Balance,
                     sequence,
-                    currency,
                     now,
                     out var newTransaction)
                     || newTransaction is null)

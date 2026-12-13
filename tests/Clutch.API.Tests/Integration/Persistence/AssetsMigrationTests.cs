@@ -31,13 +31,15 @@ public sealed class AssetsMigrationTests(SqlServerFixture fixture)
                 .UseSqlServer(targetConnectionString.ConnectionString)
                 .Options);
             await dbContext.Database.MigrateAsync(PrecedingMigration);
+            // The latest schema that still has the currency column this test writes to.
+            const string beforeSingleCurrency = "20261211200544_BudgetReviewAllocation";
 
             var ownerUserId = Guid.NewGuid().ToString("N");
             var existingId = Guid.NewGuid();
             var existingText = "  Existing audit text, kept exactly.  ";
             await InsertAuditAsync(dbContext, existingId, ownerUserId, existingText);
 
-            await dbContext.Database.MigrateAsync();
+            await dbContext.Database.MigrateAsync(beforeSingleCurrency);
 
             Assert.Equal(3, await TableCountAsync(dbContext));
             Assert.Equal("AssetId ASC, ValuationDate DESC", await ScalarAsync<string>(
@@ -80,9 +82,10 @@ public sealed class AssetsMigrationTests(SqlServerFixture fixture)
                 $"INSERT INTO AspNetUsers (Id, EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount) VALUES ({ownerUserId}, 0, 0, 0, 0, 0)");
             var unsupported = await Assert.ThrowsAsync<SqlException>(() => InsertAssetAsync(dbContext, ownerUserId, "XXX"));
             Assert.Contains("CK_Assets_SupportedCurrency", unsupported.Message, StringComparison.Ordinal);
-            foreach (var currency in Clutch.API.Domain.Shared.Currency.All)
+            // The codes the column allowed before 072 removed it.
+            foreach (var code in new[] { "AUD", "CAD", "EUR", "GBP", "HKD", "INR", "JPY", "NZD", "SGD", "USD" })
             {
-                Assert.Equal(1, await InsertAssetAsync(dbContext, ownerUserId, currency.Code));
+                Assert.Equal(1, await InsertAssetAsync(dbContext, ownerUserId, code));
             }
 
             await dbContext.Database.MigrateAsync(PrecedingMigration);

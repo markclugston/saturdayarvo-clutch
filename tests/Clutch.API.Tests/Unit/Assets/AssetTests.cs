@@ -72,10 +72,9 @@ public sealed class AssetTests
 
     private static Asset Create()
     {
-        Assert.True(Currency.TryGet("AUD", out var currency));
         return Asset.Create(
             "user-1",
-            new ValidAsset("House", null, currency!, [new ValidValuation(null, 100m, new DateOnly(2026, 1, 1))]),
+            new ValidAsset("House", null, [new ValidValuation(null, 100m, new DateOnly(2026, 1, 1))]),
             new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero));
     }
 

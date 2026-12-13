@@ -16,15 +16,12 @@ public sealed record AssetListItemResponse(
     bool IsSystem,
     string Name,
     string? Description,
-    string CurrencyCode,
     LatestValuationResponse LatestValuation);
 
-// A decimal string: a sum can exceed what a JavaScript number holds exactly.
-public sealed record CurrencyTotalResponse(string CurrencyCode, string TotalValue);
-
+// The total is a decimal string: a sum can exceed what a JavaScript number holds exactly.
 public sealed record AssetListResponse(
     IReadOnlyList<AssetListItemResponse> Assets,
-    IReadOnlyList<CurrencyTotalResponse> Totals);
+    string TotalValue);
 
 public sealed record IncomeAccountResponse(Guid AccountId, IReadOnlyList<string> Descriptions);
 
@@ -34,7 +31,6 @@ public sealed record AssetDetailResponse(
     Guid Id,
     string Name,
     string? Description,
-    string CurrencyCode,
     IReadOnlyList<ValuationResponse> Valuations,
     IReadOnlyList<IncomeAccountResponse> IncomeAccounts,
     IReadOnlyList<ExpenseAccountResponse> ExpenseAccounts)
@@ -44,7 +40,6 @@ public sealed record AssetDetailResponse(
             asset.Id,
             asset.Name,
             asset.Description,
-            asset.CurrencyCode,
             asset.Valuations
                 .OrderByDescending(valuation => valuation.ValuationDate)
                 .Select(valuation => new ValuationResponse(

@@ -40,7 +40,10 @@ vi.mock('@/features/preferences/api', async (importActual) => ({
 
 vi.mock('@/lib/api/client', async (importActual) => ({
   ...await importActual<typeof import('@/lib/api/client')>(),
-  apiRequest: vi.fn(async () => ({ state: 'Unpinned' })),
+  // The Balance Sheet, the landing tab, stays loading: only the navigation preference is answered.
+  apiRequest: vi.fn((path: string) => path.startsWith('/api/balance-sheet')
+    ? new Promise(() => undefined)
+    : Promise.resolve({ state: 'Unpinned' })),
 }))
 
 vi.mock('@/features/accounts/AccountsPage', () => ({

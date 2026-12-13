@@ -102,7 +102,6 @@ public sealed class TransactionSequenceMigrationTests(SqlServerFixture fixture)
         Assert.True(Clutch.API.Domain.Accounts.Account.TryCreate(
             ownerUserId,
             "Sequence migration",
-            "AUD",
             out var account));
         await dbContext.SaveChangesAsync();
         // Inserted with SQL because the current model has columns this earlier schema lacks.

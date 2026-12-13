@@ -32,9 +32,9 @@ describe('topLines', () => {
     expect(topLines(lines(6)).map((line) => line.id)).toEqual(lines(6).map((line) => line.id))
   })
 
-  it('keeps the currency decimals, including none', () => {
-    const yen = Array.from({ length: 7 }, (_, index) => ({ kind: 'asset' as const, id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, name: `Y${index}`, amount: String(700 - index * 100) }))
+  it('keeps the decimals of the amounts, including none', () => {
+    const whole = Array.from({ length: 7 }, (_, index) => ({ kind: 'asset' as const, id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, name: `Y${index}`, amount: String(700 - index * 100) }))
 
-    expect(topLines(yen)[5]!.amount).toBe('300')
+    expect(topLines(whole)[5]!.amount).toBe('300')
   })
 })

@@ -50,7 +50,7 @@ A list may differ from this section only when the user explicitly approves that 
 - Numbers and currency amounts are right aligned, use tabular figures and do not wrap. A related
   value (such as its date) sits beneath in smaller secondary text.
 - A missing optional value leaves the cell empty.
-- Totals are footer rows on the `raised` tone, semibold, one per currency, each with a row header.
+- A total is one footer row on the `raised` tone, semibold, with a row header.
 
 ## Scrolling
 

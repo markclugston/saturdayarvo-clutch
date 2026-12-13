@@ -6,13 +6,12 @@ import { ToastProvider } from '@/components/ui/toast'
 import { UnsavedChangesProvider } from '@/components/unsaved-changes/UnsavedChangesProvider'
 import { renderWithQueryClient as renderWithQuery } from '@/test/renderWithQueryClient'
 import { getTransactions } from '@/features/imports/api'
-import { getAccount, getCurrencies, listAvailableBalances, updateAccountDescription } from './api'
+import { getAccount, listAvailableBalances, updateAccountDescription } from './api'
 import { AccountDetails } from './AccountDetails'
 
 vi.mock('./api', () => ({
   createAvailableBalance: vi.fn(),
   getAccount: vi.fn(),
-  getCurrencies: vi.fn(),
   listAvailableBalances: vi.fn(),
   updateAccountDescription: vi.fn(),
 }))
@@ -35,7 +34,6 @@ vi.mock('@/features/imports/api', () => ({
 const existingAccount = {
   id: '550e8400-e29b-41d4-a716-446655440000',
   description: 'Everyday spending',
-  currencyCode: 'AUD',
   lastSuccessfulImportAtUtc: '2025-01-15T13:45:00.000Z',
 }
 
@@ -43,18 +41,6 @@ describe('AccountDetails', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(getAccount).mockResolvedValue(existingAccount)
-    vi.mocked(getCurrencies).mockResolvedValue([{
-      code: 'AUD',
-      minorUnits: 2,
-      name: 'Australian dollar',
-      amountFormats: [{
-        id: 'dot-decimal-comma-grouping',
-        decimalSeparator: '.',
-        groupSeparator: ',',
-        reference: 'CLDR',
-        version: '44.0',
-      }],
-    }])
     vi.mocked(getTransactions).mockResolvedValue({ items: [], nextCursor: null })
     vi.mocked(listAvailableBalances).mockResolvedValue([])
     vi.mocked(updateAccountDescription).mockResolvedValue({
@@ -63,13 +49,14 @@ describe('AccountDetails', () => {
     })
   })
 
-  it('edits the description while retaining currency and showing localized import time', async () => {
+  it('edits the description while showing no currency and the localized import time', async () => {
     const user = userEvent.setup()
     renderWithQueryClient(
       <AccountDetails accountId={existingAccount.id} onBack={vi.fn()} onDeleted={vi.fn()} onImport={vi.fn()} />,
     )
 
-    expect(await screen.findByText('Currency: Australian dollar (AUD)')).toBeInTheDocument()
+    expect(await screen.findByRole('form', { name: 'Account and Available Balance' })).toBeInTheDocument()
+    expect(screen.queryByText(/currency/i)).not.toBeInTheDocument()
     const expectedTimestamp = new Intl.DateTimeFormat(undefined, {
       dateStyle: 'medium',
       timeStyle: 'short',
@@ -87,7 +74,7 @@ describe('AccountDetails', () => {
         'Household expenses',
       ),
     )
-    expect(screen.getByText('Currency: Australian dollar (AUD)')).toBeInTheDocument()
+    expect(screen.queryByText(/currency/i)).not.toBeInTheDocument()
   })
 
   it('puts the description and available balance in one box, and the balances list in a third beside the transactions', async () => {

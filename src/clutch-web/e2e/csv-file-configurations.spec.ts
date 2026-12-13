@@ -4,7 +4,7 @@ import type { Browser, Page } from '@playwright/test'
 import { test, expect, enterSignedConfiguration, saveAndReviewButton, gotoAccounts, openAccounts } from './fixtures.js'
 
 const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
-const mismatch = 'This configuration does not match this file or account currency. Change its values or select another configuration.'
+const mismatch = 'This configuration does not match this file. Change its values or select another configuration.'
 const nameTaken = 'A configuration with this name already exists. Enter a different name.'
 const changedElsewhere = 'This CSV file configuration was changed elsewhere. Its latest values are shown.'
 
@@ -363,22 +363,7 @@ test.describe('CSV file configurations', () => {
     const account = {
       id: accountId,
       description: 'Browser test account',
-      currencyCode: 'AUD',
       lastSuccessfulImportAtUtc: null,
-    }
-    const currency = {
-      code: 'AUD',
-      minorUnits: 2,
-      name: 'Australian Dollar',
-      amountFormats: [
-        {
-          id: 'dot-decimal-comma-grouping',
-          decimalSeparator: '.',
-          groupSeparator: ',',
-          reference: 'CLDR',
-          version: '44.0',
-        },
-      ],
     }
     let accountCreated = false
     let saved = false
@@ -406,8 +391,6 @@ test.describe('CSV file configurations', () => {
       } else if (path === '/api/accounts' && request.method() === 'POST') {
         accountCreated = true
         await route.fulfill({ status: 201, json: account })
-      } else if (path === '/api/currencies') {
-        await route.fulfill({ json: [currency] })
       } else if (path === `/api/accounts/${accountId}`) {
         await route.fulfill({ json: account })
       } else if (path === `/api/accounts/${accountId}/transactions`) {
@@ -443,7 +426,6 @@ test.describe('CSV file configurations', () => {
           json: {
             id: currentReviewId,
             accountId,
-            currencyCode: 'AUD',
             rowCount: 1,
             importRowCount: 1,
             duplicateConfirmationRequired: false,
@@ -498,7 +480,6 @@ test.describe('CSV file configurations', () => {
     await expect(page.locator('a[href]')).toHaveCount(0)
     await expectAccessibleAcrossThemeAndViewports(page)
     await page.getByLabel('Account Description').fill(account.description)
-    await page.getByLabel('Currency').selectOption('AUD')
     await page.getByRole('button', { name: 'Add Account' }).click()
     await expect(page.getByRole('button', { name: 'Back to Accounts' })).toBeFocused()
     await expectAccessibleAcrossThemeAndViewports(page)
@@ -571,7 +552,6 @@ async function createAccount(page: Page, description: string) {
   await gotoAccounts(page)
   await expect(page.getByRole('heading', { name: 'Your Accounts' })).toBeVisible()
   await page.getByLabel('Account Description').fill(description)
-  await page.getByLabel('Currency').selectOption('AUD')
   const creation = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/accounts' && response.request().method() === 'POST')
   await page.getByRole('button', { name: 'Add Account' }).click()

@@ -6,18 +6,6 @@ import { gotoAccounts } from './fixtures.js'
 // the API mocked.
 
 const accountId = '550e8400-e29b-41d4-a716-446655440038'
-const currency = {
-  code: 'AUD',
-  minorUnits: 2,
-  name: 'Australian Dollar',
-  amountFormats: [{
-    id: 'dot-decimal-comma-grouping',
-    decimalSeparator: '.',
-    groupSeparator: ',',
-    reference: 'CLDR',
-    version: '44.0',
-  }],
-}
 
 type Api = {
   /** Every request that would store something. */
@@ -47,9 +35,8 @@ async function mockApi(page: Page, signedIn: boolean): Promise<Api> {
     if (path === '/api/preferences/navigation') return route.fulfill({ json: { state: 'Unpinned' } })
     if (path === '/api/preferences/theme') return route.fulfill({ json: { mode: 'Light' } })
     if (path === '/api/accounts') {
-      return route.fulfill({ json: [{ id: accountId, description: 'Browser account', currencyCode: 'AUD' }] })
+      return route.fulfill({ json: [{ id: accountId, description: 'Browser account' }] })
     }
-    if (path === '/api/currencies') return route.fulfill({ json: [currency] })
     return route.fulfill({ status: 404, json: { title: `Unexpected request: ${path}` } })
   })
   return api
@@ -65,22 +52,30 @@ async function expectAccessibleInBothThemes(page: Page) {
   }
 }
 
-test('account description and currency errors show on their fields', async ({ page }) => {
+// specs/072-single-currency: accounts have no currency.
+test('the accounts page asks for no currency and shows no currency code', async ({ page }) => {
+  await mockApi(page, true)
+  await gotoAccounts(page)
+
+  await expect(page.getByRole('button', { name: 'Add Account' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Browser account' })).toBeVisible()
+  await expect(page.getByLabel('Currency')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText(/\b(AUD|USD|JPY)\b/)
+})
+
+test('account description errors show on their field', async ({ page }) => {
   const api = await mockApi(page, true)
   await gotoAccounts(page)
   const description = page.getByLabel('Account Description')
-  const currencyField = page.getByLabel('Currency')
   const add = page.getByRole('button', { name: 'Add Account' })
 
   await description.fill('   ')
   await add.click()
   await expect(description).toHaveAccessibleDescription('Enter an account description')
-  await expect(currencyField).toHaveAccessibleDescription('Select a currency')
   await expect(description).toBeFocused()
   await expect(description).toHaveAttribute('aria-invalid', 'true')
 
   await description.fill('Visa 4111 1111 1111 1111')
-  await currencyField.selectOption('AUD')
   await add.click()
   await expect(description).toHaveAccessibleDescription('Remove account and card numbers from the description')
   await expect(description).toHaveValue('Visa 4111 1111 1111 1111')
@@ -93,7 +88,6 @@ test('account description and currency errors show on their fields', async ({ pa
   await expect(description).toHaveAccessibleDescription('Remove account and card numbers from the description.')
   await expect(description).toBeFocused()
   await expect(description).toHaveValue('Holiday savings')
-  await expect(currencyField).toHaveValue('AUD')
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(api.writes).toHaveLength(1)
 })

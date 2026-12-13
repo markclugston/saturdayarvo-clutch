@@ -10,7 +10,6 @@ import {
   CashAtBankDeltaSchema,
   PropertiesSchema,
   ConfirmImportResponseSchema,
-  CurrencySchema,
   EditLeaseSchema,
   EditStatusSchema,
   ImportReviewSchema,
@@ -26,18 +25,16 @@ describe('API schemas', () => {
     const account = AccountSchema.parse({
       id: '550e8400-e29b-41d4-a716-446655440000',
       description: 'Everyday spending',
-      currencyCode: 'AUD',
       lastSuccessfulImportAtUtc: null,
     })
 
-    expect(account.currencyCode).toBe('AUD')
+    expect(account.description).toBe('Everyday spending')
   })
 
-  it('rejects malformed or unsupported account currency data', () => {
+  it('rejects malformed account data', () => {
     const result = AccountSchema.safeParse({
       id: 'not-a-guid',
       description: 'Everyday spending',
-      currencyCode: 'Australian dollars',
     })
 
     expect(result.success).toBe(false)
@@ -60,13 +57,11 @@ describe('API schemas', () => {
       expect(AccountSchema.safeParse({
         id: '550e8400-e29b-41d4-a716-446655440000',
         description: 'Everyday spending',
-        currencyCode: 'AUD',
         lastSuccessfulImportAtUtc: timestamp,
       }).success).toBe(true)
       expect(ImportReviewSchema.safeParse({
         id: '550e8400-e29b-41d4-a716-446655440002',
         accountId: '550e8400-e29b-41d4-a716-446655440000',
-        currencyCode: 'AUD',
         rowCount: 1,
         importRowCount: 1,
         duplicateConfirmationRequired: false,
@@ -109,7 +104,6 @@ describe('API schemas', () => {
     const review = {
       id: '550e8400-e29b-41d4-a716-446655440002',
       accountId: '550e8400-e29b-41d4-a716-446655440000',
-      currencyCode: 'AUD',
       rowCount: 1,
       importRowCount: 0,
       duplicateConfirmationRequired: false,
@@ -287,7 +281,6 @@ describe('asset schemas', () => {
   const input = (value: number) => ({
     name: 'House',
     description: null,
-    currencyCode: 'AUD',
     valuations: [{ value, valuationDate: '2026-01-01' }],
   })
 
@@ -300,32 +293,16 @@ describe('asset schemas', () => {
   })
 
   it('keeps a total beyond exact number range as the exact string', () => {
-    const list = AssetListSchema.parse({
-      assets: [],
-      totals: [
-        { currencyCode: 'USD', totalValue: '109999999999998900.01' },
-        { currencyCode: 'JPY', totalValue: '5000' },
-      ],
-    })
+    const list = AssetListSchema.parse({ assets: [], totalValue: '109999999999998900.01' })
 
-    expect(list.totals.map((total) => total.totalValue)).toEqual(['109999999999998900.01', '5000'])
+    expect(list.totalValue).toBe('109999999999998900.01')
   })
 
-  it('rejects a numeric total', () => {
-    expect(AssetListSchema.safeParse({
-      assets: [], totals: [{ currencyCode: 'AUD', totalValue: 5 }],
-    }).success).toBe(false)
-  })
-
-  it('needs an asset currency on list items and inputs', () => {
-    const item = {
-      id, isSystem: false, name: 'House', description: null,
-      latestValuation: { value: 1, valuationDate: '2026-01-01' },
-    }
-
-    expect(AssetListSchema.safeParse({ assets: [item], totals: [] }).success).toBe(false)
-    expect(AssetListSchema.safeParse({ assets: [{ ...item, currencyCode: 'AUD' }], totals: [] }).success).toBe(true)
-    expect(AssetInputSchema.safeParse({ ...input(1), currencyCode: '' }).success).toBe(false)
+  it.each([
+    ['a numeric total', { totalValue: 5 }],
+    ['a missing total', {}],
+  ])('rejects %s', (_, total) => {
+    expect(AssetListSchema.safeParse({ assets: [], ...total }).success).toBe(false)
   })
 
   it('reads an edit lease with server timestamps', () => {
@@ -333,7 +310,7 @@ describe('asset schemas', () => {
       editId: id,
       expiresAtUtc: '2026-11-27T12:05:00.1234567+00:00',
       serverTimeUtc: '2026-11-27T12:00:00.1234567+00:00',
-      asset: { id, name: 'House', description: null, currencyCode: 'AUD', valuations: [],
+      asset: { id, name: 'House', description: null, valuations: [],
         incomeAccounts: [], expenseAccounts: [] },
     }).success).toBe(true)
   })
@@ -355,16 +332,6 @@ describe('asset schemas', () => {
     // An ended edit must say who ended it.
     expect(EditStatusSchema.safeParse({
       assetId: id, availability: 'Available', activeEdit: null, watchedEdit: { id, state: 'Ended' },
-    }).success).toBe(false)
-  })
-
-  it('requires minor units on a currency', () => {
-    expect(CurrencySchema.safeParse({
-      code: 'JPY',
-      name: 'Japanese Yen',
-      amountFormats: [{
-        id: 'dot', decimalSeparator: '.', groupSeparator: ',', reference: 'r', version: '1',
-      }],
     }).success).toBe(false)
   })
 
@@ -393,7 +360,7 @@ describe('asset schemas', () => {
 
 // 042: payment totals are validated like the balances they arrive with (SEC-004).
 describe('PeriodBalancesSchema payments', () => {
-  const response = { currencyCode: 'AUD', periodCount: 3, balances: ['1000.00', null, '-1.00'] }
+  const response = { periodCount: 3, balances: ['1000.00', null, '-1.00'] }
 
   it.each([
     [[]],
@@ -426,19 +393,14 @@ describe('CashAtBankDeltaSchema', () => {
     total: '150.00',
     delta: '-50.00',
   }
-  const response = (changes: object) => ({
-    charts: [{
-      currencyCode: 'AUD',
-      months: [{ ...month, ...changes }],
-    }],
-  })
+  const response = (changes: object) => ({ months: [{ ...month, ...changes }] })
 
-  it('accepts a response and one with no charts', () => {
+  it('accepts a response and one with no months', () => {
     expect(CashAtBankDeltaSchema.parse(response({}))).toEqual(response({}))
-    expect(CashAtBankDeltaSchema.parse({ charts: [] }).charts).toEqual([])
+    expect(CashAtBankDeltaSchema.parse({ months: [] }).months).toEqual([])
   })
 
-  it('parses only the charts (068)', () => {
+  it('parses only the months (068)', () => {
     const body = { ...response({}), netPositions: [], assetNetPositions: [] }
     expect(CashAtBankDeltaSchema.parse(body)).toEqual(response({}))
   })
@@ -457,7 +419,6 @@ describe('CashAtBankDeltaSchema', () => {
 describe('PropertiesSchema', () => {
   const asset = {
     name: 'Rental Unit',
-    currencyCode: 'AUD',
     latestValuation: { value: '420000.00', valuationDate: '2026-09-01' },
     debt: '-1000.00',
     months: [{ month: '2026-10', position: '-500.00', income: '0.00', expense: '500.00' }],
@@ -478,7 +439,6 @@ describe('PropertiesSchema', () => {
 
   it.each([
     ['an empty name', { name: '' }],
-    ['a bad currency', { currencyCode: 'aud' }],
     ['a bad valuation date', { latestValuation: { value: '1.00', valuationDate: '2026-13-01' } }],
     ['a numeric position', { months: [{ month: '2026-10', position: -500, income: '0.00', expense: '500.00' }] }],
     ['a month out of range', { months: [{ month: '2026-13', position: '1.00', income: '0.00', expense: '0.00' }] }],
@@ -494,22 +454,19 @@ describe('PropertiesSchema', () => {
 describe('BalanceSheetSchema trend totals', () => {
   const trendWith = (last: Record<string, unknown>) => ({
     month: '2026-11',
-    sheets: [{
-      currencyCode: 'AUD',
-      latest: { month: '2026-11', totalAssets: '3.00', totalLiabilities: '1.00', netPosition: '2.00' },
-      prior: null,
-      assets: [],
-      liabilities: [],
-      trend: [
-        ...Array.from({ length: 12 }, (_, index) => ({
-          month: `2025-${String(index + 1).padStart(2, '0')}`,
-          totalAssets: null,
-          totalLiabilities: null,
-          netPosition: null,
-        })),
-        { month: '2026-11', totalAssets: '3.00', totalLiabilities: '1.00', netPosition: '2.00', ...last },
-      ],
-    }],
+    latest: { month: '2026-11', totalAssets: '3.00', totalLiabilities: '1.00', netPosition: '2.00' },
+    prior: null,
+    assets: [],
+    liabilities: [],
+    trend: [
+      ...Array.from({ length: 12 }, (_, index) => ({
+        month: `2025-${String(index + 1).padStart(2, '0')}`,
+        totalAssets: null,
+        totalLiabilities: null,
+        netPosition: null,
+      })),
+      { month: '2026-11', totalAssets: '3.00', totalLiabilities: '1.00', netPosition: '2.00', ...last },
+    ],
   })
 
   it('accepts a month with all three totals and a month with none', () => {
@@ -539,7 +496,7 @@ describe('BalanceSheetSchema line ids', () => {
   const totals = { month: '2026-11', totalAssets: '1.00', totalLiabilities: '0.00', netPosition: '1.00' }
   const sheet = (assets: unknown[]) => ({
     month: '2026-11',
-    sheets: [{ currencyCode: 'AUD', latest: totals, prior: null, assets, liabilities: [], trend }],
+    latest: totals, prior: null, assets, liabilities: [], trend,
   })
 
   it('accepts an asset with its id and savings with null', () => {

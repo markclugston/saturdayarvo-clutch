@@ -13,7 +13,6 @@ const emptyMessage = (page: Page) => page.getByText('Save an available balance t
 
 async function createAccount(page: Page, description: string) {
   await page.getByLabel('Account Description').fill(description)
-  await page.getByLabel('Currency').selectOption('AUD')
   await page.getByRole('button', { name: 'Add Account' }).click()
   await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
 }
@@ -36,8 +35,8 @@ async function rows(page: Page) {
 async function formatted(page: Page, date: string, amount: number) {
   return page.evaluate(([day, value]) => [
     new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(`${day}T00:00:00`)),
-    new Intl.NumberFormat(undefined, { style: 'currency', currency: 'AUD', currencyDisplay: 'narrowSymbol' })
-      .format(Number(value)),
+    `${Number(value) < 0 ? '-' : ''}$${new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      .format(Math.abs(Number(value)))}`,
   ], [date, String(amount)] as const)
 }
 

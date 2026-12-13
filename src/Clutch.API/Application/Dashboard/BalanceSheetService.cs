@@ -5,10 +5,8 @@ using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Application.Dashboard;
 
-public sealed record BalanceSheetResponse(string Month, IReadOnlyList<BalanceSheetItem> Sheets);
-
-public sealed record BalanceSheetItem(
-    string CurrencyCode,
+public sealed record BalanceSheetResponse(
+    string Month,
     NetPositionMonthItem Latest,
     NetPositionMonthItem? Prior,
     IReadOnlyList<BalanceSheetLineItem> Assets,
@@ -42,22 +40,23 @@ public sealed class BalanceSheetService(
         {
             var date = AsOfDate.Parse(asOf, timeProvider, InvalidTitle);
             var rows = await monthEndData.ReadAsync(ownerUserId, date, cancellationToken);
-            var sheets = BalanceSheet.Calculate(
-                    rows.Accounts
-                        .Select(account => new BalanceSheetAccount(account.Id, account.Description, account.CurrencyCode))
-                        .ToList(),
-                    rows.Balances,
-                    rows.Available,
-                    rows.Assets
-                        .Select(asset => new BalanceSheetAsset(asset.Id, asset.Name, asset.CurrencyCode))
-                        .ToList(),
-                    rows.Valuations,
-                    date)
-                .Select(ToItem)
-                .ToList();
+            var sheet = BalanceSheet.Calculate(
+                rows.Accounts
+                    .Select(account => new BalanceSheetAccount(account.Id, account.Description))
+                    .ToList(),
+                rows.Balances,
+                rows.Available,
+                rows.Assets
+                    .Select(asset => new BalanceSheetAsset(asset.Id, asset.Name))
+                    .ToList(),
+                rows.Valuations,
+                date);
+            var response = ToResponse(sheet);
             outcome = "success";
-            logger.LogInformation("A balance sheet was read with {SheetCount} sheets.", sheets.Count);
-            return new BalanceSheetResponse(sheets[0].Latest.Month, sheets);
+            logger.LogInformation(
+                "A balance sheet was read with {LineCount} lines.",
+                response.Assets.Count + response.Liabilities.Count);
+            return response;
         }
         catch (ApiProblemException exception)
         {
@@ -73,9 +72,9 @@ public sealed class BalanceSheetService(
         }
     }
 
-    private static BalanceSheetItem ToItem(BalanceSheet sheet)
+    private static BalanceSheetResponse ToResponse(BalanceSheet sheet)
     {
-        var amount = AmountFormatter(sheet.CurrencyCode);
+        Func<decimal, string> amount = AmountPrecision.Format;
         NetPositionMonthItem Month(MonthEndNetPosition position) => new(
             MonthText(position.Month),
             amount(position.TotalAssets),
@@ -93,8 +92,8 @@ public sealed class BalanceSheetService(
             amount(line.Amount));
         var firstTrendMonth = sheet.Latest.Month.AddMonths(1 - sheet.Trend.Count);
 
-        return new BalanceSheetItem(
-            sheet.CurrencyCode,
+        return new BalanceSheetResponse(
+            MonthText(sheet.Latest.Month),
             Month(sheet.Latest),
             sheet.Prior is null ? null : Month(sheet.Prior),
             sheet.AssetLines.Select(Line).ToList(),
@@ -109,12 +108,4 @@ public sealed class BalanceSheetService(
     }
 
     private static string MonthText(DateOnly month) => month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-
-    // Amounts are written to the currency's minor units.
-    private static Func<decimal, string> AmountFormatter(string currencyCode)
-    {
-        var minorUnits = Currency.TryGet(currencyCode, out var currency) ? currency!.MinorUnits : 2;
-        var format = "F" + minorUnits.ToString(CultureInfo.InvariantCulture);
-        return value => value.ToString(format, CultureInfo.InvariantCulture);
-    }
 }

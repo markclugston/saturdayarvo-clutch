@@ -21,10 +21,9 @@ type PendingDelete = { id: string; date: string; amount: string }
 
 type AvailableBalancesListProps = {
   accountId: string
-  currencyCode: string
 }
 
-export function AvailableBalancesList({ accountId, currencyCode }: AvailableBalancesListProps) {
+export function AvailableBalancesList({ accountId }: AvailableBalancesListProps) {
   const balancesQuery = useAvailableBalances(accountId)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const title = <CardTitle as="h2" id="available-balances-heading">Available Balances</CardTitle>
@@ -68,7 +67,7 @@ export function AvailableBalancesList({ accountId, currencyCode }: AvailableBala
           <ListBody>
             {balancesQuery.data.map((balance) => {
               const date = formatListDate(balance.balanceDate)
-              const amount = formatCurrencyAmount(balance.amount, currencyCode)
+              const amount = formatCurrencyAmount(balance.amount)
               return (
                 <ListRow key={balance.id}>
                   <ListCell className="whitespace-nowrap">{date}</ListCell>

@@ -52,7 +52,6 @@ type Actual = {
   points: BalancePoint[]
   /** Forecast Balances after the last Actual Balance, each with a schedule row; empty without a forecast. */
   forecast: BalancePoint[]
-  currencyCode: string
 }
 
 const PLOT_LEFT = 70
@@ -592,15 +591,11 @@ type Saved = ChartPoint & { amount: string }
 
 type Annotations = { callouts: Callout[], saved: Saved | null }
 
-/** `412345.67` -> `$412,346`, in the account's currency. */
-function wholeAmount(amount: string, currencyCode: string): string {
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency: currencyCode,
-    currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(Number(amount))
+/** `412345.67` -> `$412,346`. */
+function wholeAmount(amount: string): string {
+  const value = Number(amount)
+  const text = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Math.abs(value))
+  return `${value < 0 ? '-' : ''}$${text}`
 }
 
 /** Points along the lines, for callouts to keep off. */
@@ -623,7 +618,6 @@ type AnnotationInputs = {
   listed: Listed
   summary: PayoffSummary | null
   openingBalanceCents: number
-  currencyCode: string
   currentRate?: string
 }
 
@@ -661,7 +655,7 @@ function savedAnnotation({ plot, layout, summary }: AnnotationInputs, taken: Cha
  * between the lines, clear of them (043 FR-006, FR-007).
  */
 function annotate(inputs: AnnotationInputs): Annotations {
-  const { plot, layout, listed, summary, openingBalanceCents, currencyCode, currentRate } = inputs
+  const { plot, layout, listed, summary, openingBalanceCents, currentRate } = inputs
   const start = plot.dates[0]
   const end = plot.dates[plot.dates.length - 1]
   if (!start || !end) {
@@ -683,7 +677,7 @@ function annotate(inputs: AnnotationInputs): Annotations {
       y: plot.today.y,
       lines: [
         named('Today', 'fill-chart-actual-text'),
-        strong(wholeAmount(plot.today.point.amount, currencyCode)),
+        strong(wholeAmount(plot.today.point.amount)),
         ...rate,
       ],
     })
@@ -831,9 +825,9 @@ function Rings({ date }: { date: PlottedDate }) {
 }
 
 /** The hovered date's values as the label shows them and the announcer reads them (FR-007, FR-008). */
-function labelValues(date: PlottedDate, currencyCode: string) {
+function labelValues(date: PlottedDate) {
   const row = (name: string, value: PlottedDate['actual']) =>
-    (value ? [{ name, amount: formatCurrencyAmount(value.point.amount, currencyCode) }] : [])
+    (value ? [{ name, amount: formatCurrencyAmount(value.point.amount) }] : [])
   return {
     date: formatDisplayDate(date.date),
     rows: [
@@ -844,8 +838,8 @@ function labelValues(date: PlottedDate, currencyCode: string) {
   }
 }
 
-function announcementFor(date: PlottedDate, currencyCode: string): string {
-  const values = labelValues(date, currencyCode)
+function announcementFor(date: PlottedDate): string {
+  const values = labelValues(date)
   return `${values.date}. ${values.rows.map((row) => `${row.name} ${row.amount}.`).join(' ')}`
 }
 
@@ -853,13 +847,12 @@ function announcementFor(date: PlottedDate, currencyCode: string): string {
  * The visible label, an in-chart overlay styled like the tooltip popup. It follows the hovered date: measured before
  * paint and placed beside the band at the rings' height, inside the chart (FR-010, R5).
  */
-function HoverLabel({ date, currencyCode, svgRef, viewWidth }: {
+function HoverLabel({ date, svgRef, viewWidth }: {
   date: PlottedDate
-  currencyCode: string
   svgRef: RefObject<SVGSVGElement | null>
   viewWidth: number
 }) {
-  const values = labelValues(date, currencyCode)
+  const values = labelValues(date)
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = ref.current
@@ -906,27 +899,27 @@ function HoverLabel({ date, currencyCode, svgRef, viewWidth }: {
 }
 
 /** " Name: from {amount} on {date} to {amount} on {date}.", or one value; '' without points. */
-function seriesSentence(name: string, points: BalancePoint[], currencyCode: string): string {
+function seriesSentence(name: string, points: BalancePoint[]): string {
   const first = points[0]
   const last = points[points.length - 1]
   if (!first || !last) {
     return ''
   }
   const value = (point: BalancePoint) =>
-    `${formatCurrencyAmount(point.amount, currencyCode)} on ${formatDisplayDate(point.date)}`
+    `${formatCurrencyAmount(point.amount)} on ${formatDisplayDate(point.date)}`
   return first === last ? ` ${name}: ${value(first)}.` : ` ${name}: from ${value(first)} to ${value(last)}.`
 }
 
 /** Text alternative sentences for the account's series; '' when nothing is to be said. */
-function accountDescription({ ready, points, forecast, currencyCode }: Actual): string {
+function accountDescription({ ready, points, forecast }: Actual): string {
   if (!ready) {
     return ''
   }
   if (points.length === 0) {
     return ' Actual Balance: there are no actual balances to plot.'
   }
-  return seriesSentence(SERIES_NAMES.actual, points, currencyCode)
-    + seriesSentence(SERIES_NAMES.forecast, forecast, currencyCode)
+  return seriesSentence(SERIES_NAMES.actual, points)
+    + seriesSentence(SERIES_NAMES.forecast, forecast)
 }
 
 /** The payoff dates and savings, or that savings are not available (043 FR-013). */
@@ -963,7 +956,6 @@ export function BurnDownChart(props: BurnDownChartProps) {
     ready: plotted && balances.status === 'ready',
     points: plotted ? points : [],
     forecast: plotted ? forecast : [],
-    currencyCode: balances.currencyCode ?? '',
   }
   return <Chart {...props} actual={actual} />
 }
@@ -1033,14 +1025,13 @@ function Chart({
     </>
   ), [listed, plot, layout])
   const lines = useMemo(() => plot && <Lines plot={plot} />, [plot])
-  const { currencyCode } = actual
   const markers = useMemo(
     () => plot && openingBalanceCents !== undefined && (
       <Markers
-        annotations={annotate({ plot, layout, listed, summary, openingBalanceCents, currencyCode, currentRate })}
+        annotations={annotate({ plot, layout, listed, summary, openingBalanceCents, currentRate })}
       />
     ),
-    [plot, layout, listed, summary, openingBalanceCents, currencyCode, currentRate],
+    [plot, layout, listed, summary, openingBalanceCents, currentRate],
   )
 
   function handlePointerMove(event: PointerEvent<SVGRectElement>) {
@@ -1100,7 +1091,7 @@ function Chart({
       return
     }
     setHover({ index, source: 'keyboard' })
-    setAnnouncement(announcementFor(date, actual.currencyCode))
+    setAnnouncement(announcementFor(date))
   }
 
   if (!saved && !plotted) {
@@ -1149,7 +1140,7 @@ function Chart({
                     y={PLOT_TOP}
                   />
                 </svg>
-                {hovered && <HoverLabel currencyCode={actual.currencyCode} date={hovered} svgRef={svgRef} viewWidth={layout.width} />}
+                {hovered && <HoverLabel date={hovered} svgRef={svgRef} viewWidth={layout.width} />}
                 <span className="sr-only" id={`${id}keys`}>{KEY_INSTRUCTIONS}</span>
                 <div aria-live="polite" className="sr-only" role="status">{announcement}</div>
               </div>

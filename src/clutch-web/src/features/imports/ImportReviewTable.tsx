@@ -8,10 +8,9 @@ import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 
 type ImportReviewTableProps = {
   review: ImportReview
-  currencyCode: string
 }
 
-export function ImportReviewTable({ review, currencyCode }: ImportReviewTableProps) {
+export function ImportReviewTable({ review }: ImportReviewTableProps) {
   const showBalance = review.rows.some((row) => row.balance != null)
   return (
     <ListCard
@@ -24,7 +23,7 @@ export function ImportReviewTable({ review, currencyCode }: ImportReviewTablePro
           <div>
             <CardTitle as="h2" id="import-review-heading">Review Transactions</CardTitle>
             <p>
-              {review.importRowCount} transactions will be imported into this account in {currencyCode}.
+              {review.importRowCount} transactions will be imported into this account.
             </p>
           </div>
           {review.duplicateConfirmationRequired && (
@@ -60,11 +59,11 @@ export function ImportReviewTable({ review, currencyCode }: ImportReviewTablePro
               </ListCell>
               <ListCell>{row.direction}</ListCell>
               <ListCell numeric>
-                {formatCurrencyAmount(row.amount, currencyCode)}
+                {formatCurrencyAmount(row.amount)}
               </ListCell>
               {showBalance && (
                 <ListCell numeric>
-                  {row.balance == null ? '' : formatCurrencyAmount(row.balance, currencyCode)}
+                  {row.balance == null ? '' : formatCurrencyAmount(row.balance)}
                 </ListCell>
               )}
               <ListCell className="whitespace-nowrap">

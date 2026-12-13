@@ -10,31 +10,25 @@ import { ApiError } from '@/lib/api/client'
 import {
   maximumDescriptionLength,
   validateAccountDescription,
-  validateCurrencyCode,
 } from './accountDescriptionValidation'
-import { createAccount, getAccounts, getCurrencies } from './api'
+import { createAccount, getAccounts } from './api'
 
 type AccountsPageProps = {
   onSelectAccount: (accountId: string) => void
 }
 
-type FieldErrors = { description?: string; currencyCode?: string }
+type FieldErrors = { description?: string }
 
 export function AccountsPage({ onSelectAccount }: AccountsPageProps) {
   const queryClient = useQueryClient()
   const [description, setDescription] = useState('')
-  const [currencyCode, setCurrencyCode] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
   const accountsQuery = useQuery({
     queryKey: ['accounts'],
     queryFn: getAccounts,
   })
-  const currenciesQuery = useQuery({
-    queryKey: ['currencies'],
-    queryFn: getCurrencies,
-  })
   const createMutation = useMutation({
-    mutationFn: () => createAccount(description, currencyCode),
+    mutationFn: () => createAccount(description),
     onSuccess: async (account) => {
       setDescription('')
       await queryClient.invalidateQueries({ queryKey: ['accounts'] })
@@ -56,12 +50,9 @@ export function AccountsPage({ onSelectAccount }: AccountsPageProps) {
     }
 
     const form = event.currentTarget
-    const found: FieldErrors = {
-      description: validateAccountDescription(description),
-      currencyCode: validateCurrencyCode(currencyCode),
-    }
+    const found: FieldErrors = { description: validateAccountDescription(description) }
     showErrors(form, found)
-    if (found.description || found.currencyCode) {
+    if (found.description) {
       createMutation.reset()
       return
     }
@@ -71,27 +62,12 @@ export function AccountsPage({ onSelectAccount }: AccountsPageProps) {
     })
   }
 
-  if (accountsQuery.isPending || currenciesQuery.isPending) {
+  if (accountsQuery.isPending) {
     return <p className="text-fg-secondary" role="status">Loading accounts…</p>
   }
 
   if (accountsQuery.isError) {
     return <ErrorMessage>{getErrorMessage(accountsQuery.error)}</ErrorMessage>
-  }
-
-  if (currenciesQuery.isError) {
-    return <ErrorMessage>{getErrorMessage(currenciesQuery.error)}</ErrorMessage>
-  }
-
-  const accountRows = accountsQuery.data.flatMap((account) => {
-    const currency = currenciesQuery.data.find(
-      (supportedCurrency) => supportedCurrency.code === account.currencyCode,
-    )
-    return currency ? [{ account, currency }] : []
-  })
-
-  if (accountRows.length !== accountsQuery.data.length) {
-    return <ErrorMessage>An account has a currency that is not supported.</ErrorMessage>
   }
 
   return (
@@ -100,13 +76,13 @@ export function AccountsPage({ onSelectAccount }: AccountsPageProps) {
         <PageHeading id="accounts-heading">
           Your Accounts
         </PageHeading>
-        <p className="mt-2 text-fg-secondary">Each account keeps its own currency and transactions.</p>
+        <p className="mt-2 text-fg-secondary">Each account keeps its own transactions.</p>
       </div>
 
-      {accountRows.length > 0 && (
+      {accountsQuery.data.length > 0 && (
         <Card className="w-fit max-w-full">
           <ul className="flex flex-wrap gap-3">
-            {accountRows.map(({ account, currency }) => (
+            {accountsQuery.data.map((account) => (
               <li className="w-full min-w-0 sm:w-[16.875rem] xl:w-[16.375rem]" key={account.id}>
                 <button
                   className="w-full cursor-pointer rounded-control bg-raised p-4 text-left transition-colors hover:bg-hover focus-visible:focus-ring"
@@ -114,9 +90,6 @@ export function AccountsPage({ onSelectAccount }: AccountsPageProps) {
                   type="button"
                 >
                   <span className="block break-words font-medium">{account.description}</span>
-                  <span className="mt-1 block break-words text-sm text-fg-secondary">
-                    {currency.name} ({account.currencyCode})
-                  </span>
                 </button>
               </li>
             ))}
@@ -139,25 +112,6 @@ export function AccountsPage({ onSelectAccount }: AccountsPageProps) {
           required
           value={description}
         />
-        <FloatingField
-          as="select"
-          error={errors.currencyCode}
-          id="account-currency"
-          label="Currency"
-          onChange={(event) => {
-            setCurrencyCode(event.currentTarget.value)
-            setErrors((current) => ({ ...current, currencyCode: undefined }))
-          }}
-          required
-          value={currencyCode}
-        >
-          <option value="">Select a currency</option>
-          {currenciesQuery.data.map((currency) => (
-            <option key={currency.code} value={currency.code}>
-              {currency.name} ({currency.code})
-            </option>
-          ))}
-        </FloatingField>
         <Button disabled={createMutation.isPending} type="submit">
           {createMutation.isPending ? 'Saving…' : 'Add Account'}
         </Button>
@@ -171,16 +125,13 @@ export function AccountsPage({ onSelectAccount }: AccountsPageProps) {
 
 function serverFieldErrors(error: Error): FieldErrors {
   const errors = error instanceof ApiError ? error.problem.errors : undefined
-  return {
-    description: errors?.description?.[0],
-    currencyCode: errors?.currencyCode?.[0],
-  }
+  return { description: errors?.description?.[0] }
 }
 
 /** Whether any part of a rejection has no field to show it, so the form must. */
 function namesNoField(error: Error): boolean {
   const keys = error instanceof ApiError ? Object.keys(error.problem.errors ?? {}) : []
-  return keys.length === 0 || keys.some((key) => key !== 'description' && key !== 'currencyCode')
+  return keys.length === 0 || keys.some((key) => key !== 'description')
 }
 
 function getErrorMessage(error: Error): string {

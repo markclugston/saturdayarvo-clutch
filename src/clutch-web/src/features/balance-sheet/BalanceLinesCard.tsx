@@ -19,9 +19,8 @@ type BalanceLinesCardProps = {
   title: 'Assets' | 'Liabilities'
   /** Every line, largest first; the list shows the 5 largest and an Other holding the rest. */
   lines: BalanceSheetLine[]
-  /** The Total of the lines, in the currency's minor units. */
+  /** The Total of the lines, to the cent. */
   total: string
-  currencyCode: string
   emptyMessage: string
   testId: string
   /** Opens the asset or account of a line with an id; Savings and Other have none, so they are not clickable (065). */
@@ -29,7 +28,7 @@ type BalanceLinesCardProps = {
 }
 
 /**
- * The Assets or Liabilities list of one currency's balance sheet. It follows the list standard (§12)
+ * The Assets or Liabilities list of the balance sheet. It follows the list standard (§12)
  * except for the three approved differences in the 064 plan (no visible header row, its Total beside
  * the title, and an empty Liabilities card that states the fact) and the 065 clickable row.
  */
@@ -37,7 +36,6 @@ export function BalanceLinesCard({
   title,
   lines,
   total,
-  currencyCode,
   emptyMessage,
   testId,
   onOpen,
@@ -56,7 +54,7 @@ export function BalanceLinesCard({
             <CardTitle as="h2">{title}</CardTitle>
             <p className="text-sm">
               <span className="text-fg-secondary">Total </span>
-              <span className="font-semibold tabular-nums">{formatCurrencyAmount(total, currencyCode)}</span>
+              <span className="font-semibold tabular-nums">{formatCurrencyAmount(total)}</span>
             </p>
           </div>
         )}
@@ -104,7 +102,7 @@ export function BalanceLinesCard({
                       </button>
                     )}
                   </ListCell>
-                  <ListCell className={tint} numeric>{formatCurrencyAmount(line.amount, currencyCode)}</ListCell>
+                  <ListCell className={tint} numeric>{formatCurrencyAmount(line.amount)}</ListCell>
                   <ListCell className={tint} numeric>{share}</ListCell>
                   <ListCell className={last}>
                     <div

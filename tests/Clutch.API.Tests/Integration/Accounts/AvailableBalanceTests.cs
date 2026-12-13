@@ -52,16 +52,16 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task The_amount_follows_the_accounts_currency()
+    public async Task Amounts_have_at_most_two_decimal_places()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        var accountId = await Shared.CreateAccountAsync(client, "Yen account", "JPY");
+        var accountId = await Shared.CreateAccountAsync(client, "Precision account");
 
         var created = await CreateAsync(client, accountId, "2026-01-01", -5000m);
-        using var fraction = await PostAsync(client, accountId, new { balanceDate = "2026-01-02", amount = 5000.5m });
+        using var fraction = await PostAsync(client, accountId, new { balanceDate = "2026-01-02", amount = 5000.505m });
 
-        Assert.Equal("-5000", created.Amount);
-        await AssertErrorsAsync(fraction, ("amount", "JPY values have no decimal places"));
+        Assert.Equal("-5000.00", created.Amount);
+        await AssertErrorsAsync(fraction, ("amount", "Enter at most 2 decimal places"));
         Assert.Equal([created], await ListAsync(client, accountId));
     }
 
@@ -215,7 +215,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
         var audit = Assert.Single(await AuditsAsync(description));
         Assert.Equal("AvailableBalanceCreate", audit.EventCode);
         Assert.Equal(
-            $"Available balance 2026-01-31 -12.50 AUD was added to account {description}.",
+            $"Available balance 2026-01-31 -12.50 was added to account {description}.",
             audit.Description);
         var ownerUserId = await QueryAsync(fixture, db => db.Accounts
             .Where(account => account.Id == accountId)
@@ -351,7 +351,7 @@ public sealed class AvailableBalanceTests(SqlServerFixture fixture)
         Assert.Equal(["AvailableBalanceCreate", "AvailableBalanceDelete"], audits.Select(audit => audit.EventCode));
         Assert.Equal(created.Description, audits[0].Description);
         Assert.Equal(
-            $"Available balance 2026-01-31 -12.50 AUD was deleted from account {description}.",
+            $"Available balance 2026-01-31 -12.50 was deleted from account {description}.",
             audits[1].Description);
         Assert.Equal(created.ActingUserId, audits[1].ActingUserId);
     }

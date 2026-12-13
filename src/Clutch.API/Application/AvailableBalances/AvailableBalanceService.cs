@@ -25,7 +25,7 @@ public sealed class AvailableBalanceService(
             .Where(item => item.Id == accountId && item.OwnerUserId == ownerUserId)
             .Select(item => new
             {
-                item.CurrencyCode,
+                item.Id,
                 Balances = dbContext.AccountAvailableBalances
                     .Where(balance => balance.AccountId == item.Id)
                     .OrderByDescending(balance => balance.BalanceDate)
@@ -35,13 +35,8 @@ public sealed class AvailableBalanceService(
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw AvailableBalanceProblems.AccountNotFound();
 
-        var currency = CurrencyOf(account.CurrencyCode);
         return account.Balances
-            .Select(balance => AvailableBalanceItem.From(
-                balance.Id,
-                balance.BalanceDate,
-                balance.Amount,
-                currency))
+            .Select(balance => AvailableBalanceItem.From(balance.Id, balance.BalanceDate, balance.Amount))
             .ToList();
     }
 
@@ -58,7 +53,7 @@ public sealed class AvailableBalanceService(
             var account = await dbContext.Accounts
                 .AsNoTracking()
                 .Where(item => item.Id == accountId && item.OwnerUserId == ownerUserId)
-                .Select(item => new { item.Description, item.CurrencyCode })
+                .Select(item => new { item.Description })
                 .SingleOrDefaultAsync(cancellationToken);
             if (account is null)
             {
@@ -66,8 +61,7 @@ public sealed class AvailableBalanceService(
                 throw AvailableBalanceProblems.AccountNotFound();
             }
 
-            var currency = CurrencyOf(account.CurrencyCode);
-            var result = AvailableBalanceValidator.Validate(candidate, currency, timeProvider);
+            var result = AvailableBalanceValidator.Validate(candidate, timeProvider);
             var errors = new Dictionary<string, string>(result.Errors, StringComparer.Ordinal);
             if (result.BalanceDate is { } date
                 && await dbContext.AccountAvailableBalances.AnyAsync(
@@ -89,7 +83,7 @@ public sealed class AvailableBalanceService(
                 ownerUserId,
                 timeProvider.GetUtcNow(),
                 "AvailableBalanceCreate",
-                $"{Describe(created.BalanceDate, created.Amount, currency)} was added to account {account.Description}."));
+                $"{Describe(created.BalanceDate, created.Amount)} was added to account {account.Description}."));
             try
             {
                 // One SaveChanges is one transaction: the entry and its audit row together.
@@ -110,7 +104,7 @@ public sealed class AvailableBalanceService(
                 "Available balance {AvailableBalanceId} was added to account {AccountId}.",
                 created.Id,
                 accountId);
-            return AvailableBalanceItem.From(created, currency);
+            return AvailableBalanceItem.From(created);
         }
         catch (ApiProblemException exception)
         {
@@ -150,7 +144,7 @@ public sealed class AvailableBalanceService(
                 where balance.Id == availableBalanceId
                     && balance.AccountId == accountId
                     && account.OwnerUserId == ownerUserId
-                select new { Balance = balance, account.Description, account.CurrencyCode })
+                select new { Balance = balance, account.Description })
                 .SingleOrDefaultAsync(cancellationToken);
             if (found is null)
             {
@@ -159,13 +153,12 @@ public sealed class AvailableBalanceService(
             }
 
             var deleted = found.Balance;
-            var currency = CurrencyOf(found.CurrencyCode);
             dbContext.AccountAvailableBalances.Remove(deleted);
             dbContext.Audits.Add(new Audit(
                 ownerUserId,
                 timeProvider.GetUtcNow(),
                 "AvailableBalanceDelete",
-                $"{Describe(deleted.BalanceDate, deleted.Amount, currency)} was deleted from account {found.Description}."));
+                $"{Describe(deleted.BalanceDate, deleted.Amount)} was deleted from account {found.Description}."));
             try
             {
                 await dbContext.SaveChangesAsync(cancellationToken);
@@ -207,14 +200,8 @@ public sealed class AvailableBalanceService(
         }
     }
 
-    // The accounts check constraint keeps every stored code supported.
-    private static Currency CurrencyOf(string code) =>
-        Currency.TryGet(code, out var currency)
-            ? currency!
-            : throw new InvalidOperationException("The account currency is not supported.");
-
-    private static string Describe(DateOnly date, decimal amount, Currency currency) =>
-        $"Available balance {AvailableBalanceText.Date(date)} {AvailableBalanceText.Amount(amount, currency)} {currency.Code}";
+    private static string Describe(DateOnly date, decimal amount) =>
+        $"Available balance {AvailableBalanceText.Date(date)} {AmountPrecision.Format(amount)}";
 
     private static bool IsUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 };

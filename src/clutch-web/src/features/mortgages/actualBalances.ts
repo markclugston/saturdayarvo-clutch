@@ -41,7 +41,6 @@ export type ActualBalances = {
   forecast: (string | null)[]
   /** The rate and payment the forecast starts with; absent or null without a forecast. */
   terms?: ForecastTerms | null
-  currencyCode?: string
   /** Monthly fallback row count (the table only). */
   periodCount?: number
   /** Loads the balances again after a failure. */
@@ -93,10 +92,10 @@ export function useActualBalances(accountId: string | undefined, params: Schedul
     return { status: 'none', balances: [], forecast: [], retry }
   }
   if (balances.isPending) {
-    return { status: 'loading', balances: [], forecast: [], currencyCode: account.currencyCode, retry }
+    return { status: 'loading', balances: [], forecast: [], retry }
   }
   if (balances.isError) {
-    return { status: 'failed', balances: [], forecast: [], currencyCode: account.currencyCode, retry }
+    return { status: 'failed', balances: [], forecast: [], retry }
   }
   return {
     retry,
@@ -104,7 +103,6 @@ export function useActualBalances(accountId: string | undefined, params: Schedul
     balances: balances.data.balances,
     forecast,
     terms,
-    currencyCode: balances.data.currencyCode,
     periodCount: balances.data.periodCount,
   }
 }

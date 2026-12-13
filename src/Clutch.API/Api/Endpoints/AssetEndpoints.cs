@@ -188,7 +188,6 @@ public static class AssetEndpoints
         var candidate = new AssetCandidate(
             body.Text("name"),
             body.Text("description"),
-            body.Text("currencyCode"),
             body.List(
                 "valuations",
                 item => new ValuationCandidate(
@@ -222,7 +221,6 @@ public static class AssetEndpoints
     private sealed record AssetRequest(
         string? Name,
         string? Description,
-        string? CurrencyCode,
         List<ValuationRequest?>? Valuations,
         string? EditId,
         // Read on PUT only.

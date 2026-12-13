@@ -27,12 +27,11 @@ public static class AvailableBalanceValidator
 
     public static AvailableBalanceValidationResult Validate(
         AvailableBalanceCandidate candidate,
-        Currency currency,
         TimeProvider timeProvider)
     {
         var errors = new Dictionary<string, string>(StringComparer.Ordinal);
         var date = ValidateDate(candidate.BalanceDate, timeProvider, errors);
-        var amount = ValidateAmount(candidate.Amount, currency, errors);
+        var amount = ValidateAmount(candidate.Amount, errors);
 
         var value = date is { } validDate && amount is { } validAmount
             ? new ValidAvailableBalance(validDate, validAmount)
@@ -69,7 +68,6 @@ public static class AvailableBalanceValidator
 
     private static decimal? ValidateAmount(
         decimal? value,
-        Currency currency,
         Dictionary<string, string> errors)
     {
         if (value is not { } amount)
@@ -84,11 +82,9 @@ public static class AvailableBalanceValidator
             return null;
         }
 
-        if (amount != decimal.Round(amount, currency.MinorUnits))
+        if (!AmountPrecision.IsValid(amount))
         {
-            errors["amount"] = currency.MinorUnits == 0
-                ? $"{currency.Code} values have no decimal places"
-                : $"Enter at most {currency.MinorUnits} decimal places";
+            errors["amount"] = AmountPrecision.Message;
             return null;
         }
 

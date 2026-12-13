@@ -1,12 +1,12 @@
-import type { BalanceSheet, BalanceSheetCurrency } from '@/lib/api/schemas'
+import type { BalanceSheet } from '@/lib/api/schemas'
 
-type Totals = BalanceSheetCurrency['latest']
+type Totals = BalanceSheet['latest']
 
 const totals = (month: string, totalAssets: string, totalLiabilities: string, netPosition: string): Totals =>
   ({ month, totalAssets, totalLiabilities, netPosition })
 
 /** The months ending Nov 2026, oldest first (13 from Nov 2025 for 13 values); `null` leaves a month with no data. */
-export function trendOf(values: (string | null)[]): BalanceSheetCurrency['trend'] {
+export function trendOf(values: (string | null)[]): BalanceSheet['trend'] {
   return values.map((netPosition, index) => {
     const months = 2026 * 12 + 10 - (values.length - 1 - index)
     const month = `${Math.floor(months / 12)}-${String((months % 12) + 1).padStart(2, '0')}`
@@ -33,8 +33,8 @@ export const LOAN_ID = '00000000-0000-4000-8000-000000000021'
 export const CARD_ID = '00000000-0000-4000-8000-000000000022'
 
 /** The 064 spec's sample: Nov 2026 totals of $3,774,354.94 and $1,257,499.19 against Oct 2026. */
-export const sampleSheet: BalanceSheetCurrency = {
-  currencyCode: 'AUD',
+export const sampleSheet: BalanceSheet = {
+  month: '2026-11',
   latest: totals('2026-11', '3774354.94', '1257499.19', '2516855.75'),
   prior: totals('2026-10', '3779617.61', '1314061.59', '2465556.02'),
   assets: [
@@ -49,12 +49,9 @@ export const sampleSheet: BalanceSheetCurrency = {
   trend: FULL_TREND,
 }
 
-export const sampleBalanceSheet = (sheets: BalanceSheetCurrency[] = [sampleSheet]): BalanceSheet =>
-  ({ month: '2026-11', sheets })
-
 /** A sheet with no data at all (064 research R3). */
-export const emptySheet: BalanceSheetCurrency = {
-  currencyCode: 'AUD',
+export const emptySheet: BalanceSheet = {
+  month: '2026-11',
   latest: totals('2026-11', '0.00', '0.00', '0.00'),
   prior: null,
   assets: [],

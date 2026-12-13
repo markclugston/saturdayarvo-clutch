@@ -14,8 +14,8 @@ public sealed class MultipleAccountOwnershipTests(SqlServerFixture fixture)
     {
         using var owner = CreateClient();
         await RegisterAndSignInAsync(owner);
-        var firstAccount = await CreateAccountAsync(owner, "Everyday", "AUD");
-        var secondAccount = await CreateAccountAsync(owner, "Savings", "NZD");
+        var firstAccount = await CreateAccountAsync(owner, "Everyday");
+        var secondAccount = await CreateAccountAsync(owner, "Savings");
 
         using var ownerListResponse = await owner.GetAsync("/api/accounts");
         Assert.Equal(HttpStatusCode.OK, ownerListResponse.StatusCode);
@@ -72,14 +72,13 @@ public sealed class MultipleAccountOwnershipTests(SqlServerFixture fixture)
 
     private static async Task<AccountResponse> CreateAccountAsync(
         HttpClient client,
-        string description,
-        string currencyCode)
+        string description)
     {
         using var response = await SendJsonAsync(
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode });
+            new { description });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var account = await response.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(account);
@@ -109,6 +108,5 @@ public sealed class MultipleAccountOwnershipTests(SqlServerFixture fixture)
     private sealed record AccountResponse(
         Guid Id,
         string Description,
-        string CurrencyCode,
         DateTimeOffset? LastSuccessfulImportAtUtc);
 }

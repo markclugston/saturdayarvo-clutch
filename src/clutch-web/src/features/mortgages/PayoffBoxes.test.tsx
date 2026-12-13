@@ -24,7 +24,6 @@ const behind: PayoffSummary = {
 
 const withForecast = {
   terms: { payment: '2500.00', annualRatePercent: 6.1 },
-  currencyCode: 'AUD',
 }
 
 /** Each box as [label, value, secondary line]. */

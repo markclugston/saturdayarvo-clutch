@@ -37,7 +37,6 @@ public sealed class AssetService(
                 asset.Id,
                 asset.Name,
                 asset.Description,
-                asset.CurrencyCode,
                 Value = asset.Valuations
                     .OrderByDescending(valuation => valuation.ValuationDate)
                     .Select(valuation => valuation.Value)
@@ -49,36 +48,28 @@ public sealed class AssetService(
             })
             .ToListAsync(cancellationToken);
 
-        // Savings rows come first and are the only way account money reaches a total (050 FR-004).
+        // The Savings row comes first and is the only way account money reaches the total (050 FR-004).
         var savings = Savings.Calculate(await SavingsAccountsAsync(ownerUserId, cancellationToken));
-        var items = savings
-            .Select(line => new AssetListItemResponse(
-                null,
-                true,
-                Savings.Name,
-                null,
-                line.CurrencyCode,
-                new LatestValuationResponse(
-                    line.Amount,
-                    line.AsOf is { } asOf ? AssetDates.Format(asOf) : null)))
-            .Concat(rows.Select(row => new AssetListItemResponse(
+        var items = rows
+            .Select(row => new AssetListItemResponse(
                 row.Id,
                 false,
                 row.Name,
                 row.Description,
-                row.CurrencyCode,
-                new LatestValuationResponse(row.Value, AssetDates.Format(row.ValuationDate)))))
+                new LatestValuationResponse(row.Value, AssetDates.Format(row.ValuationDate))))
+            .Prepend(new AssetListItemResponse(
+                null,
+                true,
+                Savings.Name,
+                null,
+                new LatestValuationResponse(
+                    savings.Amount,
+                    savings.AsOf is { } asOf ? AssetDates.Format(asOf) : null)))
             .ToList();
 
-        var totals = items
-            .GroupBy(item => item.CurrencyCode, StringComparer.Ordinal)
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new CurrencyTotalResponse(
-                group.Key,
-                FormatTotal(group.Sum(item => item.LatestValuation.Value), group.Key)))
-            .ToList();
-
-        return new AssetListResponse(items, totals);
+        return new AssetListResponse(
+            items,
+            AmountPrecision.Format(items.Sum(item => item.LatestValuation.Value)));
     }
 
     // One query: each account's latest balance and latest available amount, whatever its history.
@@ -94,7 +85,6 @@ public sealed class AssetService(
             .AsNoTracking()
             .Where(account => account.OwnerUserId == ownerUserId)
             .Select(account => new SavingsAccount(
-                account.CurrencyCode,
                 dbContext.Transactions
                     .Where(transaction => transaction.AccountId == account.Id
                         && transaction.Balance != null
@@ -274,11 +264,6 @@ public sealed class AssetService(
                     .SingleAsync(item => item.Id == assetId, cancellationToken);
                 var diff = AssetValuationDiff.Compare(asset.Valuations, valid.Valuations);
                 var rejected = new Dictionary<string, string>(diff.Errors);
-                if (!string.Equals(valid.Currency.Code, asset.CurrencyCode, StringComparison.Ordinal))
-                {
-                    rejected["currencyCode"] = Asset.CurrencyFixedMessage;
-                }
-
                 await CheckNameAsync(ownerUserId, valid.Name, assetId, rejected, cancellationToken);
                 await CheckAccountsAsync(ownerUserId, valid.CashFlowRules, rejected, cancellationToken);
                 if (rejected.Count > 0)
@@ -537,7 +522,6 @@ public sealed class AssetService(
         new(
             asset.Name,
             asset.Description,
-            asset.CurrencyCode,
             asset.OrderedIncomeAccounts()
                 .Select(entry => new AssetAuditAccount(entry.AccountId, entry.OrderedDescriptions()))
                 .ToList(),
@@ -550,11 +534,4 @@ public sealed class AssetService(
             .OrderByDescending(valuation => valuation.ValuationDate)
             .Select(valuation => new AssetAuditValuation(valuation.Value, valuation.ValuationDate))
             .ToList();
-
-    private static string FormatTotal(decimal total, string currencyCode)
-    {
-        // The check constraint keeps every stored code supported.
-        var minorUnits = Currency.TryGet(currencyCode, out var currency) ? currency!.MinorUnits : 2;
-        return total.ToString($"F{minorUnits}", CultureInfo.InvariantCulture);
-    }
 }

@@ -23,7 +23,7 @@ describe('shareText', () => {
     expect(shareText('5.00', '0.00')).toBe('0%')
   })
 
-  it('shows a whole-unit currency exactly', () => {
+  it('shows whole amounts exactly', () => {
     expect(shareText('250', '1000')).toBe('25%')
   })
 })

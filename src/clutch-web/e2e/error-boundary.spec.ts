@@ -31,7 +31,6 @@ async function mockApi(page: Page, mode: 'Light' | 'Dark', signedIn = true) {
     '/api/preferences/theme': { mode },
     '/api/security/csrf-token': { requestToken: 'test-token' },
     '/api/accounts': [],
-    '/api/currencies': [],
     '/api/category-nodes': [{ id: 'group-1', parentId: null, name: 'Food', depth: 0 }],
   }
   await page.route((url) => url.pathname.startsWith('/api/'), (route) => {

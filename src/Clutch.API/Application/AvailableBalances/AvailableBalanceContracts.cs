@@ -9,21 +9,18 @@ namespace Clutch.API.Application.AvailableBalances;
 // so one of the wrong type is named.
 public sealed record AvailableBalanceRequest(string? BalanceDate, decimal? Amount);
 
-// The amount is an invariant decimal string, sign included, at the account currency's precision.
+// The amount is an invariant decimal string, sign included, with two decimal places.
 public sealed record AvailableBalanceItem(Guid Id, string BalanceDate, string Amount)
 {
-    public static AvailableBalanceItem From(Guid id, DateOnly balanceDate, decimal amount, Currency currency) =>
-        new(id, AvailableBalanceText.Date(balanceDate), AvailableBalanceText.Amount(amount, currency));
+    public static AvailableBalanceItem From(Guid id, DateOnly balanceDate, decimal amount) =>
+        new(id, AvailableBalanceText.Date(balanceDate), AmountPrecision.Format(amount));
 
-    public static AvailableBalanceItem From(AvailableBalance balance, Currency currency) =>
-        From(balance.Id, balance.BalanceDate, balance.Amount, currency);
+    public static AvailableBalanceItem From(AvailableBalance balance) =>
+        From(balance.Id, balance.BalanceDate, balance.Amount);
 }
 
 internal static class AvailableBalanceText
 {
     public static string Date(DateOnly date) =>
         date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    public static string Amount(decimal amount, Currency currency) =>
-        amount.ToString($"F{currency.MinorUnits}", CultureInfo.InvariantCulture);
 }

@@ -15,7 +15,7 @@ public sealed class AssetDeleteTests(SqlServerFixture fixture)
     public async Task Delete_removes_the_asset_valuations_and_edits_and_audits_what_was_removed()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        var asset = await CreateAsync(client, Body("Sold", "A boat", "USD",
+        var asset = await CreateAsync(client, Body("Sold", "A boat",
         [
             Valuation(100m, "2025-01-01"),
             Valuation(250.5m, "2026-01-01"),
@@ -29,15 +29,15 @@ public sealed class AssetDeleteTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var list = await ListAsync(client);
         Assert.Equal(["Kept"], list.Assets.Select(item => item.Name));
-        Assert.Equal([new TotalDto("AUD", "5.00")], list.Totals);
+        Assert.Equal("5.00", list.TotalValue);
         Assert.False(await QueryAsync(fixture, db => db.AssetValuations.AnyAsync(item => item.AssetId == asset.Id)));
         Assert.Empty(await EditsAsync(fixture, asset.Id));
         var audit = Assert.Single(await AuditsAsync(fixture, asset.Id), row => row.EventCode == "AssetDelete");
         Assert.Contains("Name: Sold.", audit.Description, StringComparison.Ordinal);
         Assert.Contains("Description: A boat.", audit.Description, StringComparison.Ordinal);
-        Assert.Contains("Currency: USD.", audit.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("Currency", audit.Description, StringComparison.Ordinal);
         Assert.Contains(
-            "Valuations removed: 250.50 USD on 2026-01-01; 100.00 USD on 2025-01-01.",
+            "Valuations removed: 250.50 on 2026-01-01; 100.00 on 2025-01-01.",
             audit.Description,
             StringComparison.Ordinal);
     }
@@ -114,7 +114,7 @@ public sealed class AssetDeleteTests(SqlServerFixture fixture)
 
         var after = await FullListAsync(client);
         Assert.Equal(before.Assets, after.Assets);
-        Assert.Equal(before.Totals, after.Totals);
+        Assert.Equal(before.TotalValue, after.TotalValue);
     }
 
     [Fact]

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesProvider'
-import { getAccounts, getCurrencies } from '@/features/accounts/api'
+import { getAccounts } from '@/features/accounts/api'
 import { acquireEdit, createAsset, endOtherEdit, getEditStatus, listAssets, releaseEdit, saveAsset } from './api'
 import { DUPLICATE_NAME_MESSAGE, RESERVED_NAME_MESSAGE } from './assetDraft'
 import {
@@ -13,11 +13,11 @@ import {
   OPEN_FAILED_MESSAGE, SAVE_FAILED_MESSAGE,
 } from './AssetPage'
 import {
-  assetId, assetList, blockedBy, currencies, detail, editId, free, holding, lease, money, otherEditId,
+  assetId, assetList, blockedBy, detail, editId, free, holding, lease, money, otherEditId,
   refusal, renderAssets, watching,
 } from './testSupport'
 
-vi.mock('@/features/accounts/api', () => ({ getAccounts: vi.fn(), getCurrencies: vi.fn() }))
+vi.mock('@/features/accounts/api', () => ({ getAccounts: vi.fn() }))
 vi.mock('./api', async (importActual) => ({
   ...await importActual<typeof import('./api')>(),
   acquireEdit: vi.fn(),
@@ -60,11 +60,10 @@ beforeEach(() => {
   vi.resetAllMocks()
   focusManager.setFocused(true)
   onlineManager.setOnline(true)
-  vi.mocked(getCurrencies).mockResolvedValue(currencies)
   vi.mocked(getAccounts).mockResolvedValue([])
   vi.mocked(releaseEdit).mockResolvedValue(undefined)
   vi.mocked(getEditStatus).mockImplementation(async (_id, watched) => (watched ? holding : blockedBy(otherEditId)))
-  vi.mocked(listAssets).mockResolvedValue({ assets: [], totals: [] })
+  vi.mocked(listAssets).mockResolvedValue({ assets: [], totalValue: '0.00' })
 })
 
 describe('asset names', () => {
@@ -145,7 +144,6 @@ describe('adding an asset', () => {
 
   async function complete(user: ReturnType<typeof setup>) {
     await user.type(field('Name'), 'Car')
-    await user.selectOptions(field('Currency'), 'AUD')
     await addValuation(user)
   }
 
@@ -157,17 +155,10 @@ describe('adding an asset', () => {
     expect(getEditStatus).not.toHaveBeenCalled()
   })
 
-  it('lists the supported currencies and waits for one before adding valuations', async () => {
-    const user = setup()
+  it('asks for no currency and can add valuations at once', async () => {
     await render()
 
-    expect(within(field('Currency')).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Select a currency', 'Australian Dollar (AUD)', 'Japanese Yen (JPY)', 'US Dollar (USD)',
-    ])
-    expect(button('Add Valuation')).toBeDisabled()
-
-    await user.selectOptions(field('Currency'), 'JPY')
-
+    expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument()
     expect(button('Add Valuation')).toBeEnabled()
   })
 
@@ -178,7 +169,6 @@ describe('adding an asset', () => {
     await user.click(save())
 
     expect(field('Name')).toHaveAccessibleDescription('Enter a name')
-    expect(field('Currency')).toHaveAccessibleDescription('Select a currency')
     expect(screen.getByText('Add at least one valuation')).toBeInTheDocument()
     expect(createAsset).not.toHaveBeenCalled()
   })
@@ -215,7 +205,7 @@ describe('adding an asset', () => {
 
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('1 Feb 2026')
-    expect(rows[1]).toHaveTextContent(money(100, 'AUD'))
+    expect(rows[1]).toHaveTextContent(money(100))
     expect(screen.getByRole('columnheader', { name: 'Value' })).toHaveClass('text-right')
     expect(within(rows[0]!).getAllByRole('cell')[0]).toHaveClass('text-right', 'tabular-nums')
     expect(createAsset).not.toHaveBeenCalled()
@@ -268,7 +258,7 @@ describe('adding an asset', () => {
 
     expect(await onList()).toBeInTheDocument()
     expect(createAsset).toHaveBeenCalledWith({
-      name: 'Car', description: null, currencyCode: 'AUD',
+      name: 'Car', description: null,
       valuations: [{ value: 100, valuationDate: '2026-01-01' }],
     }, expect.anything())
     expect(await screen.findByText('Car was saved.')).toBeInTheDocument()
@@ -335,36 +325,6 @@ describe('adding an asset', () => {
     expect(createAsset).not.toHaveBeenCalled()
   })
 
-  it('reformats every value when the currency is changed before the first Save', async () => {
-    const user = setup()
-    await render()
-    await user.selectOptions(field('Currency'), 'AUD')
-    await addValuation(user, '12000')
-
-    await user.selectOptions(field('Currency'), 'USD')
-    expect(screen.getByRole('table')).toHaveTextContent(money(12000, 'USD'))
-
-    await user.selectOptions(field('Currency'), 'JPY')
-    expect(screen.getByRole('table')).toHaveTextContent(money(12000, 'JPY'))
-  })
-
-  it('flags each valuation with decimals after a change to yen and blocks Save', async () => {
-    const user = setup()
-    await render()
-    await user.type(field('Name'), 'Car')
-    await user.selectOptions(field('Currency'), 'AUD')
-    await addValuation(user, '10.5')
-
-    await user.selectOptions(field('Currency'), 'JPY')
-
-    // A value yen cannot hold is shown as entered, never rounded.
-    expect(screen.getByRole('table')).toHaveTextContent('10.5')
-    expect(screen.getByText('JPY values have no decimal places')).toBeInTheDocument()
-    await user.click(save())
-    expect(createAsset).not.toHaveBeenCalled()
-    await user.click(button('Delete valuation dated 1 Jan 2026'))
-    expect(screen.queryByText('JPY values have no decimal places')).not.toBeInTheDocument()
-  })
 })
 
 describe('editing an asset', () => {
@@ -392,27 +352,19 @@ describe('editing an asset', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
-  it('loads the asset with its currency and valuations, clean', async () => {
+  it('loads the asset with its valuations, clean', async () => {
     await open()
 
     expect(field('Name')).toHaveValue('House')
     expect(field('Description')).toHaveValue('Family home')
-    expect(screen.getByText('Currency: Australian Dollar (AUD)')).toBeInTheDocument()
+    expect(screen.queryByText(/Currency/)).not.toBeInTheDocument()
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
-    expect(rows[0]).toHaveTextContent(money(12000, 'AUD'))
-    expect(rows[1]).toHaveTextContent(money(10000.5, 'AUD'))
+    expect(rows[0]).toHaveTextContent(money(12000))
+    expect(rows[1]).toHaveTextContent(money(10000.5))
     expect(within(rows[0]!).getAllByRole('cell')[0]).toHaveClass('text-right', 'tabular-nums')
     expect(screen.getByRole('columnheader', { name: 'Value' })).toHaveClass('text-right')
     expect(dirty()).toBe('false')
     expect(acquireEdit).toHaveBeenCalledTimes(1)
-  })
-
-  it('offers no way to change the currency of a saved asset', async () => {
-    await open()
-
-    expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: 'Currency' })).not.toBeInTheDocument()
-    expect(button('Add Valuation')).toBeEnabled()
   })
 
   it('saves the full set with kept ids, returns to the list without releasing', async () => {
@@ -426,7 +378,7 @@ describe('editing an asset', () => {
 
     expect(await onList()).toBeInTheDocument()
     expect(saveAsset).toHaveBeenCalledWith(assetId, editId, {
-      name: 'House updated', description: 'Family home', currencyCode: 'AUD',
+      name: 'House updated', description: 'Family home',
       valuations: [{ id: detail.valuations[0]!.id, value: 12000, valuationDate: '2026-01-01' }],
       incomeAccounts: [], expenseAccounts: [],
     })
@@ -780,9 +732,9 @@ describe('cash flow rules on the page', () => {
 
   async function openRules(rules: Partial<AssetDetail> = {}) {
     vi.mocked(getAccounts).mockResolvedValue([
-      { id: accountId, description: 'Everyday', currencyCode: 'AUD' },
-      { id: otherId, description: 'Holiday', currencyCode: 'AUD' },
-      { id: '550e8400-e29b-41d4-a716-446655440102', description: 'Bills', currencyCode: 'AUD' },
+      { id: accountId, description: 'Everyday' },
+      { id: otherId, description: 'Holiday' },
+      { id: '550e8400-e29b-41d4-a716-446655440102', description: 'Bills' },
     ])
     const opened = lease()
     vi.mocked(acquireEdit).mockResolvedValue({ ...opened, asset: { ...opened.asset, ...rules } })

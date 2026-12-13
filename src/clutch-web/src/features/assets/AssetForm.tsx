@@ -9,7 +9,6 @@ import {
   ListRow, ListTable,
 } from '@/components/ui/list'
 import { formatDisplayDate } from '@/features/mortgages/loanDraft'
-import type { Currency } from '@/lib/api/schemas'
 import { AddValuationDialog } from './AddValuationDialog'
 import {
   addValuation,
@@ -25,9 +24,6 @@ const NO_VALUATIONS_MESSAGE = 'No valuations yet. Add a valuation to record what
 type AssetFormProps = {
   draft: AssetDraft
   errors: AssetDraftErrors
-  currencies: Currency[]
-  /** A saved asset's currency cannot change, so it is shown as text (029 FR-007). */
-  currencyFixed?: boolean
   /** A Save is in flight. */
   saving: boolean
   /** Editing is paused until the edit is checked again; leaving stays possible. */
@@ -44,8 +40,6 @@ type AssetFormProps = {
 export function AssetForm({
   draft,
   errors,
-  currencies,
-  currencyFixed = false,
   saving,
   disabled = false,
   saveDisabled = false,
@@ -56,7 +50,6 @@ export function AssetForm({
 }: AssetFormProps) {
   const [adding, setAdding] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
-  const currency = currencies.find((candidate) => candidate.code === draft.currencyCode)
   const locked = disabled || saving
   const valuationsError = errors.valuations
     ? <ErrorMessage className="text-sm">{errors.valuations}</ErrorMessage>
@@ -71,11 +64,6 @@ export function AssetForm({
 
   return (
     <form className="space-y-4" noValidate onSubmit={submit}>
-      {currencyFixed && (
-        <p className="text-fg-secondary">
-          Currency: {currency ? `${currency.name} (${currency.code})` : draft.currencyCode}
-        </p>
-      )}
       <Card className="max-w-xl space-y-4">
         <FloatingField
           autoComplete="off"
@@ -96,25 +84,6 @@ export function AssetForm({
           onChange={(event) => onChange({ ...draft, description: event.currentTarget.value })}
           value={draft.description}
         />
-        {!currencyFixed && (
-          <FloatingField
-            as="select"
-            disabled={locked}
-            error={errors.currencyCode}
-            id="asset-currency"
-            label="Currency"
-            onChange={(event) => onChange({ ...draft, currencyCode: event.currentTarget.value })}
-            required
-            value={draft.currencyCode}
-          >
-            <option value="">Select a currency</option>
-            {currencies.map((option) => (
-              <option key={option.code} value={option.code}>
-                {option.name} ({option.code})
-              </option>
-            ))}
-          </FloatingField>
-        )}
       </Card>
 
       {children}
@@ -137,7 +106,7 @@ export function AssetForm({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle as="h2" id="valuations-heading">Valuations</CardTitle>
             <Button
-              disabled={locked || !currency}
+              disabled={locked}
               onClick={() => setAdding(true)}
               ref={addButton}
               type="button"
@@ -165,9 +134,7 @@ export function AssetForm({
               return (
                 <ListRow key={row.key}>
                   <ListCell numeric>
-                    {currency
-                      ? formatAssetValue(row.value, currency.code, currency.minorUnits)
-                      : row.value}
+                    {formatAssetValue(row.value)}
                     {rowErrors.map((message) => (
                       <ErrorMessage className="mt-1 justify-end whitespace-normal text-xs" key={message}>{message}</ErrorMessage>
                     ))}
@@ -195,9 +162,8 @@ export function AssetForm({
         <Button disabled={saving} onClick={onCancel} type="button" variant="secondary">Cancel</Button>
       </div>
 
-      {adding && currency && (
+      {adding && (
         <AddValuationDialog
-          currency={currency}
           disabled={locked}
           draft={draft}
           finalFocus={addButton}

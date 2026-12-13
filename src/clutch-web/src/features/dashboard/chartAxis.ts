@@ -14,9 +14,9 @@ export const MONTH_WIDTH_CLASS = 'shrink-0 basis-[max(calc(100%/12),var(--month-
 const TARGET_STEPS = 4
 
 /** `+$50.00`, `−$30.00` or `$0.00`: the direction never depends on colour. */
-export function signedAmount(amount: string, currencyCode: string): string {
+export function signedAmount(amount: string): string {
   const value = Number(amount)
-  const unsigned = formatCurrencyAmount(amount.replace(/^-/, ''), currencyCode)
+  const unsigned = formatCurrencyAmount(amount.replace(/^-/, ''))
   return value > 0 ? `+${unsigned}` : value < 0 ? `−${unsigned}` : unsigned
 }
 
@@ -38,13 +38,11 @@ export function amountAxis(values: number[], plotTop: number, plotHeight = PLOT_
 }
 
 /** Short amounts for the axis: `$1K`. */
-export function tickFormat(currencyCode: string): Intl.NumberFormat {
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency: currencyCode,
-    currencyDisplay: 'narrowSymbol',
+export function tickFormat(): { format: (value: number) => string } {
+  const number = new Intl.NumberFormat(undefined, {
     notation: 'compact',
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   })
+  return { format: (value) => `${value < 0 ? '-' : ''}$${number.format(Math.abs(value))}` }
 }

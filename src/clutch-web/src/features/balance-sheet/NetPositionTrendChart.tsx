@@ -3,7 +3,7 @@ import { Card, CardTitle } from '@/components/ui/card'
 import { amountAxis, LEVEL_ROOM, MIN_MONTH_WIDTH, tickFormat } from '@/features/dashboard/chartAxis'
 import { ChartHoverPanel, PanelRow, type ShownPoint } from '@/features/dashboard/ChartHoverPanel'
 import { monthText } from '@/features/dashboard/monthText'
-import type { BalanceSheetCurrency } from '@/lib/api/schemas'
+import type { BalanceSheet } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 
 // Shorter than the Dashboard's chart, so the whole Balance Sheet fits a 900 px high screen without scrolling.
@@ -11,12 +11,11 @@ const PLOT_HEIGHT = 112
 
 type NetPositionTrendChartProps = {
   /** Every month end from the first data (at least 13), oldest first as the API sends them; a null Net Position is a month before the first data. */
-  trend: BalanceSheetCurrency['trend']
-  currencyCode: string
+  trend: BalanceSheet['trend']
 }
 
 /** Net Position at each month end the data covers, newest on the left, as a line chart on the Cash at Bank chart's axis (064). */
-export function NetPositionTrendChart({ trend: oldestFirst, currencyCode }: NetPositionTrendChartProps) {
+export function NetPositionTrendChart({ trend: oldestFirst }: NetPositionTrendChartProps) {
   const id = useId()
   const [shown, setShown] = useState<ShownPoint | null>(null)
   const frame = useRef<HTMLDivElement>(null)
@@ -26,18 +25,18 @@ export function NetPositionTrendChart({ trend: oldestFirst, currencyCode }: NetP
   const trend = [...oldestFirst].reverse()
   const values = trend.map((month) => (month.netPosition === null ? null : Number(month.netPosition)))
   const axis = amountAxis(values.filter((value): value is number => value !== null), LEVEL_ROOM, PLOT_HEIGHT)
-  const tickText = tickFormat(currencyCode)
+  const tickText = tickFormat()
   const zeroY = axis.y(0)
   const x = (index: number) => `${((index + 0.5) * 100) / trend.length}%`
   const first = oldestFirst[0]
   const last = oldestFirst.at(-1)
-  const latest = last?.netPosition ? `latest ${formatCurrencyAmount(last.netPosition, currencyCode)}` : 'no data yet'
+  const latest = last?.netPosition ? `latest ${formatCurrencyAmount(last.netPosition)}` : 'no data yet'
   const name = first && last
     ? `Net Position from ${monthText(first.month)} to ${monthText(last.month)}, ${latest}`
     : 'Net Position Trend'
   const active = shown ? trend[shown.index] : undefined
   const activeValue = shown ? values[shown.index] : undefined
-  const money = (amount: string) => formatCurrencyAmount(amount, currencyCode)
+  const money = (amount: string) => formatCurrencyAmount(amount)
 
   function show(index: number, column: HTMLElement) {
     const box = frame.current?.getBoundingClientRect()

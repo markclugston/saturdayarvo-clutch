@@ -1,4 +1,3 @@
-using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
 
 namespace Clutch.API.Tests.Unit;
@@ -21,7 +20,7 @@ public sealed class TransactionBalanceTests
     }
 
     [Fact]
-    public void TryCreate_rejects_a_balance_with_more_precision_than_the_currency()
+    public void TryCreate_rejects_a_balance_with_more_than_two_decimal_places()
     {
         Assert.False(Create(1.234m, out var transaction));
         Assert.Null(transaction);
@@ -49,7 +48,6 @@ public sealed class TransactionBalanceTests
 
     private static bool Create(decimal? balance, out Transaction? transaction, int sequence = 1)
     {
-        var currency = new Currency("AUD", "Australian dollar", 2);
         return Transaction.TryCreate(
             Guid.NewGuid(),
             new DateOnly(2025, 1, 15),
@@ -58,7 +56,6 @@ public sealed class TransactionBalanceTests
             TransactionDirection.Outgoing,
             balance,
             sequence,
-            currency,
             DateTimeOffset.UtcNow,
             out transaction);
     }

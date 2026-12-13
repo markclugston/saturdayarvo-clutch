@@ -107,7 +107,7 @@ export function CashFlowRules({ draft, errors, accounts, accountsFailed, disable
                   {accounts
                     ?.filter((account) => account.id === entry.accountId || !chosenElsewhere.has(account.id))
                     .map((account) => (
-                      <option key={account.id} value={account.id}>{account.description} ({account.currencyCode})</option>
+                      <option key={account.id} value={account.id}>{account.description}</option>
                     ))}
                 </FloatingField>
                 <Button aria-label={`Remove ${name}`} onClick={() => remove(index)} size="icon" type="button" variant="tertiary">

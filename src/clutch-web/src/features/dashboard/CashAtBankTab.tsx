@@ -1,8 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
 import { useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { ErrorMessage } from '@/components/ui/error-message'
-import type { CashDeltaChart } from '@/lib/api/schemas'
+import { getAccounts } from '@/features/accounts/api'
+import type { CashAtBankDelta } from '@/lib/api/schemas'
 import { useCashAtBankDelta } from './api'
 import { CashAtBankBalanceChart } from './CashAtBankBalanceChart'
 import { CashAtBankDeltaChart } from './CashAtBankDeltaChart'
@@ -17,19 +19,35 @@ const BALANCE_TITLE = 'Cash at Bank'
 export function CashAtBankTab() {
   const query = useCashAtBankDelta()
   const content = useRef<HTMLDivElement>(null)
-  // Each charted currency has two plots to share the screen's height.
-  const plots = 2 * (query.data?.charts.filter((chart) => chart.months.length > 0).length ?? 0)
+  const noMonths = query.data?.months.length === 0
+  // No months means either no accounts or not yet two month ends of data, which read differently.
+  const accounts = useQuery({ queryKey: ['accounts'], queryFn: getAccounts, enabled: noMonths })
+  // The two plots share the screen's height.
+  const plots = query.data?.months.length ? 2 : 0
   const plotHeight = usePlotHeight(content, plots, CASH_PLOT_MIN_HEIGHT)
+  const failed = (query.isError && !query.isFetching) || (noMonths && accounts.isError && !accounts.isFetching)
+  const ready = query.data && (!noMonths || accounts.data)
 
   return (
     <div className="space-y-5" ref={content}>
-      {query.isError && !query.isFetching ? (
+      {failed ? (
         <div className="space-y-3">
           <ErrorMessage>Unable to load the dashboard. Please try again.</ErrorMessage>
-          <Button onClick={() => void query.refetch()} type="button" variant="secondary">Retry</Button>
+          <Button
+            onClick={() => {
+              void query.refetch()
+              if (noMonths) {
+                void accounts.refetch()
+              }
+            }}
+            type="button"
+            variant="secondary"
+          >
+            Retry
+          </Button>
         </div>
-      ) : query.data ? (
-        <Cards charts={query.data.charts} plotHeight={plotHeight} />
+      ) : ready ? (
+        <Cards chart={query.data} noAccounts={noMonths && accounts.data?.length === 0} plotHeight={plotHeight} />
       ) : (
         <p className="text-fg-secondary" role="status">Loading dashboard…</p>
       )}
@@ -37,9 +55,9 @@ export function CashAtBankTab() {
   )
 }
 
-/** Each currency's Cash at Bank cards. */
-function Cards({ charts, plotHeight }: { charts: CashDeltaChart[], plotHeight: number }) {
-  if (charts.length === 0) {
+/** The two Cash at Bank cards. */
+function Cards({ chart, noAccounts, plotHeight }: { chart: CashAtBankDelta, noAccounts: boolean, plotHeight: number }) {
+  if (noAccounts) {
     return [BALANCE_TITLE, DELTA_TITLE].map((title) => (
       <ChartCard key={title} title={title}>
         <p className="text-fg-secondary">There are no accounts to chart yet.</p>
@@ -47,30 +65,17 @@ function Cards({ charts, plotHeight }: { charts: CashDeltaChart[], plotHeight: n
     ))
   }
 
-  return [...charts]
-    .sort((left, right) => left.currencyCode.localeCompare(right.currencyCode))
-    .map((chart) => (
-      <CashCards
-        chart={chart}
-        code={charts.length > 1 ? ` (${chart.currencyCode})` : ''}
-        key={chart.currencyCode}
-        plotHeight={plotHeight}
-      />
-    ))
-}
-
-function CashCards({ chart, code, plotHeight }: { chart: CashDeltaChart, code: string, plotHeight: number }) {
   const tooFew = chart.months.length === 0
     && <p className="text-fg-secondary">The chart appears once there are two month ends of data.</p>
   const latest = chart.months.at(-1)
   const asOf = latest && asOfText(latest.month)
   return (
     <>
-      <ChartCard asOf={asOf} title={`${BALANCE_TITLE}${code}`}>
+      <ChartCard asOf={asOf} title={BALANCE_TITLE}>
         <MonthTotals chart={chart} />
         {tooFew || <CashAtBankBalanceChart chart={chart} plotHeight={plotHeight} />}
       </ChartCard>
-      <ChartCard asOf={asOf} title={`${DELTA_TITLE}${code}`}>
+      <ChartCard asOf={asOf} title={DELTA_TITLE}>
         {tooFew || <CashAtBankDeltaChart chart={chart} plotHeight={plotHeight} />}
       </ChartCard>
     </>

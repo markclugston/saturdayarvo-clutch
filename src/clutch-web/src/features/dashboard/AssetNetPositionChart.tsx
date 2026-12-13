@@ -12,7 +12,6 @@ export const NO_TRANSACTIONS_TEXT = "No transactions match this asset's income o
 const LEVEL_ROOM = 12
 
 export function AssetNetPositionChart({ asset, plotHeight = PLOT_HEIGHT }: { asset: AssetNetPosition, plotHeight?: number }) {
-  const { currencyCode } = asset
   const months = [...asset.months].reverse()
   const id = useId()
   const [shown, setShown] = useState<ShownPoint | null>(null)
@@ -21,7 +20,7 @@ export function AssetNetPositionChart({ asset, plotHeight = PLOT_HEIGHT }: { ass
   const height = plotHeight + 2 * LEVEL_ROOM
   const axis = amountAxis(months.map((month) => Number(month.position)), LEVEL_ROOM, plotHeight)
   const points = months.map((month) => axis.y(Number(month.position)))
-  const tickText = tickFormat(currencyCode)
+  const tickText = tickFormat()
   const zeroY = axis.y(0)
   // The shading fades from its strength at the furthest point, either side, to nothing at zero.
   const fadeTop = Math.min(zeroY, ...points)
@@ -32,7 +31,7 @@ export function AssetNetPositionChart({ asset, plotHeight = PLOT_HEIGHT }: { ass
   const dismiss = useCallback(() => setShown(null), [])
   /** A position with its sign reversed: money put in reads as a positive amount (061). */
   const cashInvested = (position: string) =>
-    signedAmount(position.startsWith('-') ? position.slice(1) : `-${position}`, currencyCode)
+    signedAmount(position.startsWith('-') ? position.slice(1) : `-${position}`)
 
   if (months.length === 0) {
     return <p className="text-fg-secondary">{NO_TRANSACTIONS_TEXT}</p>
@@ -143,8 +142,8 @@ export function AssetNetPositionChart({ asset, plotHeight = PLOT_HEIGHT }: { ass
           <p className="font-medium">{monthText(active.month)}</p>
           <dl className="tabular-nums">
             <PanelRow label="Cash Invested" value={cashInvested(active.position)} />
-            <PanelRow label="Income" value={signedAmount(active.income, currencyCode)} />
-            <PanelRow label="Expense" value={signedAmount(active.expense, currencyCode)} />
+            <PanelRow label="Income" value={signedAmount(active.income)} />
+            <PanelRow label="Expense" value={signedAmount(active.expense)} />
           </dl>
         </ChartHoverPanel>
       )}

@@ -24,31 +24,27 @@ public sealed class AssetListTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Currencies_report_the_minor_units_the_asset_page_enters_values_with()
+    public async Task The_currency_list_no_longer_exists()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
 
         using var response = await client.GetAsync("/api/currencies");
 
-        var minorUnits = (await JsonAsync(response)).EnumerateArray().ToDictionary(
-            currency => currency.GetProperty("code").GetString()!,
-            currency => currency.GetProperty("minorUnits").GetInt32());
-        Assert.Equal(2, minorUnits["AUD"]);
-        Assert.Equal(0, minorUnits["JPY"]);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task With_no_accounts_or_assets_the_list_is_one_empty_aud_savings_row()
+    public async Task With_no_accounts_or_assets_the_list_is_one_empty_savings_row()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
 
         var list = await FullListAsync(client);
 
         Assert.Equal(
-            [new RowDto(null, true, "Savings", null, "AUD", new LatestDto(0m, null))],
+            [new RowDto(null, true, "Savings", null, new LatestDto(0m, null))],
             list.Assets);
-        Assert.Equal([new TotalDto("AUD", "0.00")], list.Totals);
+        Assert.Equal("0.00", list.TotalValue);
     }
 
     [Fact]
@@ -68,23 +64,8 @@ public sealed class AssetListTests(SqlServerFixture fixture)
 
         Assert.Equal(["Savings", "House"], list.Assets.Select(row => row.Name));
         Assert.Equal(new LatestDto(3_500m, "2026-01-03"), list.Assets[0].LatestValuation);
-        Assert.Equal([new TotalDto("AUD", "13500.00")], list.Totals);
-        Assert.Equal([new TotalDto("AUD", "999.00")], (await FullListAsync(other)).Totals);
-    }
-
-    [Fact]
-    [Trait("Category", "SqlServer")]
-    public async Task Each_account_currency_has_its_own_savings_row_and_total()
-    {
-        using var client = await SignedInClientAsync(fixture.Factory);
-        await AccountAsync(client, balance: 5m, currencyCode: "USD");
-        await AccountAsync(client, balance: 7m);
-
-        var list = await FullListAsync(client);
-
-        Assert.Equal(["AUD", "USD"], list.Assets.Select(row => row.CurrencyCode));
-        Assert.All(list.Assets, row => Assert.True(row.IsSystem));
-        Assert.Equal([new TotalDto("AUD", "7.00"), new TotalDto("USD", "5.00")], list.Totals);
+        Assert.Equal("13500.00", list.TotalValue);
+        Assert.Equal("999.00", (await FullListAsync(other)).TotalValue);
     }
 
     [Fact]
@@ -112,10 +93,9 @@ public sealed class AssetListTests(SqlServerFixture fixture)
     private async Task<Guid> AccountAsync(
         HttpClient client,
         decimal balance,
-        decimal? available = null,
-        string currencyCode = "AUD")
+        decimal? available = null)
     {
-        var accountId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client, "Seeded", currencyCode);
+        var accountId = await Mortgages.MortgageTestSupport.CreateAccountAsync(client, "Seeded");
         await Mortgages.MortgageTestSupport.SeedTransactionAsync(fixture, accountId, new DateOnly(2026, 1, 3), balance);
         if (available is { } amount)
         {
@@ -157,35 +137,23 @@ public sealed class AssetListTests(SqlServerFixture fixture)
         Assert.Equal(new LatestDto(12000m, "2026-01-01"), list.Assets[0].LatestValuation);
         Assert.Equal("First", list.Assets[0].Description);
         Assert.Null(list.Assets[1].Description);
-        Assert.Equal([new TotalDto("AUD", "15500.00")], list.Totals);
+        Assert.Equal("15500.00", list.TotalValue);
         Assert.Equal(["Not yours"], (await ListAsync(other)).Assets.Select(asset => asset.Name));
-        Assert.Equal([new TotalDto("AUD", "1.00")], (await ListAsync(other)).Totals);
+        Assert.Equal("1.00", (await ListAsync(other)).TotalValue);
     }
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Totals_are_exact_per_currency_ordered_by_code_and_never_mixed()
+    public async Task The_total_is_exact_to_the_cent_for_very_large_values()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         // Eleven of the largest values: far beyond what a JavaScript number holds exactly.
         for (var index = 0; index < 11; index++)
         {
-            await CreateAsync(client, Body($"US {index}", currencyCode: "USD", valuations: [Valuation(999_999_999_999.99m)]));
+            await CreateAsync(client, Body($"Large {index}", valuations: [Valuation(999_999_999_999.99m)]));
         }
 
-        await CreateAsync(client, Body("Yen", currencyCode: "JPY", valuations: [Valuation(3000m)]));
-        await CreateAsync(client, Body("Yen 2", currencyCode: "JPY", valuations: [Valuation(2000m)]));
-        await CreateAsync(client, Body("Aussie", valuations: [Valuation(0.01m)]));
-
-        var list = await ListAsync(client);
-
-        Assert.Equal(
-            [
-                new TotalDto("AUD", "0.01"),
-                new TotalDto("JPY", "5000"),
-                new TotalDto("USD", "10999999999999.89"),
-            ],
-            list.Totals);
+        Assert.Equal("10999999999999.89", (await ListAsync(client)).TotalValue);
     }
 
     [Fact]
@@ -217,7 +185,7 @@ public sealed class AssetListTests(SqlServerFixture fixture)
         timer.Stop();
 
         Assert.Equal(100, list.Assets.Count);
-        Assert.Equal([new TotalDto("AUD", "4950.00")], list.Totals);
+        Assert.Equal("4950.00", list.TotalValue);
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(2), $"List took {timer.Elapsed}.");
         var assetCommands = provider.Entries
             .Where(entry => entry.Category == "Microsoft.EntityFrameworkCore.Database.Command"

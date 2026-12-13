@@ -86,6 +86,6 @@ describe('wholeAmount', () => {
     ['136356.00', '$136,356'],
     ['7', '$7'],
   ])('shows %s as %s', (amount, shown) => {
-    expect(wholeAmount(amount, 'AUD')).toBe(shown)
+    expect(wholeAmount(amount)).toBe(shown)
   })
 })

@@ -1,13 +1,7 @@
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 
-/**
- * Amounts from every account are summed as they are (FR-024), so they are shown with one fixed
- * code that renders as `$` and never shows a currency code.
- */
-const BUDGET_CURRENCY = 'AUD'
-
 export function money(amount: string): string {
-  return formatCurrencyAmount(amount, BUDGET_CURRENCY)
+  return formatCurrencyAmount(amount)
 }
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

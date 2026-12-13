@@ -1,6 +1,6 @@
 namespace Clutch.API.Domain.Dashboard;
 
-public sealed record CashAccount(Guid Id, string CurrencyCode);
+public sealed record CashAccount(Guid Id);
 
 // The balance recorded on one transaction; transactions without one are never passed in.
 public readonly record struct CashBalance(Guid AccountId, DateOnly Date, int Sequence, decimal Balance);
@@ -10,13 +10,11 @@ public readonly record struct CashAvailable(Guid AccountId, DateOnly Date, decim
 // Month is the first day of the month.
 public sealed record CashDeltaMonth(DateOnly Month, decimal Total, decimal Delta);
 
-public sealed record CashDeltaChart(string CurrencyCode, IReadOnlyList<CashDeltaMonth> Months);
-
 // Pure month-end and delta calculation (044 data-model.md; 046 FR-009). Balances are read, never calculated from amounts.
 public static class CashAtBankDelta
 {
-    // One chart per currency, ordered by code. asOf's month has not ended, so it is not charted.
-    public static IReadOnlyList<CashDeltaChart> Calculate(
+    // One series across every account. asOf's month has not ended, so it is not charted.
+    public static IReadOnlyList<CashDeltaMonth> Calculate(
         IReadOnlyList<CashAccount> accounts,
         IReadOnlyList<CashBalance> balances,
         IReadOnlyList<CashAvailable> available,
@@ -32,19 +30,12 @@ public static class CashAtBankDelta
             .OrderBy(point => point.Date)
             .ToLookup(point => point.AccountId, point => (point.Date, Value: point.Amount));
 
-        return accounts
-            .GroupBy(account => account.CurrencyCode, StringComparer.Ordinal)
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group =>
-            {
-                var series = group
-                    .Select(account => (
-                        Balances: new MonthEndSeries(balancesByAccount[account.Id].ToList()),
-                        Available: new MonthEndSeries(availableByAccount[account.Id].ToList())))
-                    .ToList();
-                return new CashDeltaChart(group.Key, Months(series, asOf));
-            })
+        var series = accounts
+            .Select(account => (
+                Balances: new MonthEndSeries(balancesByAccount[account.Id].ToList()),
+                Available: new MonthEndSeries(availableByAccount[account.Id].ToList())))
             .ToList();
+        return Months(series, asOf);
     }
 
     // From the month after the first month with data through the month before asOf's, none skipped.

@@ -27,7 +27,7 @@ async function createAsset(context: BrowserContext, name: string) {
   const response = await context.request.post('/api/assets', {
     headers: await csrf(context),
     data: {
-      name, description: null, currencyCode: 'AUD',
+      name, description: null,
       valuations: [{ value: 1000, valuationDate: '2026-01-01' }],
     },
   })

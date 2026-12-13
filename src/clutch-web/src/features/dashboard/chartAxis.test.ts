@@ -28,11 +28,12 @@ describe('amountAxis', () => {
 
 describe('chart text and month width', () => {
   it('writes short currency ticks', () => {
-    expect(tickFormat('AUD').format(1000)).toBe('$1K')
+    expect(tickFormat().format(1000)).toBe('$1K')
+    expect(tickFormat().format(-1000)).toBe('-$1K')
   })
 
   it('signs increases and decreases but not zero', () => {
-    expect(['50.00', '-30.00', '0.00'].map((amount) => signedAmount(amount, 'AUD')))
+    expect(['50.00', '-30.00', '0.00'].map((amount) => signedAmount(amount)))
       .toEqual(['+$50.00', '−$30.00', '$0.00'])
   })
 

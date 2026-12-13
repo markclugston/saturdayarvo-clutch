@@ -16,13 +16,9 @@ export const EMPTY_MESSAGE = 'No transactions yet. Import transactions to see th
 
 type TransactionsTableProps = {
   accountId: string
-  currencyCode: string
 }
 
-export function TransactionsTable({
-  accountId,
-  currencyCode,
-}: TransactionsTableProps) {
+export function TransactionsTable({ accountId }: TransactionsTableProps) {
   const transactionsQuery = useTransactions(accountId)
   const [pendingDelete, setPendingDelete] = useState<{ id: string; description: string } | null>(null)
   const title = <CardTitle as="h2" id="transactions-heading">Transactions</CardTitle>
@@ -103,13 +99,13 @@ export function TransactionsTable({
                   </ListCell>
                   <ListCell>{transaction.direction}</ListCell>
                   <ListCell numeric>
-                    {formatCurrencyAmount(transaction.amount, currencyCode)}
+                    {formatCurrencyAmount(transaction.amount)}
                   </ListCell>
                   {showBalance && (
                     <ListCell numeric>
                       {transaction.balance == null
                         ? ''
-                        : formatCurrencyAmount(transaction.balance, currencyCode)}
+                        : formatCurrencyAmount(transaction.balance)}
                     </ListCell>
                   )}
                   <ListActionsCell>

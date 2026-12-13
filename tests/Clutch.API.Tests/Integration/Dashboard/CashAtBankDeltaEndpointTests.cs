@@ -10,9 +10,7 @@ namespace Clutch.API.Tests.Integration.Dashboard;
 [Collection(SqlServerCollection.Name)]
 public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
 {
-    private sealed record Response(List<Chart> Charts);
-
-    private sealed record Chart(string CurrencyCode, List<MonthDto> Months);
+    private sealed record Response(List<MonthDto> Months);
 
     private sealed record MonthDto(
         [property: JsonPropertyName("month")] string Name,
@@ -31,29 +29,26 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Returns_monthly_totals_and_deltas_per_currency_in_minor_units()
+    public async Task Returns_monthly_totals_and_deltas_to_the_cent()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var accountId = await CreateAccountAsync(client, "Everyday");
-        await CreateAccountAsync(client, "Yen", "JPY");
+        await CreateAccountAsync(client, "Unused");
         await SeedTransactionAsync(fixture, accountId, MonthsAgo(2), 100m);
         await SeedTransactionAsync(fixture, accountId, MonthsAgo(1), 150m);
         await SeedTransactionAsync(fixture, accountId, MonthsAgo(1), null);
 
         var body = await ReadAsync(client);
 
-        Assert.Equal(["AUD", "JPY"], body.Charts.Select(chart => chart.CurrencyCode));
-        var chart = body.Charts[0];
-        var month = Assert.Single(chart.Months);
+        var month = Assert.Single(body.Months);
         Assert.Equal(MonthsAgo(1).ToString("yyyy-MM"), month.Name);
         Assert.Equal("150.00", month.Total);
         Assert.Equal("50.00", month.Delta);
-        Assert.Empty(body.Charts[1].Months);
     }
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task The_response_carries_only_charts_and_no_account_data()
+    public async Task The_response_carries_only_months_and_no_account_data()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var accountId = await CreateAccountAsync(client, "Everyday");
@@ -61,10 +56,8 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
 
         using var body = JsonDocument.Parse(await client.GetStringAsync(Url(Today)));
 
-        Assert.Equal(["charts"], body.RootElement.EnumerateObject().Select(property => property.Name));
-        var chart = Assert.Single(body.RootElement.GetProperty("charts").EnumerateArray());
-        Assert.Equal(["currencyCode", "months"], chart.EnumerateObject().Select(property => property.Name));
-        var month = Assert.Single(chart.GetProperty("months").EnumerateArray());
+        Assert.Equal(["months"], body.RootElement.EnumerateObject().Select(property => property.Name));
+        var month = Assert.Single(body.RootElement.GetProperty("months").EnumerateArray());
         Assert.Equal(["month", "total", "delta"], month.EnumerateObject().Select(property => property.Name));
     }
 
@@ -84,7 +77,7 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
             new { balanceDate = MonthsAgo(1).ToString("yyyy-MM-dd"), amount = 80.5m });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
-        var month = Assert.Single(Assert.Single((await ReadAsync(client)).Charts).Months);
+        var month = Assert.Single((await ReadAsync(client)).Months);
 
         Assert.Equal("100.50", month.Total);
         // The loan's negative balance counted as zero the month before.
@@ -100,7 +93,7 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
         var foreign = await CreateAccountAsync(other, "Theirs");
         await SeedTransactionAsync(fixture, foreign, MonthsAgo(2), 999m);
 
-        Assert.Empty((await ReadAsync(client)).Charts);
+        Assert.Empty((await ReadAsync(client)).Months);
     }
 
     [Fact]
@@ -112,7 +105,7 @@ public sealed class CashAtBankDeltaEndpointTests(SqlServerFixture fixture)
         await SeedTransactionAsync(fixture, accountId, MonthsAgo(2), 100m);
         await SeedTransactionAsync(fixture, accountId, MonthsAgo(0), 999m);
 
-        var month = Assert.Single(Assert.Single((await ReadAsync(client)).Charts).Months);
+        var month = Assert.Single((await ReadAsync(client)).Months);
 
         Assert.Equal("100.00", month.Total);
         Assert.Equal("0.00", month.Delta);

@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 namespace Clutch.API.Application.Mortgages;
 
 public sealed record PeriodBalancesResult(
-    string CurrencyCode,
     int PeriodCount,
     IReadOnlyList<string?> Balances,
     IReadOnlyList<string> Payments);
@@ -92,20 +91,15 @@ public sealed class PeriodBalanceService(
                 periodCount = balances.Count;
             }
 
-            var minorUnits = Currency.TryGet(account.CurrencyCode, out var currency)
-                ? currency!.MinorUnits
-                : 2;
-            var format = "F" + minorUnits.ToString(CultureInfo.InvariantCulture);
             outcome = "success";
             logger.LogInformation(
                 "Period balances were read for account {AccountId} in {Mode} mode.",
                 accountId,
                 mode);
             return new PeriodBalancesResult(
-                account.CurrencyCode,
                 periodCount,
-                balances.Select(balance => balance?.ToString(format, CultureInfo.InvariantCulture)).ToList(),
-                payments.Select(total => total.ToString(format, CultureInfo.InvariantCulture)).ToList());
+                balances.Select(balance => balance is { } value ? AmountPrecision.Format(value) : null).ToList(),
+                payments.Select(AmountPrecision.Format).ToList());
         }
         catch (ApiProblemException exception)
         {

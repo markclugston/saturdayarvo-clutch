@@ -21,7 +21,6 @@ const detail = {
   id: assetId,
   name: 'House',
   description: null,
-  currencyCode: 'AUD',
   valuations: [{ id: editId, value: 100, valuationDate: '2026-01-01' }],
   incomeAccounts: [],
   expenseAccounts: [],
@@ -29,7 +28,6 @@ const detail = {
 const input = {
   name: 'House',
   description: null,
-  currencyCode: 'AUD',
   valuations: [{ value: 100, valuationDate: '2026-01-01' }],
 }
 const update = { ...input, incomeAccounts: [{ accountId: editId, descriptions: ['Rent'] }], expenseAccounts: [{ accountId: editId, descriptions: ['Fuel', 'Tolls'] }] }
@@ -59,8 +57,8 @@ const coded = (status: number, code: string, extra: object = {}) =>
   problem(status, { errors: { code: [code] }, ...extra })
 
 describe('asset clients', () => {
-  it('lists assets with their totals', async () => {
-    const list = { assets: [], totals: [] }
+  it('lists assets with their total', async () => {
+    const list = { assets: [], totalValue: '0.00' }
     const fetchMock = stubFetch(() => Response.json(list))
 
     await expect(listAssets()).resolves.toEqual(list)
@@ -68,12 +66,12 @@ describe('asset clients', () => {
   })
 
   const savings = {
-    id: null, isSystem: true, name: 'Savings', description: null, currencyCode: 'AUD',
+    id: null, isSystem: true, name: 'Savings', description: null,
     latestValuation: { value: 5_000_000_000_000, valuationDate: null },
   }
 
   it('accepts a Savings row with no id or date, above the entry cap', async () => {
-    const list = { assets: [savings], totals: [] }
+    const list = { assets: [savings], totalValue: '0.00' }
     stubFetch(() => Response.json(list))
 
     await expect(listAssets()).resolves.toEqual(list)
@@ -83,7 +81,7 @@ describe('asset clients', () => {
     ['a negative Savings', { ...savings, latestValuation: { value: -1, valuationDate: null } }],
     ['a stored asset without an id', { ...savings, isSystem: false, name: 'House' }],
   ])('rejects %s', async (_label, row) => {
-    stubFetch(() => Response.json({ assets: [row], totals: [] }))
+    stubFetch(() => Response.json({ assets: [row], totalValue: '0.00' }))
 
     await expect(listAssets()).rejects.toThrow()
   })

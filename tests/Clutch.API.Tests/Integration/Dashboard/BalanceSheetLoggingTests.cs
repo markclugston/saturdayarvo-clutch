@@ -30,7 +30,7 @@ public sealed class BalanceSheetLoggingTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         var logs = provider.Entries.Where(entry => entry.Category.Contains("BalanceSheetService")).ToList();
         Assert.Equal(2, logs.Count);
-        Assert.Contains(logs, entry => entry.Text.Contains("SheetCount=1"));
+        Assert.Contains(logs, entry => entry.Text.Contains("LineCount=3"));
         Assert.Contains(logs, entry => entry.Text.Contains("StatusCode=400"));
         Assert.All(provider.Entries, entry =>
         {

@@ -1,5 +1,5 @@
 import { Wallet } from 'lucide-react'
-import type { CashDeltaChart } from '@/lib/api/schemas'
+import type { CashAtBankDelta } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { ChangeBadge } from './ChangeBadge'
 import { monthText } from './monthText'
@@ -11,7 +11,7 @@ function monthBefore(month: string): string {
 }
 
 /** Cash at bank at the end of the last completed month (the chart's last) and the one before it. */
-export function MonthTotals({ chart }: { chart: CashDeltaChart }) {
+export function MonthTotals({ chart }: { chart: CashAtBankDelta }) {
   const last = chart.months.at(-1)
   if (!last) {
     return null
@@ -23,17 +23,16 @@ export function MonthTotals({ chart }: { chart: CashDeltaChart }) {
 
   return (
     <div className="flex flex-wrap gap-3">
-      <Total amount={last.total} change={last.delta} currencyCode={chart.currencyCode} label="Latest Month" month={last.month} testId="last-month-total" />
-      <Total amount={prior} change={previous?.delta} currencyCode={chart.currencyCode} label="Prior Month" month={monthBefore(last.month)} testId="prior-month-total" />
+      <Total amount={last.total} change={last.delta} label="Latest Month" month={last.month} testId="last-month-total" />
+      <Total amount={prior} change={previous?.delta} label="Prior Month" month={monthBefore(last.month)} testId="prior-month-total" />
     </div>
   )
 }
 
-function Total({ amount, change, currencyCode, label, month, testId }: {
+function Total({ amount, change, label, month, testId }: {
   amount: string
   /** This month's total less the month before's; absent when there is no earlier month to compare. */
   change: string | undefined
-  currencyCode: string
   label: string
   month: string
   testId: string
@@ -46,14 +45,14 @@ function Total({ amount, change, currencyCode, label, month, testId }: {
       <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         <div>
           <dt className="text-xs font-medium">{label}</dt>
-          <dd className="text-2xl font-semibold whitespace-nowrap tabular-nums">{formatCurrencyAmount(amount, currencyCode)}</dd>
+          <dd className="text-2xl font-semibold whitespace-nowrap tabular-nums">{formatCurrencyAmount(amount)}</dd>
           <dd className="text-xs text-fg-secondary">{monthText(month)}</dd>
         </div>
         {change !== undefined && (
           <div>
             <dt className="sr-only">Change</dt>
             <dd className="flex flex-col items-start gap-1" data-testid="month-change">
-              <ChangeBadge change={change} currencyCode={currencyCode} goodWhen="up" />
+              <ChangeBadge change={change} goodWhen="up" />
               <span className="text-xs text-fg-secondary">vs {monthText(monthBefore(month))}</span>
             </dd>
           </div>

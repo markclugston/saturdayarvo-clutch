@@ -286,7 +286,7 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description = "Everyday account", currencyCode = "AUD" });
+            new { description = "Everyday account" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var account = await response.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(account);
@@ -376,8 +376,6 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
         decimal amount,
         TransactionDirection direction)
     {
-        Assert.True(Currency.TryGet("AUD", out var currency));
-        Assert.NotNull(currency);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var nextSequence = (await dbContext.Transactions
@@ -391,7 +389,6 @@ public sealed class DuplicateAndConcurrencyTests(SqlServerFixture fixture)
             direction,
             null,
             nextSequence,
-            currency,
             DateTimeOffset.UtcNow,
             out var transaction));
         Assert.NotNull(transaction);

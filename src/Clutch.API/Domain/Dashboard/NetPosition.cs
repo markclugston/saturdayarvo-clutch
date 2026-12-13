@@ -2,7 +2,7 @@ using Clutch.API.Domain.Assets;
 
 namespace Clutch.API.Domain.Dashboard;
 
-public sealed record NetPositionAsset(Guid Id, string CurrencyCode);
+public sealed record NetPositionAsset(Guid Id);
 
 // At most one per asset and date.
 public readonly record struct NetPositionValuation(Guid AssetId, DateOnly Date, decimal Value);
@@ -14,13 +14,13 @@ public sealed record MonthEndNetPosition(DateOnly Month, decimal TotalAssets, de
 }
 
 // Prior is null when there is no data by the end of that month.
-public sealed record NetPositionCard(string CurrencyCode, MonthEndNetPosition Latest, MonthEndNetPosition? Prior);
+public sealed record NetPositionCard(MonthEndNetPosition Latest, MonthEndNetPosition? Prior);
 
 // Pure month-end totals of what is owned and owed (049 data-model.md).
 public static class NetPosition
 {
-    // One card per currency with data by the latest month end, ordered by code. Currencies are never combined.
-    public static IReadOnlyList<NetPositionCard> Calculate(
+    // Every account and asset together; null when there is no data by the latest month end.
+    public static NetPositionCard? Calculate(
         IReadOnlyList<CashAccount> accounts,
         IReadOnlyList<CashBalance> balances,
         IReadOnlyList<CashAvailable> available,
@@ -44,52 +44,40 @@ public static class NetPosition
         var valuationsByAsset = valuations
             .OrderBy(point => point.Date)
             .ToLookup(point => point.AssetId, point => (point.Date, point.Value));
-        var accountsByCurrency = accounts.ToLookup(account => account.CurrencyCode, StringComparer.Ordinal);
-        var assetsByCurrency = assets.ToLookup(asset => asset.CurrencyCode, StringComparer.Ordinal);
 
-        var cards = new List<NetPositionCard>();
-        var codes = accounts.Select(account => account.CurrencyCode)
-            .Concat(assets.Select(asset => asset.CurrencyCode))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal);
-        foreach (var code in codes)
+        var held = accounts
+            .Select(account => (
+                Balances: new MonthEndSeries(balancesByAccount[account.Id].ToList()),
+                Available: new MonthEndSeries(availableByAccount[account.Id].ToList())))
+            .ToList();
+        var owned = assets
+            .Select(asset => new MonthEndSeries(valuationsByAsset[asset.Id].ToList()))
+            .ToList();
+        var first = held
+            .SelectMany(account => new[] { account.Balances.First, account.Available.First })
+            .Concat(owned.Select(series => series.First))
+            .Min();
+        if (first is null || first > latestEnd)
         {
-            var held = accountsByCurrency[code]
-                .Select(account => (
-                    Balances: new MonthEndSeries(balancesByAccount[account.Id].ToList()),
-                    Available: new MonthEndSeries(availableByAccount[account.Id].ToList())))
-                .ToList();
-            var owned = assetsByCurrency[code]
-                .Select(asset => new MonthEndSeries(valuationsByAsset[asset.Id].ToList()))
-                .ToList();
-            var first = held
-                .SelectMany(account => new[] { account.Balances.First, account.Available.First })
-                .Concat(owned.Select(series => series.First))
-                .Min();
-            if (first is null || first > latestEnd)
-            {
-                continue;
-            }
-
-            MonthEndNetPosition At(DateOnly month)
-            {
-                var end = EndOf(month);
-                var accountValues = held
-                    .Select(account => AccountValue.Of(account.Balances.ValueAt(end), account.Available.ValueAt(end)))
-                    .ToList();
-                // Accounts reach Total Assets only through Savings (050 FR-009).
-                return new MonthEndNetPosition(
-                    month,
-                    owned.Sum(series => series.ValueAt(end) ?? 0m) + Savings.Total(accountValues),
-                    -accountValues.Where(value => value < 0m).Sum());
-            }
-
-            // The series are read forwards, so the prior month comes first.
-            var before = first <= priorEnd ? At(prior) : null;
-            cards.Add(new NetPositionCard(code, At(latest), before));
+            return null;
         }
 
-        return cards;
+        MonthEndNetPosition At(DateOnly month)
+        {
+            var end = EndOf(month);
+            var accountValues = held
+                .Select(account => AccountValue.Of(account.Balances.ValueAt(end), account.Available.ValueAt(end)))
+                .ToList();
+            // Accounts reach Total Assets only through Savings (050 FR-009).
+            return new MonthEndNetPosition(
+                month,
+                owned.Sum(series => series.ValueAt(end) ?? 0m) + Savings.Total(accountValues),
+                -accountValues.Where(value => value < 0m).Sum());
+        }
+
+        // The series are read forwards, so the prior month comes first.
+        var before = first <= priorEnd ? At(prior) : null;
+        return new NetPositionCard(At(latest), before);
     }
 
     private static DateOnly EndOf(DateOnly month) => month.AddMonths(1).AddDays(-1);

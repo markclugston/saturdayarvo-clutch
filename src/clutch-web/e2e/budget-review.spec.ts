@@ -67,7 +67,7 @@ async function mockApi(page: Page, model: Model) {
     else if (path === '/api/preferences/theme') await route.fulfill({ json: { mode: 'Light' } })
     else if (path === '/api/security/csrf-token') await route.fulfill({ json: { requestToken: 'test-token' } })
     else if (path === '/api/accounts') await route.fulfill({ json: [] })
-    else if (path === '/api/dashboard/cash-at-bank-delta') await route.fulfill({ json: { charts: [] } })
+    else if (path === '/api/dashboard/cash-at-bank-delta') await route.fulfill({ json: { months: [] } })
     else if (path === '/api/dashboard/properties') await route.fulfill({ json: { assets: [] } })
     else if (path === '/api/budget-review') {
       await route.fulfill({ json: summary(model, url.searchParams.get('month') ?? MONTH) })

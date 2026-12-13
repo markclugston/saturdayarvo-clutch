@@ -375,7 +375,7 @@ public sealed class ImportLimitSettingsTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description = "Everyday account", currencyCode = "AUD" });
+            new { description = "Everyday account" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var account = await response.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(account);

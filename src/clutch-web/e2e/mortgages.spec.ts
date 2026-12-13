@@ -50,7 +50,7 @@ const homeDetails: Details = {
 async function createAccount(context: BrowserContext, description: string): Promise<string> {
   const response = await context.request.post('/api/accounts', {
     headers: await csrf(context),
-    data: { description, currencyCode: 'AUD' },
+    data: { description },
   })
   expect(response.status(), await response.text()).toBe(201)
   return (await response.json() as { id: string }).id
@@ -437,7 +437,6 @@ test('mortgage on an account with imported balances: Actual Balance and Forecast
 
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts' }).click()
     await page.getByLabel('Account Description').fill('Offset Journey')
-    await page.getByLabel('Currency').selectOption('AUD')
     await page.getByRole('button', { name: 'Add Account' }).click()
     await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
     await importBalanceStatement(page)
@@ -498,7 +497,6 @@ test('burndown boxes, chart callouts and payoff timeline, ahead of and behind sc
 
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts' }).click()
     await page.getByLabel('Account Description').fill('Offset Payoff')
-    await page.getByLabel('Currency').selectOption('AUD')
     await page.getByRole('button', { name: 'Add Account' }).click()
     await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
     await importBalanceStatement(page)

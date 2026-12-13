@@ -17,9 +17,9 @@ public sealed class AccountWrongTypeTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            """{"description":5,"currencyCode":["AUD"]}""");
+            """{"description":5}""");
 
-        await AssertWrongTypesAsync(response, ("description", Text), ("currencyCode", Text));
+        await AssertWrongTypesAsync(response, ("description", Text));
     }
 
     [Theory]

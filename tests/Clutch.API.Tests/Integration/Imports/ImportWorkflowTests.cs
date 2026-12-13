@@ -33,7 +33,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         {
             using var client = CreateClient();
             await RegisterAndSignInAsync(client);
-            var account = await CreateAccountAsync(client, "Import timing account", "AUD");
+            var account = await CreateAccountAsync(client, "Import timing account");
             using var reviewResponse = await CreateReviewAsync(
                 client,
                 account.Id,
@@ -75,7 +75,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Daily spending", "AUD");
+        var account = await CreateAccountAsync(client, "Daily spending");
 
         using var reviewResponse = await CreateReviewAsync(
             client,
@@ -89,7 +89,6 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         var review = await reviewResponse.Content.ReadFromJsonAsync<ReviewResponse>();
         Assert.NotNull(review);
         Assert.Equal(2, review.RowCount);
-        Assert.Equal("AUD", review.CurrencyCode);
         Assert.Equal("12.34", review.Rows[0].Amount);
         Assert.Equal("Incoming", review.Rows[0].Direction);
         Assert.Equal("Outgoing", review.Rows[1].Direction);
@@ -175,7 +174,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Balance account", "AUD");
+        var account = await CreateAccountAsync(client, "Balance account");
         var mapping = SignedMapping() with { BalanceColumn = 3 };
 
         using var reviewResponse = await CreateReviewAsync(
@@ -217,7 +216,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
                     configuration => configuration.Id == configurations.RememberedConfigurationId)
                 .Mapping?.BalanceColumn);
 
-        var noBalanceAccount = await CreateAccountAsync(client, "No balance account", "AUD");
+        var noBalanceAccount = await CreateAccountAsync(client, "No balance account");
         using var plainReview = await CreateReviewAsync(
             client,
             noBalanceAccount.Id,
@@ -245,7 +244,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Authorisation account", "AUD");
+        var account = await CreateAccountAsync(client, "Authorisation account");
         string[] chronological =
         [
             "2025-01-15,Salary,100.00,1100.00",
@@ -297,7 +296,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Excluded duplicates", "AUD");
+        var account = await CreateAccountAsync(client, "Excluded duplicates");
         var mapping = SignedMapping() with { BalanceColumn = 3 };
 
         async Task<ReviewResponse> ReviewAsync(string csv)
@@ -334,7 +333,6 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.True(Currency.TryGet("AUD", out var currency));
             Assert.True(Transaction.TryCreate(
                 account.Id,
                 new DateOnly(2025, 1, 15),
@@ -343,7 +341,6 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
                 TransactionDirection.Incoming,
                 null,
                 2,
-                currency!,
                 DateTimeOffset.UtcNow,
                 out var concurrent));
             db.Transactions.Add(concurrent!);
@@ -365,7 +362,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "No balance authorisations", "AUD");
+        var account = await CreateAccountAsync(client, "No balance authorisations");
 
         // Only the excluded first row's date shows that the file runs oldest first.
         using var reviewResponse = await CreateReviewAsync(
@@ -411,7 +408,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "All excluded", "AUD");
+        var account = await CreateAccountAsync(client, "All excluded");
 
         using var reviewResponse = await CreateReviewAsync(
             client,
@@ -461,7 +458,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Paging account", "AUD");
+        var account = await CreateAccountAsync(client, "Paging account");
         const string csv = "Date,Description,Amount\n"
             + "2025-01-15,Market 1,1.00\n"
             + "2025-01-15,Market 2,2.00\n"
@@ -520,7 +517,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Page size account", "AUD");
+        var account = await CreateAccountAsync(client, "Page size account");
 
         using var response = await client.GetAsync(
             $"/api/accounts/{account.Id}/transactions?pageSize={pageSize}");
@@ -540,7 +537,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
         const string description = "Merchant 4029357700 AUS";
         using var response = await CreateReviewAsync(
             client,
@@ -572,7 +569,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Daily spending", "AUD");
+        var account = await CreateAccountAsync(client, "Daily spending");
         var mapping = new ImportMapping(
             0,
             1,
@@ -614,7 +611,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
         var mapping = new ImportMapping(
             0, 1, "yyyy-MM-dd", ImportAmountMode.SeparateIncomingOutgoing,
             IncomingAmountColumn: 2, OutgoingAmountColumn: 3);
@@ -649,7 +646,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
 
         using var invalidResponse = await CreateReviewAsync(
             client,
@@ -708,8 +705,8 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var owner = CreateClient();
         await RegisterAndSignInAsync(owner);
-        var account = await CreateAccountAsync(owner, "Savings", "AUD");
-        var otherAccount = await CreateAccountAsync(owner, "Other", "AUD");
+        var account = await CreateAccountAsync(owner, "Savings");
+        var otherAccount = await CreateAccountAsync(owner, "Other");
         const string csv = "Date,Description,Amount\n2025-01-15,Market,12.34";
         using var response = await CreateReviewAsync(owner, account.Id, csv, SignedMapping());
         var review = await response.Content.ReadFromJsonAsync<ReviewResponse>();
@@ -770,7 +767,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var owner = CreateClient();
         await RegisterAndSignInAsync(owner);
-        var account = await CreateAccountAsync(owner, "Savings", "AUD");
+        var account = await CreateAccountAsync(owner, "Savings");
         const string csv = "Date,Description,Amount\n2025-01-15,Market,12.34";
         using var response = await CreateReviewAsync(owner, account.Id, csv, SignedMapping());
         var review = await response.Content.ReadFromJsonAsync<ReviewResponse>();
@@ -809,7 +806,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var owner = CreateClient();
         await RegisterAndSignInAsync(owner);
-        var account = await CreateAccountAsync(owner, "Private review", "AUD");
+        var account = await CreateAccountAsync(owner, "Private review");
         using var reviewResponse = await CreateReviewAsync(
             owner,
             account.Id,
@@ -860,7 +857,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
         const string csv = "Date,Description,Amount\n2025-01-15,Market,12.34";
         using var response = await CreateReviewAsync(client, account.Id, csv, SignedMapping());
         var review = await response.Content.ReadFromJsonAsync<ReviewResponse>();
@@ -911,7 +908,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Cancellation failure", "AUD");
+        var account = await CreateAccountAsync(client, "Cancellation failure");
         using var response = await CreateReviewAsync(
             client,
             account.Id,
@@ -958,7 +955,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var original = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var ownerId = await original.Accounts
@@ -995,7 +992,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
         var leaseId = Guid.NewGuid();
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
@@ -1021,11 +1018,11 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Currency_format_and_direction_mappings_are_validated_before_review()
+    public async Task Number_format_and_direction_mappings_are_validated_before_review()
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "European account", "EUR");
+        var account = await CreateAccountAsync(client, "European account");
         var mapping = new ImportMapping(
             0,
             1,
@@ -1055,7 +1052,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
 
         foreach (var csv in new[] { string.Empty, "Date,Description,Amount\n2025-01-15,\"unfinished,12.34" })
         {
@@ -1080,7 +1077,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
         using var reviewResponse = await CreateReviewAsync(
             client,
             account.Id,
@@ -1133,7 +1130,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Claim barrier", "AUD");
+        var account = await CreateAccountAsync(client, "Claim barrier");
         using var response = await CreateReviewAsync(
             client,
             account.Id,
@@ -1201,7 +1198,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Unknown commit", "AUD");
+        var account = await CreateAccountAsync(client, "Unknown commit");
         using var response = await CreateReviewAsync(
             client,
             account.Id,
@@ -1248,7 +1245,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Recovery lock", "AUD");
+        var account = await CreateAccountAsync(client, "Recovery lock");
         using var response = await CreateReviewAsync(
             client,
             account.Id,
@@ -1341,8 +1338,8 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Savings", "AUD");
-        var activeAccount = await CreateAccountAsync(client, "Active review", "AUD");
+        var account = await CreateAccountAsync(client, "Savings");
+        var activeAccount = await CreateAccountAsync(client, "Active review");
         using var activeResponse = await CreateReviewAsync(
             client,
             activeAccount.Id,
@@ -1408,7 +1405,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Abandoned review", "AUD");
+        var account = await CreateAccountAsync(client, "Abandoned review");
         using var response = await CreateReviewAsync(
             client,
             account.Id,
@@ -1454,7 +1451,7 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     {
         using var client = CreateClient();
         await RegisterAndSignInAsync(client);
-        var account = await CreateAccountAsync(client, "Rate cleanup", "AUD");
+        var account = await CreateAccountAsync(client, "Rate cleanup");
         var now = DateTimeOffset.UtcNow.AddMinutes(10);
         var currentWindow = new DateTimeOffset(
             now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
@@ -1515,14 +1512,13 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
 
     private static async Task<AccountResponse> CreateAccountAsync(
         HttpClient client,
-        string description,
-        string currencyCode)
+        string description)
     {
         using var response = await SendJsonAsync(
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode });
+            new { description });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var account = await response.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(account);
@@ -1742,13 +1738,11 @@ public sealed class ImportWorkflowTests(SqlServerFixture fixture)
     private sealed record AccountResponse(
         Guid Id,
         string Description,
-        string CurrencyCode,
         DateTimeOffset? LastSuccessfulImportAtUtc);
 
     private sealed record ReviewResponse(
         Guid Id,
         Guid AccountId,
-        string CurrencyCode,
         int RowCount,
         int ImportRowCount,
         bool DuplicateConfirmationRequired,

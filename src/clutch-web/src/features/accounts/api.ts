@@ -3,17 +3,14 @@ import { apiRequest } from '@/lib/api/client'
 import {
   AccountSchema,
   AvailableBalanceItemSchema,
-  CurrencySchema,
   type Account,
   type AvailableBalanceItem,
-  type Currency,
 } from '@/lib/api/schemas'
 
 export type AvailableBalanceInput = { balanceDate: string; amount: number }
 
 const AccountsSchema = z.array(AccountSchema)
 const AvailableBalancesSchema = z.array(AvailableBalanceItemSchema)
-const CurrenciesSchema = z.array(CurrencySchema)
 const EmptyResponseSchema = z.undefined()
 
 export function getAccounts(): Promise<Account[]> {
@@ -24,14 +21,10 @@ export function getAccount(accountId: string): Promise<Account> {
   return apiRequest(`/api/accounts/${encodeURIComponent(accountId)}`, AccountSchema)
 }
 
-export function getCurrencies(): Promise<Currency[]> {
-  return apiRequest('/api/currencies', CurrenciesSchema)
-}
-
-export function createAccount(description: string, currencyCode: string): Promise<Account> {
+export function createAccount(description: string): Promise<Account> {
   return apiRequest('/api/accounts', AccountSchema, {
     method: 'POST',
-    body: JSON.stringify({ description, currencyCode }),
+    body: JSON.stringify({ description }),
   })
 }
 

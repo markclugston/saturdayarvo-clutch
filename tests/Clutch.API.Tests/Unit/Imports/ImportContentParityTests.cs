@@ -32,7 +32,6 @@ public sealed class ImportContentParityTests
         {
             await new CsvImportParser().ParseAsync(
                 new MemoryStream(bytes),
-                sample.Currency,
                 mapping,
                 new ImportLimits(1_000_000, sample.MaximumRows, 1),
                 2026,
@@ -48,7 +47,6 @@ public sealed class ImportContentParityTests
 
     private sealed record Sample(
         string Name,
-        string Currency,
         int MaximumRows,
         JsonElement Mapping,
         string? Text,

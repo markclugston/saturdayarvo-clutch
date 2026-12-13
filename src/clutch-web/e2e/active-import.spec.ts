@@ -58,7 +58,7 @@ for (const restored of [false, true]) {
       await signIn(second, email, password, false)
       const description = `Ended ${randomUUID()}`
       const accountResponse = await owner.request.post('/api/accounts', {
-        headers: await csrf(owner), data: { description, currencyCode: 'AUD' },
+        headers: await csrf(owner), data: { description },
       })
       expect(accountResponse.status()).toBe(201)
       const account: unknown = await accountResponse.json()
@@ -155,7 +155,7 @@ test('preflight blocks before a file, isolates owners, and clears within five se
     await signIn(unrelated, `other-${randomUUID()}@example.test`, `Clutch!${randomUUID()}Aa9`, true)
     const description = `Coordination ${randomUUID()}`
     const accountResponse = await owner.request.post('/api/accounts', {
-      headers: await csrf(owner), data: { description, currencyCode: 'AUD' },
+      headers: await csrf(owner), data: { description },
     })
     expect(accountResponse.status()).toBe(201)
     const account: unknown = await accountResponse.json()

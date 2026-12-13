@@ -27,7 +27,6 @@ public sealed class AccountService(
     public async Task<Account> CreateAsync(
         string ownerUserId,
         string? description,
-        string? currencyCode,
         CancellationToken cancellationToken)
     {
         var validationErrors = new Dictionary<string, string[]>();
@@ -37,17 +36,12 @@ public sealed class AccountService(
             validationErrors.Add("description", [DescriptionMessage(descriptionError)]);
         }
 
-        if (!Currency.TryGet(currencyCode, out _))
-        {
-            validationErrors.Add("currencyCode", ["Select a supported currency."]);
-        }
-
         if (validationErrors.Count > 0)
         {
             throw InvalidAccountDetails(validationErrors);
         }
 
-        if (!Account.TryCreate(ownerUserId, description, currencyCode, out var account)
+        if (!Account.TryCreate(ownerUserId, description, out var account)
             || account is null)
         {
             throw InvalidAccountDetails(validationErrors);
@@ -151,7 +145,6 @@ public sealed class AccountService(
                     .Select(account => new
                     {
                         account.Description,
-                        account.CurrencyCode,
                         Transactions = dbContext.Transactions.Count(item => item.AccountId == accountId),
                         Balances = dbContext.AccountAvailableBalances.Count(item => item.AccountId == accountId),
                         Reviews = dbContext.ImportReviews.Count(item => item.AccountId == accountId),
@@ -188,7 +181,7 @@ public sealed class AccountService(
                     ownerUserId,
                     timeProvider.GetUtcNow(),
                     "AccountDelete",
-                    $"Account {accountId} ({details.Description}, {details.CurrencyCode}) was deleted with "
+                    $"Account {accountId} ({details.Description}) was deleted with "
                     + $"{details.Transactions} transactions, {details.Balances} available balances "
                     + $"and {details.Reviews} import reviews. Mortgage details: {mortgageDetails}."
                     + $" Assets unlinked: {unlinkedAssets}."));
@@ -222,8 +215,6 @@ public sealed class AccountService(
         }
     }
 
-    public static IReadOnlyList<Currency> GetCurrencies() => Currency.All;
-
     private IQueryable<Account> OwnedAccounts(string ownerUserId) =>
         dbContext.Accounts.Where(account => account.OwnerUserId == ownerUserId);
 
@@ -232,7 +223,7 @@ public sealed class AccountService(
         new(
             StatusCodes.Status400BadRequest,
             "The account details are invalid.",
-            "Provide a supported currency and a description without financial identifiers.",
+            "Provide a description without financial identifiers.",
             errors);
 
     private static ApiProblemException InvalidAccountDescription(AccountDescriptionError error) =>

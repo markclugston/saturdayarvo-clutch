@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
 import { renderWithQueryClient } from '@/test/renderWithQueryClient'
-import { CASH_PLOT_MIN_HEIGHT, signedAmount } from './chartAxis'
+import { CASH_PLOT_MIN_HEIGHT } from './chartAxis'
 import { CashAtBankTab } from './CashAtBankTab'
 import { usePlotHeight } from './usePlotHeight'
 import { chartOf } from './testSupport'
@@ -18,9 +18,14 @@ vi.mock('./usePlotHeight', async (importActual) => {
   return { usePlotHeight: vi.fn(actual.usePlotHeight) }
 })
 
-function respond(charts: unknown[]) {
-  vi.mocked(apiRequest).mockResolvedValue({ charts } as never)
+const ACCOUNT = { id: '00000000-0000-4000-8000-000000000001', description: 'Everyday' }
+
+function respond(delta: unknown, accounts: unknown[] = [ACCOUNT]) {
+  vi.mocked(apiRequest).mockImplementation((path: string) =>
+    Promise.resolve((path === '/api/accounts' ? accounts : delta) as never))
 }
+
+const requestedPaths = () => vi.mocked(apiRequest).mock.calls.map((call) => call[0])
 
 const card = (title: string) => within(screen.getByRole('heading', { level: 2, name: title }).closest('section')!)
 
@@ -52,7 +57,7 @@ describe('CashAtBankTab', () => {
 
   it('shows an error with Retry, which loads again', async () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValue({ charts: [chartOf(['50.00'])] } as never)
+      .mockResolvedValue(chartOf(['50.00']) as never)
     renderWithQueryClient(<CashAtBankTab />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the dashboard.')
@@ -62,7 +67,7 @@ describe('CashAtBankTab', () => {
   })
 
   it('shows the error rather than an earlier result when reloading fails', async () => {
-    respond([chartOf(['50.00'])])
+    respond(chartOf(['50.00']))
     const { queryClient } = renderWithQueryClient(<CashAtBankTab />)
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
 
@@ -78,7 +83,7 @@ describe('CashAtBankTab', () => {
     const chart = chartOf(['50.00', '-30.00'])
     chart.months[0]!.total = '150.00'
     chart.months[1]!.total = '120.00'
-    respond([chart])
+    respond(chart)
     renderWithQueryClient(<CashAtBankTab />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
@@ -88,19 +93,8 @@ describe('CashAtBankTab', () => {
       .toHaveTextContent('Prior Month$150.00Jan 2024ChangeIncrease +$50.00vs Dec 2023')
   })
 
-  it('shows each currency\'s change badges in its own currency', async () => {
-    respond([chartOf(['50.00']), chartOf(['-30.00'], 'USD')])
-    renderWithQueryClient(<CashAtBankTab />)
-
-    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(card('Cash at Bank (AUD)').getByTestId('month-change'))
-      .toHaveTextContent('Increase +$50.00')
-    expect(card('Cash at Bank (USD)').getByTestId('month-change'))
-      .toHaveTextContent(`Decrease ${signedAmount('-30.00', 'USD')}`)
-  })
-
   it('works out the earlier month from the change when the chart has one month', async () => {
-    respond([chartOf(['200.00'])])
+    respond(chartOf(['200.00']))
     renderWithQueryClient(<CashAtBankTab />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$200.00' })
@@ -108,7 +102,7 @@ describe('CashAtBankTab', () => {
   })
 
   it('says there are no accounts', async () => {
-    respond([])
+    respond(chartOf([]), [])
     renderWithQueryClient(<CashAtBankTab />)
 
     expect(await screen.findAllByText('There are no accounts to chart yet.')).toHaveLength(2)
@@ -116,7 +110,7 @@ describe('CashAtBankTab', () => {
   })
 
   it('says there are not yet two month ends of data', async () => {
-    respond([chartOf([])])
+    respond(chartOf([]))
     renderWithQueryClient(<CashAtBankTab />)
 
     expect(await screen.findAllByText('The chart appears once there are two month ends of data.'))
@@ -124,16 +118,18 @@ describe('CashAtBankTab', () => {
     expect(cardTitles()).toEqual(['Cash at Bank', 'Cash at Bank Delta'])
   })
 
-  it('titles a single chart without a currency code', async () => {
-    respond([chartOf(['50.00'])])
+  it('shows an error when there are no months and the accounts cannot load', async () => {
+    vi.mocked(apiRequest).mockImplementation((path: string) =>
+      path === '/api/accounts'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(chartOf([]) as never))
     renderWithQueryClient(<CashAtBankTab />)
 
-    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual(['Cash at Bank', 'Cash at Bank Delta'])
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the dashboard.')
   })
 
   it('puts the line card, with the totals boxes, above the delta card', async () => {
-    respond([chartOf(['50.00'])])
+    respond(chartOf(['50.00']))
     renderWithQueryClient(<CashAtBankTab />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
@@ -144,46 +140,16 @@ describe('CashAtBankTab', () => {
     expect(cardTitles()).toEqual(['Cash at Bank', 'Cash at Bank Delta'])
   })
 
-  it('gives each currency its own delta and line cards named by code', async () => {
-    respond([chartOf(['50.00']), chartOf([], 'JPY')])
-    renderWithQueryClient(<CashAtBankTab />)
-
-    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual([
-      'Cash at Bank (AUD)', 'Cash at Bank Delta (AUD)',
-      'Cash at Bank (JPY)', 'Cash at Bank Delta (JPY)',
-    ])
-    expect(card('Cash at Bank (AUD)').getByRole('img', { name: 'Jan 2024: $150.00' }))
-      .toBeInTheDocument()
-    expect(card('Cash at Bank (JPY)')
-      .getByText('The chart appears once there are two month ends of data.')).toBeInTheDocument()
-  })
-
   it('shows under each title the last day of the card\'s latest month', async () => {
-    respond([chartOf(['50.00', '-30.00'])])
+    respond(chartOf(['50.00', '-30.00']))
     renderWithQueryClient(<CashAtBankTab />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
     expect(subtitles()).toEqual(['As of 29 Feb 2024', 'As of 29 Feb 2024'])
   })
 
-  it('dates each currency\'s cards from its own data', async () => {
-    respond([chartOf(['50.00']), chartOf(['1.00', '2.00', '3.00'], 'USD')])
-    renderWithQueryClient(<CashAtBankTab />)
-
-    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
-    expect(cardTitles()).toEqual([
-      'Cash at Bank (AUD)', 'Cash at Bank Delta (AUD)',
-      'Cash at Bank (USD)', 'Cash at Bank Delta (USD)',
-    ])
-    expect(subtitles()).toEqual([
-      'As of 31 Jan 2024', 'As of 31 Jan 2024',
-      'As of 31 Mar 2024', 'As of 31 Mar 2024',
-    ])
-  })
-
   it('shows no subtitle on cards without month-end data', async () => {
-    respond([])
+    respond(chartOf([]), [])
     renderWithQueryClient(<CashAtBankTab />)
 
     await screen.findAllByText('There are no accounts to chart yet.')
@@ -191,34 +157,33 @@ describe('CashAtBankTab', () => {
   })
 
   it('shows no Net Position or asset cards, and asks only for the cash figures', async () => {
-    respond([chartOf(['50.00'])])
+    respond(chartOf(['50.00']))
     renderWithQueryClient(<CashAtBankTab />)
 
     await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
     expect(screen.queryByRole('heading', { level: 2, name: /Net Position/ })).not.toBeInTheDocument()
     expect(screen.queryByTestId('asset-cash-invested')).not.toBeInTheDocument()
-    expect(vi.mocked(apiRequest).mock.calls.map((call) => call[0]))
-      .toEqual([expect.stringContaining('/api/dashboard/cash-at-bank-delta')])
+    expect(requestedPaths()).toEqual([expect.stringContaining('/api/dashboard/cash-at-bank-delta')])
   })
 
   it('shows the cash cards while the properties figures cannot load', async () => {
     vi.mocked(apiRequest).mockImplementation((path: string) =>
       path.includes('/properties')
         ? Promise.reject(new TypeError('Failed to fetch'))
-        : Promise.resolve({ charts: [chartOf(['50.00'])] } as never))
+        : Promise.resolve(chartOf(['50.00']) as never))
     renderWithQueryClient(<CashAtBankTab />)
 
     expect(await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('shares plot height between its own two plots per charted currency, with the lower floor', async () => {
-    respond([chartOf(['50.00']), chartOf(['1.00'], 'USD'), chartOf([], 'JPY')])
+  it('shares plot height between its two plots, with the lower floor', async () => {
+    respond(chartOf(['50.00']))
     renderWithQueryClient(<CashAtBankTab />)
 
-    await screen.findAllByRole('img', { name: /Jan 2024: \+/ })
+    await screen.findByRole('img', { name: 'Jan 2024: +$50.00' })
     const last = vi.mocked(usePlotHeight).mock.calls.at(-1)!
-    expect(last[1]).toBe(4)
+    expect(last[1]).toBe(2)
     expect(last[2]).toBe(CASH_PLOT_MIN_HEIGHT)
   })
 })

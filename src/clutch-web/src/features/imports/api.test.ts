@@ -251,7 +251,6 @@ it('reads the ID of the configuration the review used or saved', async () => {
   const review = {
     id: reviewId,
     accountId,
-    currencyCode: 'AUD',
     rowCount: 1,
     importRowCount: 1,
     duplicateConfirmationRequired: false,

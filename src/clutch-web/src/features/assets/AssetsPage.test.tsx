@@ -1,13 +1,11 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCurrencies } from '@/features/accounts/api'
 import { ApiError } from '@/lib/api/client'
 import { deleteAsset, listAssets } from './api'
 import { AssetsPage, LOAD_FAILED_MESSAGE, SAVINGS_DESCRIPTION, SYSTEM_ASSET_LABEL } from './AssetsPage'
-import { assetId, assetList, currencies, money, renderAssets, savingsRow } from './testSupport'
+import { assetId, assetList, money, renderAssets, savingsRow } from './testSupport'
 
-vi.mock('@/features/accounts/api', () => ({ getCurrencies: vi.fn() }))
 vi.mock('./api', async (importActual) => ({
   ...await importActual<typeof import('./api')>(),
   listAssets: vi.fn(),
@@ -23,7 +21,6 @@ describe('AssetsPage', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(getCurrencies).mockResolvedValue(currencies)
     vi.mocked(listAssets).mockResolvedValue(assetList)
   })
 
@@ -41,26 +38,25 @@ describe('AssetsPage', () => {
     expect(screen.getByRole('button', { name: 'Add Asset' })).toBeEnabled()
   })
 
-  it('lists assets in the order returned, each in its own currency', async () => {
+  it('lists assets in the order returned, each value in dollars to the cent', async () => {
     render()
     await table()
 
     const rows = within(screen.getByRole('table')).getAllByRole('row')
     expect(rows.slice(2, 5).map((row) => within(row).getAllByRole('cell')[0]!.textContent))
       .toEqual(['House', 'Bond', 'Shares'])
-    expect(rowOf('House')).toHaveTextContent(money(12000, 'AUD'))
+    expect(rowOf('House')).toHaveTextContent(money(12000))
     expect(rowOf('House')).toHaveTextContent('1 Jan 2026')
-    expect(rowOf('Bond')).toHaveTextContent(money(5000, 'JPY'))
-    expect(rowOf('Bond')).not.toHaveTextContent('.00')
-    expect(rowOf('Shares')).toHaveTextContent(money(2000, 'USD'))
+    expect(rowOf('Bond')).toHaveTextContent(money(5000))
+    expect(rowOf('Shares')).toHaveTextContent(money(2000))
   })
 
-  it('right aligns the valuations, totals and their header', async () => {
+  it('right aligns the valuations, the total and their header', async () => {
     render()
     await table()
 
     expect(screen.getByRole('columnheader', { name: 'Valuation' })).toHaveClass('text-right')
-    for (const row of [rowOf('House'), screen.getByRole('row', { name: /Total AUD/ })]) {
+    for (const row of [rowOf('House'), screen.getByRole('row', { name: /^Total/ })]) {
       expect(row.querySelector('td.tabular-nums')).toHaveClass('text-right', 'tabular-nums')
     }
   })
@@ -70,7 +66,7 @@ describe('AssetsPage', () => {
     await table()
 
     const assetTable = screen.getByRole('table', {
-      name: 'Your assets with their latest valuations and totals by currency',
+      name: 'Your assets with their latest valuations and total',
     })
     const header = assetTable.querySelector('thead')!
     const region = assetTable.parentElement!
@@ -102,14 +98,14 @@ describe('AssetsPage', () => {
     }
   })
 
-  it('never holds the totals footer: it scrolls at the end of the list', async () => {
+  it('never holds the total footer: it scrolls at the end of the list', async () => {
     render()
     await table()
 
     const assetTable = screen.getByRole('table')
     const footer = assetTable.querySelector('tfoot')!
     expect(assetTable.closest('[role="region"]')).toContainElement(footer)
-    expect(footer).toContainElement(screen.getByRole('row', { name: /Total AUD/ }))
+    expect(footer).toContainElement(screen.getByRole('row', { name: /^Total/ }))
     expect(footer).not.toHaveAttribute('class')
     expect(footer).not.toHaveAttribute('style')
   })
@@ -144,27 +140,17 @@ describe('AssetsPage', () => {
     expect(chip.parentElement).toContainElement(screen.getByTitle('Savings'))
   })
 
-  it('ends with one total row per currency, in the order returned', async () => {
-    vi.mocked(listAssets).mockResolvedValue({
-      ...assetList,
-      totals: [
-        { currencyCode: 'AUD', totalValue: '109999999999998900.01' },
-        { currencyCode: 'JPY', totalValue: '5000' },
-        { currencyCode: 'USD', totalValue: '2000.00' },
-      ],
-    })
+  it('ends with one total row, shown to the cent', async () => {
+    vi.mocked(listAssets).mockResolvedValue({ ...assetList, totalValue: '109999999999998900.01' })
 
     render()
     await table()
 
-    const totals = screen.getAllByRole('row', { name: /^Total / })
-    expect(totals.map((row) => within(row).getByRole('rowheader').textContent))
-      .toEqual(['Total AUD', 'Total JPY', 'Total USD'])
+    const totals = screen.getAllByRole('row', { name: /^Total/ })
+    expect(totals).toHaveLength(1)
+    expect(within(totals[0]!).getByRole('rowheader')).toHaveTextContent(/^Total$/)
     // Far beyond exact number range, and still shown to the cent.
-    expect(totals[0]).toHaveTextContent(
-      money(109999999999998900n, 'AUD').replace(/\.00$/, '.01'),
-    )
-    expect(totals[1]).toHaveTextContent(money(5000, 'JPY'))
+    expect(totals[0]).toHaveTextContent(money(109999999999998900n).replace(/\.00$/, '.01'))
   })
 
   it('lists Savings first, marked as a system asset, with no Edit or Delete', async () => {
@@ -176,7 +162,7 @@ describe('AssetsPage', () => {
     expect(within(row).getByText('System')).toHaveAttribute('aria-hidden', 'true')
     expect(within(row).getByText(SYSTEM_ASSET_LABEL)).toHaveClass('sr-only')
     expect(row).toHaveTextContent(SAVINGS_DESCRIPTION)
-    expect(row).toHaveTextContent(money(3500, 'AUD'))
+    expect(row).toHaveTextContent(money(3500))
     expect(row).toHaveTextContent('1 Apr 2026')
     expect(within(row).getAllByRole('cell')).toHaveLength(4)
     expect(within(row).queryByRole('button')).not.toBeInTheDocument()
@@ -186,21 +172,20 @@ describe('AssetsPage', () => {
     vi.mocked(listAssets).mockResolvedValue({
       assets: [{ ...savingsRow, isSystem: true, id: null, name: 'Savings', description: null,
         latestValuation: { value: 0, valuationDate: null } }],
-      totals: [{ currencyCode: 'AUD', totalValue: '0.00' }],
+      totalValue: '0.00',
     })
 
     render()
     await table()
 
-    expect(within(rowOf('Savings')).getAllByRole('cell')[2]).toHaveTextContent(money(0, 'AUD'))
-    expect(within(rowOf('Savings')).getAllByRole('cell')[2]!.textContent).toBe(money(0, 'AUD'))
-    expect(screen.getByRole('row', { name: /Total AUD/ })).toHaveTextContent(money(0, 'AUD'))
+    expect(within(rowOf('Savings')).getAllByRole('cell')[2]).toHaveTextContent(money(0))
+    expect(within(rowOf('Savings')).getAllByRole('cell')[2]!.textContent).toBe(money(0))
+    expect(screen.getByRole('row', { name: /^Total/ })).toHaveTextContent(money(0))
   })
 
   it.each([
     ['the list, with a network error', () => vi.mocked(listAssets).mockRejectedValueOnce(new TypeError('offline'))],
     ['the list, with a 500', () => vi.mocked(listAssets).mockRejectedValueOnce(new ApiError(500, {}))],
-    ['the currencies', () => vi.mocked(getCurrencies).mockRejectedValueOnce(new ApiError(500, {}))],
   ])('offers a retry when %s fails, showing no rows', async (_label, fail) => {
     fail()
     const user = userEvent.setup()
@@ -271,13 +256,5 @@ describe('AssetsPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(onOpen).not.toHaveBeenCalled()
     expect(deleteAsset).not.toHaveBeenCalled()
-  })
-
-  it('reports an asset in an unsupported currency', async () => {
-    vi.mocked(getCurrencies).mockResolvedValue([currencies[0]!])
-
-    render()
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('not supported')
   })
 })

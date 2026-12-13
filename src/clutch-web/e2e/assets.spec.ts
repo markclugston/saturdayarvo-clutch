@@ -11,7 +11,6 @@ type Asset = {
   id: string
   name: string
   description: string | null
-  currencyCode: string
   valuations: Valuation[]
   incomeAccounts: Array<{ accountId: string; descriptions: string[] }>
   expenseAccounts: Array<{ accountId: string; descriptions: string[] }>
@@ -23,25 +22,18 @@ type Input = Omit<Asset, 'id' | 'valuations'> & {
 let counter = 0
 const uuid = () => `550e8400-e29b-41d4-a716-${String(++counter).padStart(12, '0')}`
 
-const format = { id: 'dot', decimalSeparator: '.', groupSeparator: ',', reference: 'CLDR', version: '44.0' }
-const currencies = [
-  { code: 'AUD', name: 'Australian Dollar', minorUnits: 2, amountFormats: [format] },
-  { code: 'JPY', name: 'Japanese Yen', minorUnits: 0, amountFormats: [format] },
-  { code: 'USD', name: 'US Dollar', minorUnits: 2, amountFormats: [format] },
-]
 
 const accounts = [
-  { id: '550e8400-e29b-41d4-a716-446655449001', description: 'Rental Income', currencyCode: 'AUD' },
-  { id: '550e8400-e29b-41d4-a716-446655449002', description: 'home loan', currencyCode: 'USD' },
-  { id: '550e8400-e29b-41d4-a716-446655449003', description: 'Strata', currencyCode: 'AUD' },
+  { id: '550e8400-e29b-41d4-a716-446655449001', description: 'Rental Income' },
+  { id: '550e8400-e29b-41d4-a716-446655449002', description: 'home loan' },
+  { id: '550e8400-e29b-41d4-a716-446655449003', description: 'Strata' },
 ]
 
-function asset(name: string, currencyCode: string, ...valuations: Array<[number, string]>): Asset {
+function asset(name: string, ...valuations: Array<[number, string]>): Asset {
   return {
     id: uuid(),
     name,
     description: null,
-    currencyCode,
     valuations: valuations.map(([value, valuationDate]) => ({ id: uuid(), value, valuationDate })),
     incomeAccounts: [],
     expenseAccounts: [],
@@ -52,16 +44,11 @@ const newestFirst = (valuations: Valuation[]) =>
   [...valuations].sort((left, right) => right.valuationDate.localeCompare(left.valuationDate))
 
 function listOf(assets: Asset[]) {
-  const sums = new Map<string, number>()
-  for (const item of assets) {
-    const latest = newestFirst(item.valuations)[0]!
-    // Whole cents, so the mock never adds fractions.
-    sums.set(item.currencyCode, (sums.get(item.currencyCode) ?? 0) + Math.round(latest.value * 100))
-  }
+  // Whole cents, so the mock never adds fractions.
+  const cents = assets.reduce((sum, item) => sum + Math.round(newestFirst(item.valuations)[0]!.value * 100), 0)
   // 050: the server leads with the Savings row; these journeys have no accounts.
-  sums.set('AUD', sums.get('AUD') ?? 0)
   const savings = {
-    id: null, isSystem: true, name: 'Savings', description: null, currencyCode: 'AUD',
+    id: null, isSystem: true, name: 'Savings', description: null,
     latestValuation: { value: 0, valuationDate: null },
   }
   return {
@@ -69,10 +56,7 @@ function listOf(assets: Asset[]) {
       const { value, valuationDate } = newestFirst(valuations)[0]!
       return { ...item, isSystem: false, latestValuation: { value, valuationDate } }
     })],
-    totals: [...sums].sort(([left], [right]) => left.localeCompare(right)).map(([currencyCode, cents]) => ({
-      currencyCode,
-      totalValue: (cents / 100).toFixed(currencyCode === 'JPY' ? 0 : 2),
-    })),
+    totalValue: (cents / 100).toFixed(2),
   }
 }
 
@@ -89,7 +73,6 @@ async function mockApi(page: Page, assets: Asset[] = []) {
       id,
       name: input.name,
       description: input.description,
-      currencyCode: input.currencyCode,
       valuations: input.valuations.map((item) => ({ ...item, id: item.id ?? uuid() })),
       incomeAccounts: input.incomeAccounts ?? [],
       expenseAccounts: input.expenseAccounts ?? [],
@@ -100,7 +83,6 @@ async function mockApi(page: Page, assets: Asset[] = []) {
     if (path === '/api/preferences/navigation') return route.fulfill({ json: { state: 'Unpinned' } })
     if (path === '/api/preferences/theme') return route.fulfill({ json: { mode: 'Light' } })
     if (path === '/api/accounts') return route.fulfill({ json: accounts })
-    if (path === '/api/currencies') return route.fulfill({ json: currencies })
     if (method !== 'GET') register.writes.push(`${method} ${path}`)
     if (path === '/api/assets' && method === 'GET') return route.fulfill({ json: listOf(register.assets) })
     if (path === '/api/assets' && method === 'POST') {
@@ -154,7 +136,7 @@ const savingsRow = (page: Page) => page.locator('tbody tr').filter({ hasText: 'C
 const dataRows = (page: Page) => page.locator('tbody tr').filter({ hasNotText: 'Calculated from your accounts' })
 const row = (page: Page, name: string) =>
   dataRows(page).filter({ has: page.getByRole('button', { name: `Edit ${name}`, exact: true }) })
-const total = (page: Page, code: string) => page.getByRole('row', { name: new RegExp(`^Total ${code} `) })
+const total = (page: Page) => page.getByRole('row', { name: /^Total / })
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true })
 const valuationDialog = (page: Page) => page.getByRole('dialog', { name: 'Add Valuation' })
@@ -188,7 +170,7 @@ test('Assets sits directly below Accounts and an empty register shows only Savin
   await expect(savingsRow(page)).toContainText('$0.00')
   await expect(savingsRow(page).getByRole('button')).toHaveCount(0)
   await expect(dataRows(page)).toHaveCount(0)
-  await expect(total(page, 'AUD')).toContainText('$0.00')
+  await expect(total(page)).toContainText('$0.00')
   await expect(page.getByRole('button', { name: 'Add Asset' })).toBeEnabled()
 })
 
@@ -206,27 +188,26 @@ test('refuses the reserved name on the Name field', async ({ page }) => {
 
 test('a list of 100 assets renders within 2 s of selecting Assets (SC-002)', async ({ page }) => {
   await mockApi(page, Array.from({ length: 100 }, (_, index) =>
-    asset(`Asset ${String(index + 1).padStart(3, '0')}`, 'AUD', [index + 1, '2026-01-01'])))
+    asset(`Asset ${String(index + 1).padStart(3, '0')}`, [index + 1, '2026-01-01'])))
   await page.goto('/')
   const assets = navigation(page).getByRole('button', { name: 'Assets' })
   await expect(assets).toBeVisible()
 
   const started = Date.now()
   await assets.click()
-  await expect(total(page, 'AUD')).toContainText('$5,050.00')
+  await expect(total(page)).toContainText('$5,050.00')
   await expect(dataRows(page)).toHaveCount(100)
 
   expect(Date.now() - started).toBeLessThan(2000)
 })
 
 test('adds an asset, storing nothing until Save, and it appears last', async ({ page }) => {
-  const register = await mockApi(page, [asset('House', 'AUD', [12000, '2026-01-01'])])
+  const register = await mockApi(page, [asset('House', [12000, '2026-01-01'])])
   await openAssets(page)
 
   await page.getByRole('button', { name: 'Add Asset' }).click()
   await expect(page).toHaveURL(/\/assets\/new$/)
   await field(page, 'Name').fill('Car')
-  await field(page, 'Currency').selectOption('AUD')
 
   await page.getByRole('button', { name: 'Add Valuation' }).click()
   await valuationDialog(page).getByLabel('Value', { exact: true }).fill('999')
@@ -242,7 +223,7 @@ test('adds an asset, storing nothing until Save, and it appears last', async ({ 
   await expect(page).toHaveURL(/\/assets$/)
   await expect(dataRows(page)).toHaveCount(2)
   await expect(dataRows(page).last()).toContainText('Car')
-  await expect(total(page, 'AUD')).toContainText('$15,500.00')
+  await expect(total(page)).toContainText('$15,500.00')
   await expect(page.getByText('Car was saved.')).toBeVisible()
 })
 
@@ -268,10 +249,9 @@ test('shows a field error for every invalid entry', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Enter a name')).toBeVisible()
-  await expect(field(page, 'Currency')).toHaveAccessibleDescription('Select a currency')
+  await expect(page.getByLabel('Currency')).toHaveCount(0)
   await expect(page.getByText('Add at least one valuation')).toBeVisible()
 
-  await field(page, 'Currency').selectOption('AUD')
   await enterValuation(page, '1', '2026-01-01')
   await page.getByRole('button', { name: 'Add Valuation' }).click()
   const dialog = valuationDialog(page)
@@ -289,36 +269,34 @@ test('shows a field error for every invalid entry', async ({ page }) => {
   expect(register.writes).toEqual([])
 })
 
-test('a yen value takes no decimals', async ({ page }) => {
+test('a value takes at most two decimals and shows dollars', async ({ page }) => {
   await mockApi(page)
   await openAssets(page)
   await page.getByRole('button', { name: 'Add Asset' }).click()
-  await field(page, 'Currency').selectOption('JPY')
   await page.getByRole('button', { name: 'Add Valuation' }).click()
   const value = valuationDialog(page).getByLabel('Value', { exact: true })
 
-  await value.pressSequentially('5000.75')
-  await expect(value).toHaveValue('500075')
+  await value.pressSequentially('5000.756')
+  await expect(value).toHaveValue('5000.75')
   await value.blur()
 
-  await expect(value).toHaveValue('¥500,075')
+  await expect(value).toHaveValue('$5,000.75')
 })
 
-test('editing adds and deletes valuations, and each currency keeps its own total', async ({ page }) => {
+test('editing adds and deletes valuations, and the total follows them', async ({ page }) => {
   const register = await mockApi(page, [
-    asset('House', 'AUD', [12000, '2026-01-01'], [10000, '2025-01-01']),
-    asset('Car', 'AUD', [3500, '2026-01-01']),
-    asset('Shares', 'USD', [2000, '2026-01-01']),
+    asset('House', [12000, '2026-01-01'], [10000, '2025-01-01']),
+    asset('Car', [3500, '2026-01-01']),
+    asset('Shares', [2000, '2026-01-01']),
   ])
   await openAssets(page)
-  await expect(total(page, 'AUD')).toContainText('$15,500.00')
-  await expect(total(page, 'USD')).toContainText('$2,000.00')
+  await expect(total(page)).toHaveCount(1)
+  await expect(total(page)).toContainText('$17,500.00')
 
   await page.getByRole('button', { name: 'Edit House', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/assets/${register.assets[0]!.id}$`))
   await expect(field(page, 'Name')).toHaveValue('House')
-  await expect(page.getByText('Currency: Australian Dollar (AUD)')).toBeVisible()
-  await expect(page.getByLabel('Currency')).toHaveCount(0)
+  await expect(page.getByText(/Currency/)).toHaveCount(0)
   await enterValuation(page, '20000', '2026-03-01')
   await page.getByRole('button', { name: 'Delete valuation dated 1 Jan 2025' }).click()
   expect(register.assets[0]!.valuations).toHaveLength(2)
@@ -327,14 +305,13 @@ test('editing adds and deletes valuations, and each currency keeps its own total
   await expect(page).toHaveURL(/\/assets$/)
   await expect(row(page, 'House')).toContainText('$20,000.00')
   await expect(row(page, 'House')).toContainText('1 Mar 2026')
-  await expect(total(page, 'AUD')).toContainText('$23,500.00')
-  await expect(total(page, 'USD')).toContainText('$2,000.00')
+  await expect(total(page)).toContainText('$25,500.00')
   expect(register.assets[0]!.valuations.map((item) => item.valuationDate).sort())
     .toEqual(['2026-01-01', '2026-03-01'])
 })
 
 test('asks before browser Back discards unsaved edits', async ({ page }) => {
-  const register = await mockApi(page, [asset('House', 'AUD', [1, '2026-01-01'])])
+  const register = await mockApi(page, [asset('House', [1, '2026-01-01'])])
   await openAssets(page)
   await page.getByRole('button', { name: 'Edit House', exact: true }).click()
   await field(page, 'Name').fill('Home')
@@ -357,7 +334,7 @@ test('asks before browser Back discards unsaved edits', async ({ page }) => {
 })
 
 test('reloading an asset URL reopens the asset, and an unknown one returns to the list', async ({ page }) => {
-  const register = await mockApi(page, [asset('House', 'AUD', [1, '2026-01-01'])])
+  const register = await mockApi(page, [asset('House', [1, '2026-01-01'])])
   await page.goto(`/assets/${register.assets[0]!.id}`)
   await expect(field(page, 'Name')).toHaveValue('House')
   await page.reload()
@@ -371,8 +348,8 @@ test('reloading an asset URL reopens the asset, and an unknown one returns to th
 
 test('deletes an asset only once confirmed, and its total drops', async ({ page }) => {
   const register = await mockApi(page, [
-    asset('House', 'AUD', [12000, '2026-01-01']),
-    asset('Car', 'AUD', [3500, '2026-01-01']),
+    asset('House', [12000, '2026-01-01']),
+    asset('Car', [3500, '2026-01-01']),
   ])
   await openAssets(page)
 
@@ -387,7 +364,7 @@ test('deletes an asset only once confirmed, and its total drops', async ({ page 
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
 
   await expect(dataRows(page)).toHaveCount(1)
-  await expect(total(page, 'AUD')).toContainText('$12,000.00')
+  await expect(total(page)).toContainText('$12,000.00')
   await expect(page.getByText('Car was deleted.')).toBeVisible()
   await expect(page).toHaveURL(/\/assets$/)
 })
@@ -425,7 +402,7 @@ const save = async (page: Page) => {
   await button(page, 'Save').click()
   await expect(heading(page, 'Assets')).toBeVisible()
 }
-const flat = () => [asset('Flat', 'AUD', [500000, '2026-01-01'])]
+const flat = () => [asset('Flat', [500000, '2026-01-01'])]
 
 test('each income account keeps its own descriptions, and a removed one is gone on reopening', async ({ page }) => {
   const register = await mockApi(page, flat())
@@ -433,8 +410,8 @@ test('each income account keeps its own descriptions, and a removed one is gone 
   await openEdit(page, 'Flat')
   expect(await page.locator('h2').allInnerTexts()).toEqual(['Cash Flow Rules', 'Valuations'])
 
-  await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
-  await addAccount(page, 'Income', 2, 'Strata (AUD)')
+  await addAccount(page, 'Income', 1, 'Rental Income')
+  await addAccount(page, 'Income', 2, 'Strata')
   await addDescription(page, 1, 'Rent')
   await addDescription(page, 2, 'Levy')
   await expect(chips(page, 1)).toHaveCount(1)
@@ -474,18 +451,18 @@ test('expense accounts keep their order, and an account is offered once per list
   await openAssets(page)
   await openEdit(page, 'Flat')
 
-  await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
+  await addAccount(page, 'Income', 1, 'Rental Income')
   await addDescription(page, 1, 'Rent')
   await addAccount(page, 'Income', 2)
   await expect(field(page, 'Income Account 2').locator('option'))
-    .toHaveText(['Choose Account', 'home loan (USD)', 'Strata (AUD)'])
+    .toHaveText(['Choose Account', 'home loan', 'Strata'])
   await button(page, 'Remove Income Account 2').click()
   await addAccount(page, 'Expense', 1)
   await expect(field(page, 'Expense Account 1').locator('option'))
-    .toHaveText(['Choose Account', 'home loan (USD)', 'Rental Income (AUD)', 'Strata (AUD)'])
+    .toHaveText(['Choose Account', 'home loan', 'Rental Income', 'Strata'])
   await field(page, 'Expense Account 1').selectOption(accounts[2]!.id)
-  await addAccount(page, 'Expense', 2, 'home loan (USD)')
-  await addAccount(page, 'Expense', 3, 'Rental Income (AUD)')
+  await addAccount(page, 'Expense', 2, 'home loan')
+  await addAccount(page, 'Expense', 3, 'Rental Income')
   await expect(note(page)).toBeVisible()
   await button(page, 'Remove Expense Account 3').click()
   await save(page)
@@ -506,8 +483,8 @@ test('each expense account keeps its own descriptions, and removals are gone on 
   await openAssets(page)
   await openEdit(page, 'Flat')
 
-  await addAccount(page, 'Expense', 1, 'home loan (USD)')
-  await addAccount(page, 'Expense', 2, 'Strata (AUD)')
+  await addAccount(page, 'Expense', 1, 'home loan')
+  await addAccount(page, 'Expense', 2, 'Strata')
   await addExpenseDescription(page, 1, 'Repayment')
   await addExpenseDescription(page, 1, 'Interest')
   await addExpenseDescription(page, 2, 'Levy')
@@ -548,10 +525,10 @@ test('changing an expense account keeps its descriptions, and the note explains 
   await mockApi(page, flat())
   await openAssets(page)
   await openEdit(page, 'Flat')
-  await addAccount(page, 'Expense', 1, 'home loan (USD)')
+  await addAccount(page, 'Expense', 1, 'home loan')
   await addExpenseDescription(page, 1, 'Repayment')
 
-  await field(page, 'Expense Account 1').selectOption({ label: 'Strata (AUD)' })
+  await field(page, 'Expense Account 1').selectOption({ label: 'Strata' })
 
   await expect(expenseChips(page, 1)).toHaveCount(1)
   await expect(page.getByText(
@@ -583,7 +560,7 @@ test('Cancel discards entry changes', async ({ page }) => {
   await openEdit(page, 'Flat')
 
   await button(page, 'Remove Income Account 1').click()
-  await addAccount(page, 'Expense', 1, 'Strata (AUD)')
+  await addAccount(page, 'Expense', 1, 'Strata')
   await button(page, 'Cancel').click()
   await discardDialog(page).getByRole('button', { name: 'Discard Changes' }).click()
   await openEdit(page, 'Flat')
@@ -598,8 +575,8 @@ test('the cash flow panels stack on a narrow screen and every control is reached
   await mockApi(page, flat())
   await openAssets(page)
   await openEdit(page, 'Flat')
-  await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
-  await addAccount(page, 'Expense', 1, 'Strata (AUD)')
+  await addAccount(page, 'Income', 1, 'Rental Income')
+  await addAccount(page, 'Expense', 1, 'Strata')
   const box = async (name: string) => (await heading(page, name).boundingBox())!
   expect((await box('Income')).y).toBe((await box('Expenses')).y)
 
@@ -629,7 +606,7 @@ test('an income account without a description is refused on its field, and one w
   const register = await mockApi(page, flat())
   await openAssets(page)
   await openEdit(page, 'Flat')
-  await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
+  await addAccount(page, 'Income', 1, 'Rental Income')
 
   await button(page, 'Save').click()
 
@@ -644,9 +621,9 @@ test('an account on both sides needs a description on its expense entry', async 
   const register = await mockApi(page, flat())
   await openAssets(page)
   await openEdit(page, 'Flat')
-  await addAccount(page, 'Income', 1, 'Rental Income (AUD)')
+  await addAccount(page, 'Income', 1, 'Rental Income')
   await addDescription(page, 1, 'Rent')
-  await addAccount(page, 'Expense', 1, 'Rental Income (AUD)')
+  await addAccount(page, 'Expense', 1, 'Rental Income')
 
   await button(page, 'Save').click()
 

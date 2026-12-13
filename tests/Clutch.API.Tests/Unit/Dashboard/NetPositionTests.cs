@@ -14,7 +14,7 @@ public sealed class NetPositionTests
 
     private static DateOnly Day(int month, int day) => new(2026, month, day);
 
-    private static CashAccount Account(Guid id, string currency = "AUD") => new(id, currency);
+    private static CashAccount Account(Guid id) => new(id);
 
     private static CashBalance Balance(Guid id, int month, int day, decimal amount, int sequence = 1) =>
         new(id, Day(month, day), sequence, amount);
@@ -22,11 +22,12 @@ public sealed class NetPositionTests
     private static CashAvailable Available(Guid id, int month, int day, decimal amount) =>
         new(id, Day(month, day), amount);
 
-    private static NetPositionAsset Asset(Guid id, string currency = "AUD") => new(id, currency);
+    private static NetPositionAsset Asset(Guid id) => new(id);
 
     private static NetPositionValuation Valuation(Guid id, int month, int day, decimal value) =>
         new(id, Day(month, day), value);
 
+    // The card, or nothing, as a list for Assert.Single and Assert.Empty.
     private static IReadOnlyList<NetPositionCard> Calculate(
         CashAccount[]? accounts = null,
         CashBalance[]? balances = null,
@@ -34,7 +35,9 @@ public sealed class NetPositionTests
         NetPositionAsset[]? assets = null,
         NetPositionValuation[]? valuations = null) =>
         NetPosition.Calculate(
-            accounts ?? [], balances ?? [], available ?? [], assets ?? [], valuations ?? [], AsOf);
+            accounts ?? [], balances ?? [], available ?? [], assets ?? [], valuations ?? [], AsOf) is { } card
+            ? [card]
+            : [];
 
     [Theory]
     [InlineData(-500_000, 40_000, 0, 460_000)]
@@ -163,26 +166,24 @@ public sealed class NetPositionTests
     }
 
     [Fact]
-    public void Currencies_are_kept_apart_in_code_order_including_one_with_assets_only()
+    public void Every_account_and_asset_is_in_one_position()
     {
-        var cards = Calculate(
-            [Account(First, "USD")],
+        var card = Assert.Single(Calculate(
+            [Account(First)],
             [Balance(First, 4, 1, -40m)],
-            assets: [Asset(House, "NZD"), Asset(Car, "USD")],
-            valuations: [Valuation(House, 4, 1, 70m), Valuation(Car, 4, 1, 15m)]);
+            assets: [Asset(House), Asset(Car)],
+            valuations: [Valuation(House, 4, 1, 70m), Valuation(Car, 4, 1, 15m)]));
 
-        Assert.Equal(["NZD", "USD"], cards.Select(card => card.CurrencyCode));
-        Assert.Equal((70m, 0m), (cards[0].Latest.TotalAssets, cards[0].Latest.TotalLiabilities));
-        Assert.Equal((15m, 40m), (cards[1].Latest.TotalAssets, cards[1].Latest.TotalLiabilities));
+        Assert.Equal((85m, 40m), (card.Latest.TotalAssets, card.Latest.TotalLiabilities));
     }
 
     [Fact]
     public void January_compares_the_two_months_of_the_year_before()
     {
-        var card = Assert.Single(NetPosition.Calculate(
+        var card = NetPosition.Calculate(
             [Account(First)],
             [new CashBalance(First, new DateOnly(2025, 11, 30), 1, 5m)],
-            [], [], [], new DateOnly(2026, 1, 1)));
+            [], [], [], new DateOnly(2026, 1, 1))!;
 
         Assert.Equal(new DateOnly(2025, 12, 1), card.Latest.Month);
         Assert.Equal(new DateOnly(2025, 11, 1), card.Prior!.Month);

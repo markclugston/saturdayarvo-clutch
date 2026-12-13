@@ -3,18 +3,20 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { gotoAccounts, openAccounts } from './fixtures.js'
 
 const accountId = '550e8400-e29b-41d4-a716-446655440011'
-const account = { id: accountId, description: 'Browser account', currencyCode: 'AUD' }
-const currency = {
-  code: 'AUD',
-  minorUnits: 2,
-  name: 'Australian Dollar',
-  amountFormats: [{
-    id: 'dot-decimal-comma-grouping',
-    decimalSeparator: '.',
-    groupSeparator: ',',
-    reference: 'CLDR',
-    version: '44.0',
-  }],
+const account = { id: accountId, description: 'Browser account' }
+const emptyTotals = { month: '2026-11', totalAssets: '0.00', totalLiabilities: '0.00', netPosition: '0.00' }
+const emptyBalanceSheet = {
+  month: '2026-11',
+  latest: emptyTotals,
+  prior: null,
+  assets: [],
+  liabilities: [],
+  trend: Array.from({ length: 13 }, (_, index) => ({
+    month: index < 2 ? `2025-${11 + index}` : `2026-${String(index - 1).padStart(2, '0')}`,
+    totalAssets: null,
+    totalLiabilities: null,
+    netPosition: null,
+  })),
 }
 
 type MockOptions = { navigation?: 'Pinned' | 'Unpinned'; navigationDelayMs?: number }
@@ -42,8 +44,6 @@ async function mockApi(page: Page, options: MockOptions = {}) {
       await route.fulfill({ json: { requestToken: 'test-token' } })
     } else if (path === '/api/accounts') {
       await route.fulfill({ json: [account] })
-    } else if (path === '/api/currencies') {
-      await route.fulfill({ json: [currency] })
     } else if (path === `/api/accounts/${accountId}`) {
       await route.fulfill({ json: account })
     } else if (path === `/api/accounts/${accountId}/transactions`) {
@@ -60,9 +60,9 @@ async function mockApi(page: Page, options: MockOptions = {}) {
     } else if (path === `/api/accounts/${accountId}/csv-file-configurations`) {
       await route.fulfill({ json: { rememberedConfigurationId: null, configurations: [] } })
     } else if (path === '/api/balance-sheet') {
-      await route.fulfill({ json: { month: '2026-11', sheets: [] } })
+      await route.fulfill({ json: emptyBalanceSheet })
     } else if (path === '/api/dashboard/cash-at-bank-delta') {
-      await route.fulfill({ json: { charts: [] } })
+      await route.fulfill({ json: { months: [] } })
     } else if (path === '/api/dashboard/properties') {
       await route.fulfill({ json: { assets: [] } })
     } else if (path === '/api/category-nodes') {
@@ -461,6 +461,8 @@ for (const mode of ['Light', 'Dark'] as const) {
     const expandedPane = await nav.boundingBox()
     if (!saveBounds || !expandedPane) throw new Error('Navigation or Save button has no bounds')
     expect(saveBounds.x + saveBounds.width).toBeLessThan(expandedPane.x + expandedPane.width)
+    // The button's colour transition includes the outline: read the ring once it has settled.
+    await save.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
     const focus = await save.evaluate((element) => {
       const rect = element.getBoundingClientRect()
       const doc = element.ownerDocument

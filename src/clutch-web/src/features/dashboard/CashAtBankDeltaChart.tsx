@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import type { CashDeltaChart } from '@/lib/api/schemas'
+import type { CashAtBankDelta } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import { amountAxis, LEVEL_ROOM, MIN_MONTH_WIDTH, MONTH_WIDTH_CLASS, PLOT_HEIGHT, signedAmount, tickFormat } from './chartAxis'
 import { monthText } from './monthText'
@@ -8,21 +8,20 @@ import { monthText } from './monthText'
 const CHARACTER_WIDTH = 6.6
 
 /** One bar per month, newest on the left; 12 fill the plot and older months scroll to the right. */
-export function CashAtBankDeltaChart({ chart, plotHeight = PLOT_HEIGHT }: { chart: CashDeltaChart, plotHeight?: number }) {
-  const { currencyCode } = chart
+export function CashAtBankDeltaChart({ chart, plotHeight = PLOT_HEIGHT }: { chart: CashAtBankDelta, plotHeight?: number }) {
   const months = [...chart.months].reverse()
   const scroller = useRef<HTMLDivElement>(null)
   // Amounts too long for a twelfth of the plot turn upright, so 12 months stay in view.
   const [plotWidth, setPlotWidth] = useState(0)
   const longest = Math.max(
     0,
-    ...months.map((month) => signedAmount(month.delta, currencyCode).length * CHARACTER_WIDTH),
+    ...months.map((month) => signedAmount(month.delta).length * CHARACTER_WIDTH),
   )
   const upright = longest > Math.max(MIN_MONTH_WIDTH, plotWidth / 12)
   const room = upright ? Math.ceil(longest) + 8 : LEVEL_ROOM
   const height = plotHeight + 2 * room
   const axis = amountAxis(months.map((month) => Number(month.delta)), room, plotHeight)
-  const tickText = tickFormat(currencyCode)
+  const tickText = tickFormat()
   const zeroY = axis.y(0)
   // The plot's width decides whether the amounts fit level.
   useLayoutEffect(() => {
@@ -66,7 +65,7 @@ export function CashAtBankDeltaChart({ chart, plotHeight = PLOT_HEIGHT }: { char
             const value = Number(month.delta)
             const top = Math.min(axis.y(value), zeroY)
             const barHeight = Math.abs(axis.y(value) - zeroY)
-            const amount = signedAmount(month.delta, currencyCode)
+            const amount = signedAmount(month.delta)
             return (
               <div
                 aria-label={`${monthText(month.month)}: ${amount}`}

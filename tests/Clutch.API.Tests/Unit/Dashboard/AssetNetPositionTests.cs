@@ -14,19 +14,18 @@ public sealed class AssetNetPositionTests
     // The newest month counted is November 2026.
     private static readonly DateOnly AsOf = new(2026, 12, 7);
 
-    private static NetPositionLinkedAccount Income(Guid id, string currency = "AUD", params string[] descriptions) =>
-        new(id, currency, descriptions.Length == 0 ? ["Rent"] : descriptions);
+    private static NetPositionLinkedAccount Income(Guid id, params string[] descriptions) =>
+        new(id, descriptions.Length == 0 ? ["Rent"] : descriptions);
 
-    private static NetPositionLinkedAccount Expense(Guid id, string currency = "AUD", params string[] descriptions) =>
-        new(id, currency, descriptions);
+    private static NetPositionLinkedAccount Expense(Guid id, params string[] descriptions) =>
+        new(id, descriptions);
 
     private static NetPositionAssetRules Asset(
         NetPositionLinkedAccount[]? income = null,
         NetPositionLinkedAccount[]? expense = null,
         string name = "Rental Unit",
-        string currency = "AUD",
         Guid? id = null) =>
-        new(id ?? AssetId, name, currency, income ?? [Income(Rent)], expense ?? [Expense(Bills)]);
+        new(id ?? AssetId, name, income ?? [Income(Rent)], expense ?? [Expense(Bills)]);
 
     private static NetPositionTransaction Tx(
         Guid account,
@@ -134,7 +133,7 @@ public sealed class AssetNetPositionTests
     public void Debt_is_the_negative_latest_balance_of_expense_accounts_without_descriptions()
     {
         var card = Assert.Single(AssetNetPosition.Calculate(
-            [Asset(expense: [Expense(Bills), Expense(Spare), Expense(Bills, "AUD", "Plumber")])],
+            [Asset(expense: [Expense(Bills), Expense(Spare), Expense(Bills, "Plumber")])],
             [],
             [],
             AsOf,
@@ -160,8 +159,8 @@ public sealed class AssetNetPositionTests
     public void With_descriptions_income_counts_deposits_and_expense_counts_withdrawals_only()
     {
         var asset = Asset(
-            income: [Income(Rent, "AUD", "Rent")],
-            expense: [Expense(Bills, "AUD", "Plumber")]);
+            income: [Income(Rent, "Rent")],
+            expense: [Expense(Bills, "Plumber")]);
 
         var card = Single(
             asset,
@@ -191,8 +190,8 @@ public sealed class AssetNetPositionTests
     public void Descriptions_match_ignoring_case_and_as_a_part_of_the_text()
     {
         var asset = Asset(
-            income: [Income(Rent, "AUD", "rent")],
-            expense: [Expense(Bills, "AUD", "plumb")]);
+            income: [Income(Rent, "rent")],
+            expense: [Expense(Bills, "plumb")]);
 
         var card = Single(
             asset,
@@ -228,10 +227,10 @@ public sealed class AssetNetPositionTests
     }
 
     [Fact]
-    public void Other_currency_accounts_and_their_transactions_never_count()
+    public void Every_linked_account_and_its_transactions_count()
     {
         var asset = Asset(
-            income: [Income(Rent), Income(Spare, "USD")],
+            income: [Income(Rent), Income(Spare)],
             expense: [Expense(Bills)]);
 
         var card = Single(
@@ -239,7 +238,7 @@ public sealed class AssetNetPositionTests
             Tx(Rent, 11, 100, TransactionDirection.Incoming),
             Tx(Spare, 11, 5000, TransactionDirection.Incoming));
 
-        Assert.Equal(100m, card.Months[0].Income);
+        Assert.Equal(5100m, card.Months[0].Income);
     }
 
     [Theory]
@@ -252,18 +251,16 @@ public sealed class AssetNetPositionTests
         Asset(income: [], expense: [Expense(Bills)]),
         Asset(income: [Income(Rent)], expense: []),
         Asset(income: [], expense: []),
-        Asset(income: [new NetPositionLinkedAccount(Rent, "AUD", [])]),
+        Asset(income: [new NetPositionLinkedAccount(Rent, [])]),
         Asset(income: [Income(Rent)], expense: [Expense(Rent)]),
-        Asset(income: [Income(Rent)], expense: [Expense(Bills, "USD")]),
-        Asset(income: [Income(Rent, "USD")], expense: [Expense(Bills)]),
     };
 
     [Fact]
     public void An_account_on_both_sides_splits_by_description_and_never_counts_a_transaction_twice()
     {
         var asset = Asset(
-            income: [Income(Rent, "AUD", "Rent payment")],
-            expense: [Expense(Rent, "AUD", "Gympie", "Rent")]);
+            income: [Income(Rent, "Rent payment")],
+            expense: [Expense(Rent, "Gympie", "Rent")]);
 
         var card = Single(
             asset,

@@ -15,12 +15,11 @@ vi.mock('./api', () => ({
 }))
 
 const account = { id: 'account-id', description: 'Everyday spending' }
-const aud = { code: 'AUD', minorUnits: 2 }
 const saved = { id: '550e8400-e29b-41d4-a716-446655440000', balanceDate: '2026-01-31', amount: '1250.50' }
 
-function setup(currency = aud) {
+function setup() {
   const user = userEvent.setup()
-  const rendered = renderWithQueryClient(<AccountDetailsForm account={account} currency={currency} onDeleted={vi.fn()} />)
+  const rendered = renderWithQueryClient(<AccountDetailsForm account={account} onDeleted={vi.fn()} />)
   const form = screen.getByRole('form', { name: FORM_NAME })
   const description = screen.getByRole('textbox', { name: 'Account Description' })
   const date = screen.getByLabelText('Available Balance Date')
@@ -36,7 +35,7 @@ describe('AccountDetailsForm', () => {
     vi.mocked(listAvailableBalances).mockResolvedValue([])
     vi.mocked(createAvailableBalance).mockResolvedValue(saved)
     vi.mocked(updateAccountDescription).mockResolvedValue({
-      ...account, description: 'Household', currencyCode: 'AUD',
+      ...account, description: 'Household',
     })
   })
 
@@ -122,20 +121,20 @@ describe('AccountDetailsForm', () => {
     },
   )
 
-  it('never displays invalid characters and shows the account currency format on blur', async () => {
+  it('never displays invalid characters and shows the dollar format on blur', async () => {
     const { user, amount } = setup()
 
     await user.type(amount, '-$1a2,3.456 %')
     expect(amount).toHaveValue('-123.45')
     await user.tab()
 
-    expect(amount).toHaveValue(formatCurrencyAmount('-123.45', 'AUD'))
+    expect(amount).toHaveValue(formatCurrencyAmount('-123.45'))
     await user.clear(amount)
     await user.click(amount)
     await user.paste(' $-1,000.509 %')
     expect(amount).toHaveValue('-1000.50')
     await user.tab()
-    expect(amount).toHaveValue(formatCurrencyAmount('-1000.50', 'AUD'))
+    expect(amount).toHaveValue(formatCurrencyAmount('-1000.50'))
   })
 
   it.each(['', '-', '.', '-.'])('leaves the partial amount "%s" as typed on blur', async (typed) => {
@@ -146,22 +145,6 @@ describe('AccountDetailsForm', () => {
     await user.tab()
 
     expect(amount).toHaveValue(typed)
-  })
-
-  it('takes whole amounts only for a currency without decimals', async () => {
-    const { user, amount, save, enterDate } = setup({ code: 'JPY', minorUnits: 0 })
-    enterDate('2026-01-31')
-
-    await user.type(amount, '-5000.7')
-    expect(amount).toHaveValue('-50007')
-    await user.tab()
-    expect(amount).toHaveValue(formatCurrencyAmount('-50007', 'JPY'))
-    await user.click(save)
-
-    await waitFor(() => expect(createAvailableBalance).toHaveBeenCalledWith(
-      'account-id',
-      { balanceDate: '2026-01-31', amount: -50007 },
-    ))
   })
 
   it.each([
@@ -298,7 +281,7 @@ describe('AccountDetailsForm', () => {
     ))
     expect(description).toHaveValue('Household')
     expect(date).toHaveValue('2026-01-31')
-    expect(amount).toHaveValue(formatCurrencyAmount('12', 'AUD'))
+    expect(amount).toHaveValue(formatCurrencyAmount('12'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

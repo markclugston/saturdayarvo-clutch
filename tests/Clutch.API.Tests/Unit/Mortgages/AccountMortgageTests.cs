@@ -10,7 +10,7 @@ public sealed class AccountMortgageTests
     [Fact]
     public void A_new_account_has_no_mortgage_details_and_version_0()
     {
-        Assert.True(Account.TryCreate("owner", "Home loan", "AUD", out var account));
+        Assert.True(Account.TryCreate("owner", "Home loan", out var account));
 
         Assert.False(account!.HasMortgageDetails);
         Assert.Null(account.MortgageOpeningBalance);

@@ -15,7 +15,6 @@ namespace Clutch.API.Tests.Integration.Mortgages;
 public sealed class PeriodBalancesTests(SqlServerFixture fixture)
 {
     private sealed record BalancesDto(
-        string CurrencyCode,
         int PeriodCount,
         List<string?> Balances,
         List<string> Payments);
@@ -36,7 +35,7 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Balances_are_end_of_day_values_on_each_period_date_in_minor_units()
+    public async Task Balances_are_end_of_day_values_on_each_period_date_to_the_cent()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var accountId = await CreateAccountAsync(client);
@@ -49,7 +48,6 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<BalancesDto>())!;
-        Assert.Equal("AUD", body.CurrencyCode);
         Assert.Equal(6, body.PeriodCount);
         // 041 FR-004: 1 Feb 2026 is a Sunday, so period 1 is dated Monday 2 Feb (end of that day: 900.50; 3 Feb is
         // ignored). Period 2 is dated 2 Mar and shows the latest transaction (3 Feb); later periods omitted.
@@ -381,7 +379,6 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.True(Clutch.API.Domain.Shared.Currency.TryGet("AUD", out var currency));
             var start = new DateOnly(2000, 1, 1);
             for (var index = 0; index < 10_000; index++)
             {
@@ -393,7 +390,6 @@ public sealed class PeriodBalancesTests(SqlServerFixture fixture)
                     Clutch.API.Domain.Transactions.TransactionDirection.Incoming,
                     100000m - index,
                     1,
-                    currency!,
                     DateTimeOffset.UtcNow,
                     out var transaction));
                 db.Transactions.Add(transaction!);

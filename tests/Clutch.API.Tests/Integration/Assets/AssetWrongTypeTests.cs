@@ -11,7 +11,6 @@ public sealed class AssetWrongTypeTests(SqlServerFixture fixture)
     [Trait("Category", "SqlServer")]
     [InlineData("""{"name":5}""", "name", Text)]
     [InlineData("""{"description":true}""", "description", Text)]
-    [InlineData("""{"currencyCode":36}""", "currencyCode", Text)]
     [InlineData("""{"valuations":"none"}""", "valuations", List)]
     [InlineData("""{"valuations":[7]}""", "valuations[0]", Item)]
     [InlineData("""{"valuations":[{},{"value":true}]}""", "valuations[1].value", Number)]
@@ -58,7 +57,7 @@ public sealed class AssetWrongTypeTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/assets",
-            """{"name":"Other","currencyCode":"AUD","valuations":[{"value":1,"valuationDate":"2026-01-01"}],"""
+            """{"name":"Other","valuations":[{"value":1,"valuationDate":"2026-01-01"}],"""
             + json[1..]);
 
         await AssertWrongTypesAsync(change, (field, message));

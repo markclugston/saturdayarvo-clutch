@@ -296,7 +296,6 @@ public sealed class TransactionDeleteEndpointTests(SqlServerFixture fixture)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.True(Currency.TryGet("AUD", out var currency));
         var nextSequence = (await dbContext.Transactions
             .Where(existing => existing.AccountId == accountId && existing.TransactionDate == new DateOnly(2026, 2, 1))
             .MaxAsync(existing => (int?)existing.Sequence) ?? 0) + 1;
@@ -308,7 +307,6 @@ public sealed class TransactionDeleteEndpointTests(SqlServerFixture fixture)
             TransactionDirection.Outgoing,
             50m,
             nextSequence,
-            currency!,
             DateTimeOffset.UtcNow,
             out var transaction));
         dbContext.Transactions.Add(transaction!);
@@ -357,7 +355,7 @@ public sealed class TransactionDeleteEndpointTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode = "AUD" });
+            new { description });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var account = await response.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(account);

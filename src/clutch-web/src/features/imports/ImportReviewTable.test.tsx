@@ -6,7 +6,6 @@ import { ImportReviewTable } from './ImportReviewTable'
 const review: ImportReview = {
   id: '550e8400-e29b-41d4-a716-446655440002',
   accountId: '550e8400-e29b-41d4-a716-446655440000',
-  currencyCode: 'AUD',
   rowCount: 1,
   importRowCount: 1,
   duplicateConfirmationRequired: true,
@@ -42,7 +41,7 @@ const bodyRows = () => screen.getAllByRole('row').slice(1)
 
 describe('ImportReviewTable', () => {
   it('announces duplicate warnings and explains that possible duplicates are still imported', () => {
-    render(<ImportReviewTable review={review} currencyCode="AUD" />)
+    render(<ImportReviewTable review={review} />)
 
     expect(screen.getByRole('status')).toHaveTextContent(
       /^Possible duplicates are highlighted\. Confirming will import these possible duplicates\.$/,
@@ -55,7 +54,7 @@ describe('ImportReviewTable', () => {
       ...review,
       rows: [{ ...review.rows[0]!, balance: '1000.00' }],
     }
-    render(<ImportReviewTable review={withBalance} currencyCode="AUD" />)
+    render(<ImportReviewTable review={withBalance} />)
 
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
     expect(headers.slice(-3)).toEqual(['Amount', 'Balance', 'Warning'])
@@ -69,7 +68,7 @@ describe('ImportReviewTable', () => {
   })
 
   it('lists rows in a card that stops while they scroll under a held header', () => {
-    render(<ImportReviewTable review={review} currencyCode="AUD" />)
+    render(<ImportReviewTable review={review} />)
 
     const table = screen.getByRole('table', { name: 'Validated transactions for review' })
     const region = screen.getByRole('region', { name: 'Validated transactions' })
@@ -88,7 +87,7 @@ describe('ImportReviewTable', () => {
   it('truncates a long description, keeping it in the title', () => {
     const description = 'x'.repeat(300)
     render(
-      <ImportReviewTable currencyCode="AUD" review={{ ...review, rows: [{ ...review.rows[0]!, description }] }} />,
+      <ImportReviewTable review={{ ...review, rows: [{ ...review.rows[0]!, description }] }} />,
     )
 
     expect(screen.getByTitle(description)).toHaveClass('block', 'max-w-72', 'truncate', 'text-fg-secondary')
@@ -100,7 +99,7 @@ describe('ImportReviewTable', () => {
   it('leaves the Warning cell empty when there is no warning', () => {
     render(
       <ImportReviewTable
-        currencyCode="AUD"
+       
         review={{ ...review, rows: [{ ...review.rows[0]!, isPossibleDuplicate: false }] }}
       />,
     )
@@ -109,7 +108,7 @@ describe('ImportReviewTable', () => {
   })
 
   it('keeps excluded rows in their usual position, marked in the Warning cell', () => {
-    render(<ImportReviewTable review={withExclusions} currencyCode="AUD" />)
+    render(<ImportReviewTable review={withExclusions} />)
 
     const rows = bodyRows()
     expect(rows.map((row) => within(row).getByTitle(/./).textContent))
@@ -123,21 +122,21 @@ describe('ImportReviewTable', () => {
   })
 
   it('marks no row when no row is excluded', () => {
-    render(<ImportReviewTable review={review} currencyCode="AUD" />)
+    render(<ImportReviewTable review={review} />)
 
     expect(screen.queryByText('Will Not Be Imported')).not.toBeInTheDocument()
   })
 
   it('counts only the rows that will be imported', () => {
-    render(<ImportReviewTable review={withExclusions} currencyCode="AUD" />)
+    render(<ImportReviewTable review={withExclusions} />)
 
-    expect(screen.getByText('3 transactions will be imported into this account in AUD.')).toBeInTheDocument()
+    expect(screen.getByText('3 transactions will be imported into this account.')).toBeInTheDocument()
   })
 
   it('states that nothing will be imported when every row is excluded', () => {
     render(
       <ImportReviewTable
-        currencyCode="AUD"
+       
         review={{
           ...withExclusions,
           importRowCount: 0,
@@ -146,12 +145,12 @@ describe('ImportReviewTable', () => {
       />,
     )
 
-    expect(screen.getByText('0 transactions will be imported into this account in AUD.')).toBeInTheDocument()
+    expect(screen.getByText('0 transactions will be imported into this account.')).toBeInTheDocument()
     expect(screen.getAllByText('Will Not Be Imported')).toHaveLength(5)
   })
 
   it('omits the Balance column when no row has a balance', () => {
-    render(<ImportReviewTable review={review} currencyCode="AUD" />)
+    render(<ImportReviewTable review={review} />)
 
     expect(screen.queryByRole('columnheader', { name: 'Balance' })).not.toBeInTheDocument()
   })

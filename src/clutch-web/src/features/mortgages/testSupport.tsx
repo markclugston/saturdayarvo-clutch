@@ -137,7 +137,7 @@ export function installFakeApi(initial: MortgageListItem[], view: LoanPayoffTime
     },
     mortgages: structuredClone(initial),
     accounts: [],
-    balances: { currencyCode: 'AUD', periodCount: 0, balances: [], payments: [] },
+    balances: { periodCount: 0, balances: [], payments: [] },
     balanceRequests: [],
     holdBalances: () => {
       let release: () => void = () => {}

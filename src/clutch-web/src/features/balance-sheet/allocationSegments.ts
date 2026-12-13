@@ -6,7 +6,7 @@ export const MAX_SEGMENTS = 6
 
 export type AllocationSegment = {
   name: string
-  /** In the currency's minor units, like every amount. */
+  /** A decimal string, like every amount. */
   amount: string
   /** Whole percent of Total Assets: "17%". */
   share: string
@@ -16,11 +16,12 @@ export type AllocationSegment = {
   index: number
 }
 
-export function minorUnits(amount: string): bigint {
+/** An amount as a whole number of its smallest unit, so sums are exact. */
+export function wholeUnits(amount: string): bigint {
   return BigInt(amount.replace('.', ''))
 }
 
-/** Writes minor units back as an amount with the given number of decimals. */
+/** Writes whole units back as an amount with the given number of decimals. */
 export function amountOf(units: bigint, decimals: number): string {
   if (decimals === 0) {
     return String(units)
@@ -34,8 +35,8 @@ export function amountOf(units: bigint, decimals: number): string {
  * largest and one "Other" holding the rest, so the ring never has an "Other" of one asset (064 FR-011).
  */
 export function allocationSegments(lines: BalanceSheetLine[], total: string): AllocationSegment[] {
-  const valued = lines.filter((line) => minorUnits(line.amount) > 0n)
-  const whole = minorUnits(total)
+  const valued = lines.filter((line) => wholeUnits(line.amount) > 0n)
+  const whole = wholeUnits(total)
   const decimals = total.split('.')[1]?.length ?? 0
   const fractionOf = (units: bigint) => (whole > 0n ? Number((units * 1_000_000n) / whole) / 1_000_000 : 0)
 
@@ -44,12 +45,12 @@ export function allocationSegments(lines: BalanceSheetLine[], total: string): Al
     name: line.name,
     amount: line.amount,
     share: shareText(line.amount, total),
-    fraction: fractionOf(minorUnits(line.amount)),
+    fraction: fractionOf(wholeUnits(line.amount)),
     index: position + 1,
   }))
 
   if (shown.length < valued.length) {
-    const rest = valued.slice(shown.length).reduce((sum, line) => sum + minorUnits(line.amount), 0n)
+    const rest = valued.slice(shown.length).reduce((sum, line) => sum + wholeUnits(line.amount), 0n)
     const amount = amountOf(rest, decimals)
     segments.push({
       name: 'Other',

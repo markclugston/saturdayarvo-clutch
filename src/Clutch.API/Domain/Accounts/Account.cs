@@ -1,5 +1,4 @@
 using Clutch.API.Domain.Mortgages;
-using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Domain.Accounts;
 
@@ -9,12 +8,11 @@ public sealed class Account
     {
     }
 
-    private Account(string ownerUserId, string description, string currencyCode)
+    private Account(string ownerUserId, string description)
     {
         Id = Guid.NewGuid();
         OwnerUserId = ownerUserId;
         Description = description.Trim();
-        CurrencyCode = currencyCode;
     }
 
     public Guid Id { get; private set; }
@@ -22,8 +20,6 @@ public sealed class Account
     public string? OwnerUserId { get; private set; }
 
     public string Description { get; private set; } = string.Empty;
-
-    public string CurrencyCode { get; private set; } = string.Empty;
 
     public DateTimeOffset? LastSuccessfulImportAtUtc { get; private set; }
 
@@ -57,18 +53,16 @@ public sealed class Account
     public static bool TryCreate(
         string? ownerUserId,
         string? description,
-        string? currencyCode,
         out Account? account)
     {
         if (string.IsNullOrWhiteSpace(ownerUserId)
-            || !AccountDescriptionValidator.IsValid(description)
-            || !Currency.TryGet(currencyCode, out _))
+            || !AccountDescriptionValidator.IsValid(description))
         {
             account = null;
             return false;
         }
 
-        account = new Account(ownerUserId, description!, currencyCode!);
+        account = new Account(ownerUserId, description!);
         return true;
     }
 

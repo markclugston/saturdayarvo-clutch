@@ -3,21 +3,18 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
-import { ErrorMessage } from '@/components/ui/error-message'
 import {
   DeleteButton, EditButton, ListActionsCell, ListActionsHeader, ListBody, ListCard, ListCell, ListHead,
   ListHeaderCell, ListLoadError, ListLoading, ListRow, ListTable,
 } from '@/components/ui/list'
 import { PageHeading } from '@/components/ui/page-heading'
-import { getCurrencies } from '@/features/accounts/api'
 import { formatDisplayDate } from '@/features/mortgages/loanDraft'
-import type { AssetList, Currency } from '@/lib/api/schemas'
+import type { AssetList } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { assetsQueryKey, listAssets } from './api'
 import { DeleteAssetDialog } from './DeleteAssetDialog'
 
 export const LOAD_FAILED_MESSAGE = 'We couldn’t load your assets. Please try again.'
-export const UNSUPPORTED_CURRENCY_MESSAGE = 'An asset has a currency that is not supported.'
 export const SAVINGS_DESCRIPTION = 'Calculated from your accounts'
 export const SYSTEM_ASSET_LABEL = 'System asset calculated from your accounts'
 
@@ -28,24 +25,14 @@ type AssetsPageProps = {
 
 export function AssetsPage({ onAdd, onOpen }: AssetsPageProps) {
   const assets = useQuery({ queryKey: assetsQueryKey, queryFn: listAssets })
-  const currencies = useQuery({ queryKey: ['currencies'], queryFn: getCurrencies })
 
   let content
-  if (assets.isPending || currencies.isPending) {
+  if (assets.isPending) {
     content = <ListLoading>Loading assets…</ListLoading>
-  } else if (assets.isError || currencies.isError) {
-    content = (
-      <ListLoadError
-        onRetry={() => {
-          void assets.refetch()
-          void currencies.refetch()
-        }}
-      >
-        {LOAD_FAILED_MESSAGE}
-      </ListLoadError>
-    )
+  } else if (assets.isError) {
+    content = <ListLoadError onRetry={() => void assets.refetch()}>{LOAD_FAILED_MESSAGE}</ListLoadError>
   } else {
-    content = <AssetTable currencies={currencies.data} list={assets.data} onOpen={onOpen} />
+    content = <AssetTable list={assets.data} onOpen={onOpen} />
   }
 
   return (
@@ -65,17 +52,11 @@ export function AssetsPage({ onAdd, onOpen }: AssetsPageProps) {
 
 type AssetTableProps = {
   list: AssetList
-  currencies: Currency[]
   onOpen: (assetId: string) => void
 }
 
-function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
+function AssetTable({ list, onOpen }: AssetTableProps) {
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null)
-  const minorUnits = new Map(currencies.map((currency) => [currency.code, currency.minorUnits]))
-
-  if (list.assets.some((asset) => !minorUnits.has(asset.currencyCode))) {
-    return <ErrorMessage>{UNSUPPORTED_CURRENCY_MESSAGE}</ErrorMessage>
-  }
 
   return (
     <>
@@ -83,7 +64,7 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
         <DeleteAssetDialog asset={pendingDelete} onClose={() => setPendingDelete(null)} />
       )}
       <ListCard label="Assets">
-        <ListTable caption="Your assets with their latest valuations and totals by currency">
+        <ListTable caption="Your assets with their latest valuations and total">
           <ListHead>
             <tr>
               <ListHeaderCell>Name</ListHeaderCell>
@@ -100,7 +81,7 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
             {list.assets.map((asset) => {
               const description = asset.isSystem ? SAVINGS_DESCRIPTION : asset.description
               return (
-                <ListRow key={asset.isSystem ? `savings-${asset.currencyCode}` : asset.id}>
+                <ListRow key={asset.isSystem ? 'savings' : asset.id}>
                   <ListCell>
                     <span className="flex items-center gap-2">
                       {/* The name grows until the other columns need the rest: valuation and actions (27cqw), then
@@ -131,10 +112,7 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
                   </ListCell>
                   <ListCell numeric>
                     <span className="block">
-                      {formatCurrencyAmount(
-                        asset.latestValuation.value.toFixed(minorUnits.get(asset.currencyCode)),
-                        asset.currencyCode,
-                      )}
+                      {formatCurrencyAmount(asset.latestValuation.value.toFixed(2))}
                     </span>
                     {asset.latestValuation.valuationDate && (
                       <span className="block text-xs text-fg-secondary">
@@ -159,15 +137,11 @@ function AssetTable({ list, currencies, onOpen }: AssetTableProps) {
             })}
           </ListBody>
           <tfoot>
-            {list.totals.map((total) => (
-              <tr className="bg-raised font-semibold" key={total.currencyCode}>
-                <th className="px-3 py-2" colSpan={2} scope="row">Total {total.currencyCode}</th>
-                <ListCell numeric>
-                  {formatCurrencyAmount(total.totalValue, total.currencyCode)}
-                </ListCell>
-                <td />
-              </tr>
-            ))}
+            <tr className="bg-raised font-semibold">
+              <th className="px-3 py-2" colSpan={2} scope="row">Total</th>
+              <ListCell numeric>{formatCurrencyAmount(list.totalValue)}</ListCell>
+              <td />
+            </tr>
           </tfoot>
         </ListTable>
       </ListCard>

@@ -6,7 +6,7 @@ import { containsFinancialIdentifier } from '@/lib/financialIdentifier'
 import { trimLikeServer } from '@/lib/serverText'
 import type { ImportMapping } from './api'
 import { readImportDate } from './importDateFormats'
-import { readAmount, withoutCurrencyCode, type AmountSeparators } from './importNumberFormat'
+import { amountFormats, readAmount, type AmountSeparators } from './importNumberFormat'
 import { csvRecords, decodeCsv } from './parseCsv'
 
 const maximumColumnCount = 100
@@ -39,13 +39,8 @@ export type ImportContentFailure = {
 }
 
 export type ImportContentRules = {
-  /** A mapping that fits the file's header and the account currency. */
+  /** A mapping that fits the file's header. */
   mapping: ImportMapping
-  currency: { code: string; minorUnits: number }
-  /** The currency's number formats; the file's values decide which is used. */
-  amountFormats: AmountSeparators[]
-  /** Every supported currency, as a code beside an amount must be the account's. */
-  currencyCodes: string[]
   /** Undefined when the limit could not be read, which leaves it to the server. */
   maximumRows: number | undefined
 }
@@ -104,7 +99,7 @@ export function validateImportContent(
   try {
     let rowNumber = 1
     // Narrowed by each amount and balance read, as the server does.
-    let candidates = rules.amountFormats
+    let candidates = amountFormats
     for (const { fields } of records) {
       rowNumber++
       if (rules.maximumRows !== undefined && rowNumber - 2 >= rules.maximumRows) {
@@ -144,8 +139,8 @@ function checkRow(
   fields: string[],
   rowNumber: number,
   rules: ImportContentRules,
-  formats: AmountSeparators[],
-): AmountSeparators[] {
+  formats: readonly AmountSeparators[],
+): readonly AmountSeparators[] {
   let candidates = formats
   const { mapping } = rules
   const read = (column: number | null | undefined, field: string): string => {
@@ -168,16 +163,7 @@ function checkRow(
   }
 
   const amountOf = (text: string, field = 'Amount') => {
-    // A currency code may stand beside the amount, apart from it, if it is the account's.
-    const value = withoutCurrencyCode(text, rules)
-    if (value === null) {
-      const label = field === 'Balance' ? 'balance' : 'amount'
-      refuse('CurrencyMismatch',
-        `A mapped ${label} uses a currency that conflicts with the selected account.`,
-        rowNumber, field)
-    }
-
-    const read = candidates.map((format) => readAmount(value, format, rules.currency.minorUnits))
+    const read = candidates.map((format) => readAmount(text, format))
     candidates = candidates.filter((_format, index) => read[index] !== null)
     return read.find((amount) => amount !== null)
       ?? refuse('InvalidAmount', amountMessage(field), rowNumber, field)

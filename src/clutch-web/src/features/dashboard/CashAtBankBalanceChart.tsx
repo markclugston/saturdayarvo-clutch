@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState, type CSSProperties } from 'react'
-import type { CashDeltaChart } from '@/lib/api/schemas'
+import type { CashAtBankDelta } from '@/lib/api/schemas'
 import { formatCurrencyAmount } from '@/lib/formatCurrencyAmount'
 import { cn } from '@/lib/utils'
 import { amountAxis, LEVEL_ROOM, MIN_MONTH_WIDTH, MONTH_WIDTH_CLASS, PLOT_HEIGHT, signedAmount, tickFormat } from './chartAxis'
@@ -7,13 +7,12 @@ import { ChartHoverPanel, type ShownPoint } from './ChartHoverPanel'
 import { monthText } from './monthText'
 
 /** `$150.00` or `−$30.00`: a total, so only a negative one is signed. */
-function totalText(amount: string, currencyCode: string): string {
-  return Number(amount) < 0 ? signedAmount(amount, currencyCode) : formatCurrencyAmount(amount, currencyCode)
+function totalText(amount: string): string {
+  return Number(amount) < 0 ? signedAmount(amount) : formatCurrencyAmount(amount)
 }
 
 /** One point per month at its total, newest on the left; 12 fill the plot and older months scroll to the right. */
-export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { chart: CashDeltaChart, plotHeight?: number }) {
-  const { currencyCode } = chart
+export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { chart: CashAtBankDelta, plotHeight?: number }) {
   const months = [...chart.months].reverse()
   const id = useId()
   const [shown, setShown] = useState<ShownPoint | null>(null)
@@ -22,7 +21,7 @@ export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { ch
   const height = plotHeight + 2 * LEVEL_ROOM
   const axis = amountAxis(months.map((month) => Number(month.total)), LEVEL_ROOM, plotHeight)
   const points = months.map((month) => axis.y(Number(month.total)))
-  const tickText = tickFormat(currencyCode)
+  const tickText = tickFormat()
   const zeroY = axis.y(0)
   const active = shown ? months[shown.index] : undefined
   const activeY = shown ? points[shown.index] : undefined
@@ -73,7 +72,7 @@ export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { ch
             return (
               <div
                 aria-describedby={shown?.index === index ? `${id}panel` : undefined}
-                aria-label={`${monthText(month.month)}: ${totalText(month.total, currencyCode)}`}
+                aria-label={`${monthText(month.month)}: ${totalText(month.total)}`}
                 className={cn(
                   MONTH_WIDTH_CLASS,
                   'rounded-control focus-visible:focus-ring focus-visible:[outline-offset:-2px]',
@@ -106,7 +105,7 @@ export function CashAtBankBalanceChart({ chart, plotHeight = PLOT_HEIGHT }: { ch
       {active && shown && activeY !== undefined && (
         <ChartHoverPanel frame={frame} id={`${id}panel`} onDismiss={dismiss} scroller={scroller} shown={shown} y={activeY}>
           <p className="font-medium">{monthText(active.month)}</p>
-          <p className="tabular-nums">{totalText(active.total, currencyCode)}</p>
+          <p className="tabular-nums">{totalText(active.total)}</p>
         </ChartHoverPanel>
       )}
     </div>

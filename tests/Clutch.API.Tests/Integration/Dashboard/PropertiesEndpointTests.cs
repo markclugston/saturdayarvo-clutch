@@ -13,7 +13,7 @@ public sealed class PropertiesEndpointTests(SqlServerFixture fixture)
 {
     private sealed record Response(List<AssetChart> Assets);
 
-    private sealed record AssetChart(string Name, string CurrencyCode, Latest? LatestValuation, List<AssetMonth> Months, string Debt);
+    private sealed record AssetChart(string Name, Latest? LatestValuation, List<AssetMonth> Months, string Debt);
 
     private sealed record Latest(string Value, string ValuationDate);
 
@@ -125,7 +125,7 @@ public sealed class PropertiesEndpointTests(SqlServerFixture fixture)
         Assert.Equal(["assets"], body.RootElement.EnumerateObject().Select(property => property.Name));
         var asset = Assert.Single(body.RootElement.GetProperty("assets").EnumerateArray());
         Assert.Equal(
-            ["name", "currencyCode", "latestValuation", "months", "debt"],
+            ["name", "latestValuation", "months", "debt"],
             asset.EnumerateObject().Select(property => property.Name));
         Assert.Equal(
             ["value", "valuationDate"],
@@ -152,24 +152,24 @@ public sealed class PropertiesEndpointTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Transactions_in_another_currency_account_are_not_counted()
+    public async Task Transactions_in_every_linked_account_are_counted()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var rent = await CreateAccountAsync(client, "Rent in");
         var bills = await CreateAccountAsync(client, "Bills out");
-        var yen = await CreateAccountAsync(client, "Yen out", "JPY");
+        var second = await CreateAccountAsync(client, "Second out");
         await SeedTransactionAsync(fixture, bills, MonthsAgo(1), null, "Plumber", 5m);
-        await SeedTransactionAsync(fixture, yen, MonthsAgo(1), null, "Plumber", 5000m);
+        await SeedTransactionAsync(fixture, second, MonthsAgo(1), null, "Plumber", 5000m);
         var created = await CreateQualifyingAssetAsync(client, "Flat", rent, bills);
         await AssetTestSupport.SaveRulesAsync(
             client,
             created,
             [AssetTestSupport.Income(rent, "Rent")],
-            [AssetTestSupport.Expense(bills), AssetTestSupport.Expense(yen)]);
+            [AssetTestSupport.Expense(bills), AssetTestSupport.Expense(second)]);
 
         var month = Assert.Single(Assert.Single((await ReadAsync(client)).Assets).Months);
 
-        Assert.Equal("5.00", month.Expense);
+        Assert.Equal("5005.00", month.Expense);
     }
 
     [Fact]

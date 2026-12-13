@@ -66,7 +66,6 @@ async function importDeleteJourneyStatement(page: Page, { reimport = false } = {
 
 async function createAccountWithTransactions(page: Page, description: string) {
   await page.getByLabel('Account Description').fill(description)
-  await page.getByLabel('Currency').selectOption('AUD')
   await page.getByRole('button', { name: 'Add Account' }).click()
   await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
 

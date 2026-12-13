@@ -14,11 +14,11 @@ vi.mock('@/features/accounts/api', () => ({ getAccounts: vi.fn() }))
 
 const id = (n: number) => `550e8400-e29b-41d4-a716-4466554401${String(n).padStart(2, '0')}`
 const accounts: Account[] = [
-  { id: id(1), description: 'rental income', currencyCode: 'AUD' },
-  { id: id(2), description: 'Home Loan', currencyCode: 'USD' },
-  { id: id(3), description: 'Savings', currencyCode: 'JPY' },
+  { id: id(1), description: 'rental income' },
+  { id: id(2), description: 'Home Loan' },
+  { id: id(3), description: 'Savings' },
 ]
-const everyOption = ['Choose Account', 'Home Loan (USD)', 'rental income (AUD)', 'Savings (JPY)']
+const everyOption = ['Choose Account', 'Home Loan', 'rental income', 'Savings']
 
 let latest: AssetDraft
 let sent: () => ReturnType<typeof draftRules>
@@ -276,7 +276,7 @@ describe('CashFlowRules', () => {
     await loaded()
 
     expect(options('Income Account 1')).toEqual(everyOption)
-    expect(options('Income Account 2')).toEqual(['Choose Account', 'Home Loan (USD)', 'Savings (JPY)'])
+    expect(options('Income Account 2')).toEqual(['Choose Account', 'Home Loan', 'Savings'])
     expect(options('Expense Account 1')).toEqual(everyOption)
   })
 

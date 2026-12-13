@@ -65,7 +65,7 @@ type FormattedNumberFieldProps = Omit<InputProps, 'value' | 'onChange'> & {
   value: string
   format: (raw: string) => string
   onValueChange: (raw: string) => void
-  /** Most decimal places that can be typed; 0 for currencies such as JPY. */
+  /** Most decimal places that can be typed; 0 for whole numbers. */
   decimals?: number
   /**
    * Lets a leading minus sign be typed, for amounts that may be below zero. Replaces `inputMode`

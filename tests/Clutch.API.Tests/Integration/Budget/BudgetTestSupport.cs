@@ -65,12 +65,11 @@ internal static class BudgetTestSupport
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.True(Currency.TryGet("AUD", out var currency));
         var sequence = (await db.Transactions
             .Where(existing => existing.AccountId == accountId && existing.TransactionDate == date)
             .MaxAsync(existing => (int?)existing.Sequence) ?? 0) + 1;
         Assert.True(Transaction.TryCreate(
-            accountId, date, description, amount, direction, null, sequence, currency!, DateTimeOffset.UtcNow, out var transaction));
+            accountId, date, description, amount, direction, null, sequence, DateTimeOffset.UtcNow, out var transaction));
         transaction!.Allocate(categoryId);
         db.Transactions.Add(transaction);
         await db.SaveChangesAsync();

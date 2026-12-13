@@ -20,7 +20,6 @@ public sealed class AssetValidatorTests
         var asset = result.Value!;
         Assert.Equal("House", asset.Name);
         Assert.Equal("Family home", asset.Description);
-        Assert.Equal("AUD", asset.Currency.Code);
         var valuation = Assert.Single(asset.Valuations);
         Assert.Null(valuation.Id);
         Assert.Equal(12000.5m, valuation.Value);
@@ -58,26 +57,18 @@ public sealed class AssetValidatorTests
             "Enter a description of up to 500 characters");
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("XXX")]
-    [InlineData("aud")]
-    public void A_supported_currency_is_required(string? currencyCode) =>
-        AssertError(Candidate(currencyCode: currencyCode), "currencyCode", "Select a currency");
-
     [Fact]
     public void At_least_one_valuation_is_required() =>
         AssertError(Candidate(valuations: []), "valuations", "Add at least one valuation");
 
     [Fact]
     public void A_value_is_required() =>
-        AssertValueError(null, "AUD", "Enter a value");
+        AssertValueError(null, "Enter a value");
 
     [Fact]
     public void A_negative_value_is_rejected_and_zero_is_accepted()
     {
-        AssertValueError(-0.01m, "AUD", "Enter a value of 0 or more");
+        AssertValueError(-0.01m, "Enter a value of 0 or more");
         Assert.Empty(Validate(Candidate(valuations: [new(null, 0m, "2026-01-01")])).Errors);
     }
 
@@ -85,19 +76,16 @@ public sealed class AssetValidatorTests
     public void The_cap_is_accepted_and_one_cent_more_is_rejected()
     {
         Assert.Empty(Validate(Candidate(valuations: [new(null, 999_999_999_999.99m, "2026-01-01")])).Errors);
-        AssertValueError(1_000_000_000_000.00m, "AUD", "Enter a value up to 999,999,999,999.99");
+        AssertValueError(1_000_000_000_000.00m, "Enter a value up to 999,999,999,999.99");
     }
 
     [Fact]
-    public void Decimals_are_limited_to_the_currency_minor_units()
+    public void Decimals_are_limited_to_two_places()
     {
         Assert.Empty(Validate(Candidate(valuations: [new(null, 1.25m, "2026-01-01")])).Errors);
         Assert.Empty(Validate(Candidate(valuations: [new(null, 1.2500m, "2026-01-01")])).Errors);
-        AssertValueError(1.255m, "AUD", "Enter at most 2 decimal places");
-        AssertValueError(5000.5m, "JPY", "JPY values have no decimal places");
-        Assert.Empty(Validate(Candidate(
-            currencyCode: "JPY",
-            valuations: [new(null, 5000.00m, "2026-01-01")])).Errors);
+        AssertValueError(1.255m, "Enter at most 2 decimal places");
+        Assert.Empty(Validate(Candidate(valuations: [new(null, 5000m, "2026-01-01")])).Errors);
     }
 
     [Theory]
@@ -157,11 +145,10 @@ public sealed class AssetValidatorTests
         var result = Validate(new AssetCandidate(
             null,
             new string('d', 501),
-            null,
             [new(null, -1m, null)]));
 
         Assert.Equal(
-            ["currencyCode", "description", "name", "valuations[0].valuationDate", "valuations[0].value"],
+            ["description", "name", "valuations[0].valuationDate", "valuations[0].value"],
             result.Errors.Keys.Order(StringComparer.Ordinal));
     }
 
@@ -193,9 +180,8 @@ public sealed class AssetValidatorTests
     private static AssetCandidate Candidate(
         string? name = "House",
         string? description = null,
-        string? currencyCode = "AUD",
         IReadOnlyList<ValuationCandidate>? valuations = null) =>
-        new(name, description, currencyCode, valuations ?? [new(null, 100m, "2026-01-01")]);
+        new(name, description, valuations ?? [new(null, 100m, "2026-01-01")]);
 
     private sealed record RuleSample(
         IncomeAccountCandidate[] IncomeAccounts,
@@ -355,9 +341,9 @@ public sealed class AssetValidatorTests
         Assert.Equal(message, error.Value);
     }
 
-    private static void AssertValueError(decimal? value, string currencyCode, string message) =>
+    private static void AssertValueError(decimal? value, string message) =>
         AssertError(
-            Candidate(currencyCode: currencyCode, valuations: [new(null, value, "2026-01-01")]),
+            Candidate(valuations: [new(null, value, "2026-01-01")]),
             "valuations[0].value",
             message);
 

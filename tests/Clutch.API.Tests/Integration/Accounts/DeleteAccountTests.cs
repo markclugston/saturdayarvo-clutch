@@ -57,7 +57,7 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
         var audit = Assert.Single(await AuditsAsync(accountId), row => row.EventCode == "AccountDelete");
         Assert.Equal(ownerUserId, audit.ActingUserId);
         Assert.StartsWith(
-            $"Account {accountId} ({description}, AUD) was deleted with 2 transactions, 1 available balances and 1 import reviews.",
+            $"Account {accountId} ({description}) was deleted with 2 transactions, 1 available balances and 1 import reviews.",
             audit.Description);
         Assert.Equal(earlierAudits.Count + 1, (await AuditsAsync(accountId)).Count);
     }
@@ -388,7 +388,6 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var account = await db.Accounts.SingleAsync(item => item.Id == accountId);
         var now = DateTimeOffset.UtcNow;
-        Assert.True(Clutch.API.Domain.Shared.Currency.TryGet("AUD", out var currency));
         foreach (var sequence in new[] { 1, 2 })
         {
             Assert.True(Transaction.TryCreate(
@@ -399,7 +398,6 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
                 TransactionDirection.Incoming,
                 null,
                 sequence,
-                currency!,
                 now,
                 out var transaction));
             db.Transactions.Add(transaction!);

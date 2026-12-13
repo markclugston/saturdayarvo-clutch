@@ -25,7 +25,7 @@ const render = () => {
   return renderComponent(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <AvailableBalancesList accountId="account-id" currencyCode="AUD" />
+        <AvailableBalancesList accountId="account-id" />
       </ToastProvider>
     </QueryClientProvider>,
   )
@@ -83,7 +83,7 @@ describe('AvailableBalancesList', () => {
 
     expect(within(dialog()).getByRole('heading', { name: 'Delete Available Balance' })).toBeInTheDocument()
     expect(dialog()).toHaveTextContent(formatLocalDate('2026-02-01'))
-    expect(dialog()).toHaveTextContent(formatCurrencyAmount('-12.50', 'AUD'))
+    expect(dialog()).toHaveTextContent(formatCurrencyAmount('-12.50'))
     expect(dialog()).toHaveTextContent('cannot be undone')
     await waitFor(() => expect(inDialog('Cancel')).toHaveFocus())
     expect(deleteAvailableBalance).not.toHaveBeenCalled()
@@ -170,7 +170,7 @@ describe('AvailableBalancesList', () => {
     await waitFor(() => expect(inDialog('Delete')).toBeEnabled())
   })
 
-  it('shows each date and amount, newest first, in the account currency', async () => {
+  it('shows each date and amount, newest first, in dollars', async () => {
     render()
 
     await screen.findByRole('table')
@@ -180,7 +180,7 @@ describe('AvailableBalancesList', () => {
       const cells = within(rows[index]!).getAllByRole('cell')
       expect(cells[0]).toHaveTextContent(formatLocalDate(balance.balanceDate))
       expect(cells[0]).toHaveClass('whitespace-nowrap')
-      expect(cells[1]).toHaveTextContent(formatCurrencyAmount(balance.amount, 'AUD'))
+      expect(cells[1]).toHaveTextContent(formatCurrencyAmount(balance.amount))
       expect(cells[1]).toHaveClass('text-right', 'tabular-nums', 'whitespace-nowrap')
     })
     expect(listAvailableBalances).toHaveBeenCalledWith('account-id')

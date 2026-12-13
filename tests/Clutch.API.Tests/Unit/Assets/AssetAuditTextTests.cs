@@ -8,30 +8,30 @@ public sealed class AssetAuditTextTests
     private static readonly Guid EditId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     [Fact]
-    public void Created_lists_the_id_name_description_currency_and_each_valuation()
+    public void Created_lists_the_id_name_description_and_each_valuation()
     {
         var text = AssetAuditText.Created(
             AssetId,
-            new AssetAuditDetails("House", "Family home", "AUD"),
+            new AssetAuditDetails("House", "Family home"),
             [Valuation(12000m, 2026, 1, 1), Valuation(10000.5m, 2025, 1, 31)]);
 
         Assert.Equal(
-            $"Asset {AssetId} was created. Name: House. Description: Family home. Currency: AUD. "
-            + "Valuations added: 12000.00 AUD on 2026-01-01; 10000.50 AUD on 2025-01-31.",
+            $"Asset {AssetId} was created. Name: House. Description: Family home. "
+            + "Valuations added: 12000.00 on 2026-01-01; 10000.50 on 2025-01-31.",
             text);
     }
 
     [Fact]
-    public void Created_omits_a_missing_description_and_formats_without_decimals_for_yen()
+    public void Created_omits_a_missing_description_and_always_shows_two_decimals()
     {
         var text = AssetAuditText.Created(
             AssetId,
-            new AssetAuditDetails("Bond", null, "JPY"),
-            [Valuation(5000.00m, 2026, 1, 1)]);
+            new AssetAuditDetails("Bond", null),
+            [Valuation(5000m, 2026, 1, 1)]);
 
         Assert.DoesNotContain("Description", text, StringComparison.Ordinal);
-        Assert.Contains("Currency: JPY.", text, StringComparison.Ordinal);
-        Assert.Contains("5000 JPY on 2026-01-01", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Currency", text, StringComparison.Ordinal);
+        Assert.Contains("5000.00 on 2026-01-01", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -39,22 +39,22 @@ public sealed class AssetAuditTextTests
     {
         var text = AssetAuditText.Updated(
             AssetId,
-            new AssetAuditDetails("House", "Old", "AUD"),
-            new AssetAuditDetails("Home", null, "AUD"),
+            new AssetAuditDetails("House", "Old"),
+            new AssetAuditDetails("Home", null),
             [Valuation(900m, 2026, 3, 1)],
             [Valuation(10000.25m, 2025, 1, 1)]);
 
         Assert.Equal(
             $"Asset {AssetId} was updated. Name changed from House to Home. "
             + "Description changed from Old to (none). "
-            + "Valuations added: 900.00 AUD on 2026-03-01. Valuations removed: 10000.25 AUD on 2025-01-01.",
+            + "Valuations added: 900.00 on 2026-03-01. Valuations removed: 10000.25 on 2025-01-01.",
             text);
     }
 
     [Fact]
     public void Updated_leaves_out_everything_that_did_not_change()
     {
-        var details = new AssetAuditDetails("House", "Same", "AUD");
+        var details = new AssetAuditDetails("House", "Same");
 
         var text = AssetAuditText.Updated(AssetId, details, details, [], []);
 
@@ -66,8 +66,8 @@ public sealed class AssetAuditTextTests
     {
         var text = AssetAuditText.Updated(
             AssetId,
-            new AssetAuditDetails("House", null, "AUD"),
-            new AssetAuditDetails("House", "Added", "AUD"),
+            new AssetAuditDetails("House", null),
+            new AssetAuditDetails("House", "Added"),
             [],
             []);
 
@@ -145,19 +145,19 @@ public sealed class AssetAuditTextTests
     private static AssetAuditDetails Rules(
         AssetAuditAccount[]? income = null,
         AssetAuditAccount[]? expense = null) =>
-        new("House", null, "AUD", income, expense);
+        new("House", null, income, expense);
 
     [Fact]
-    public void Deleted_lists_the_currency_and_every_removed_valuation()
+    public void Deleted_lists_every_removed_valuation()
     {
         var text = AssetAuditText.Deleted(
             AssetId,
-            new AssetAuditDetails("House", "Family home", "AUD"),
+            new AssetAuditDetails("House", "Family home"),
             [Valuation(2m, 2026, 1, 1), Valuation(1m, 2025, 1, 1)]);
 
         Assert.Equal(
-            $"Asset {AssetId} was deleted. Name: House. Description: Family home. Currency: AUD. "
-            + "Valuations removed: 2.00 AUD on 2026-01-01; 1.00 AUD on 2025-01-01.",
+            $"Asset {AssetId} was deleted. Name: House. Description: Family home. "
+            + "Valuations removed: 2.00 on 2026-01-01; 1.00 on 2025-01-01.",
             text);
     }
 
@@ -186,7 +186,7 @@ public sealed class AssetAuditTextTests
             .Select(day => new AssetAuditValuation(1m, new DateOnly(2020, 1, 1).AddDays(day)))
             .ToList();
 
-        var text = AssetAuditText.Created(AssetId, new AssetAuditDetails("Many", null, "AUD"), valuations);
+        var text = AssetAuditText.Created(AssetId, new AssetAuditDetails("Many", null), valuations);
 
         Assert.True(text.Length > 500);
         Assert.Contains("2020-07-18", text, StringComparison.Ordinal);

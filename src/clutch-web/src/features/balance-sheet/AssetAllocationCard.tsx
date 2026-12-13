@@ -28,13 +28,12 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 type AssetAllocationCardProps = {
   /** The asset lines, largest first. */
   lines: BalanceSheetLine[]
-  /** Total Assets, in the currency's minor units. */
+  /** Total Assets, to the cent. */
   total: string
-  currencyCode: string
 }
 
 /** A ring split by asset with Total Assets in its centre, and a legend of each segment's share (064). */
-export function AssetAllocationCard({ lines, total, currencyCode }: AssetAllocationCardProps) {
+export function AssetAllocationCard({ lines, total }: AssetAllocationCardProps) {
   const segments = allocationSegments(lines, total)
   const name = `Asset Allocation: ${segments.map((segment) => `${segment.name} ${segment.share}`).join(', ')}`
   let start = 0
@@ -70,7 +69,7 @@ export function AssetAllocationCard({ lines, total, currencyCode }: AssetAllocat
             </g>
             <g className="fill-fg" data-part="centre" textAnchor="middle">
               <text className="text-[11px] font-semibold" x="50" y="50">
-                {tickFormat(currencyCode).format(Number(total))}
+                {tickFormat().format(Number(total))}
               </text>
               <text className="fill-fg-secondary text-[6px]" x="50" y="60">Total Assets</text>
             </g>

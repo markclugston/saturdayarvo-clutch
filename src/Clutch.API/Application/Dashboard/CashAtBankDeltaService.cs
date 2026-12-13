@@ -6,7 +6,7 @@ using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Application.Dashboard;
 
-public sealed record CashDeltaResponse(IReadOnlyList<CashDeltaChartItem> Charts);
+public sealed record CashDeltaResponse(IReadOnlyList<CashDeltaMonthItem> Months);
 
 // Also the month shape of the Balance Sheet response.
 public sealed record NetPositionMonthItem(
@@ -14,8 +14,6 @@ public sealed record NetPositionMonthItem(
     string TotalAssets,
     string TotalLiabilities,
     string NetPosition);
-
-public sealed record CashDeltaChartItem(string CurrencyCode, IReadOnlyList<CashDeltaMonthItem> Months);
 
 public sealed record CashDeltaMonthItem(string Month, string Total, string Delta);
 
@@ -43,15 +41,18 @@ public sealed class CashAtBankDeltaService(
             var date = CashAtBankDeltaRequest.ParseAsOf(asOf, timeProvider);
             var rows = await monthEndData.ReadAsync(ownerUserId, date, cancellationToken);
             var accounts = rows.Accounts
-                .Select(account => new CashAccount(account.Id, account.CurrencyCode))
+                .Select(account => new CashAccount(account.Id))
                 .ToList();
 
-            var charts = CashAtBankDelta.Calculate(accounts, rows.Balances, rows.Available, date)
-                .Select(ToItem)
+            var months = CashAtBankDelta.Calculate(accounts, rows.Balances, rows.Available, date)
+                .Select(month => new CashDeltaMonthItem(
+                    month.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                    AmountPrecision.Format(month.Total),
+                    AmountPrecision.Format(month.Delta)))
                 .ToList();
             outcome = "success";
-            logger.LogInformation("Cash at bank deltas were read with {ChartCount} charts.", charts.Count);
-            return new CashDeltaResponse(charts);
+            logger.LogInformation("Cash at bank deltas were read with {MonthCount} months.", months.Count);
+            return new CashDeltaResponse(months);
         }
         catch (ApiProblemException exception)
         {
@@ -65,26 +66,5 @@ public sealed class CashAtBankDeltaService(
         {
             DashboardMetrics.RecordCashDeltaRead(outcome, started);
         }
-    }
-
-    private static CashDeltaChartItem ToItem(CashDeltaChart chart)
-    {
-        var amount = AmountFormatter(chart.CurrencyCode);
-        return new CashDeltaChartItem(
-            chart.CurrencyCode,
-            chart.Months
-                .Select(month => new CashDeltaMonthItem(
-                    month.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-                    amount(month.Total),
-                    amount(month.Delta)))
-                .ToList());
-    }
-
-    // Amounts are written to the currency's minor units.
-    private static Func<decimal, string> AmountFormatter(string currencyCode)
-    {
-        var minorUnits = Currency.TryGet(currencyCode, out var currency) ? currency!.MinorUnits : 2;
-        var format = "F" + minorUnits.ToString(CultureInfo.InvariantCulture);
-        return value => value.ToString(format, CultureInfo.InvariantCulture);
     }
 }

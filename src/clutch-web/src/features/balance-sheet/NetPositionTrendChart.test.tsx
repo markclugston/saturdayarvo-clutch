@@ -11,7 +11,7 @@ const cy = (point: Element) => Number(point.getAttribute('cy'))
 
 describe('NetPositionTrendChart', () => {
   it('shows the Net Position Trend title and the 13 months on the axis, newest on the left', () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     expect(screen.getByRole('heading', { level: 2, name: 'Net Position Trend' })).toBeInTheDocument()
     const labels = Array.from(document.querySelectorAll('[data-part="month-label"]')).map((each) => each.textContent)
@@ -21,7 +21,7 @@ describe('NetPositionTrendChart', () => {
   })
 
   it('shows every month it is given, not only the last 13', () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trendOf(Array.from({ length: 30 }, () => '100.00'))} />)
+    render(<NetPositionTrendChart trend={trendOf(Array.from({ length: 30 }, () => '100.00'))} />)
 
     const labels = Array.from(document.querySelectorAll('[data-part="month-label"]')).map((each) => each.textContent)
     expect(labels).toHaveLength(30)
@@ -31,7 +31,7 @@ describe('NetPositionTrendChart', () => {
   })
 
   it('plots a point per month with data, joined by a line, with $0 on the axis', () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     expect(points()).toHaveLength(13)
     expect(lines()).toHaveLength(12)
@@ -43,7 +43,7 @@ describe('NetPositionTrendChart', () => {
 
   it('draws no point for a month before the first data and no line into it', () => {
     const trend = trendOf([null, null, null, '100.00', '200.00', ...Array.from({ length: 8 }, () => '300.00')])
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trend} />)
+    render(<NetPositionTrendChart trend={trend} />)
 
     expect(points()).toHaveLength(10)
     expect(lines()).toHaveLength(9)
@@ -52,7 +52,7 @@ describe('NetPositionTrendChart', () => {
 
   it('breaks the line at a month with no data between two with data', () => {
     const trend = trendOf(['100.00', '120.00', null, '150.00', ...Array.from({ length: 9 }, () => '150.00')])
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trend} />)
+    render(<NetPositionTrendChart trend={trend} />)
 
     expect(points()).toHaveLength(12)
     expect(lines()).toHaveLength(10)
@@ -60,14 +60,14 @@ describe('NetPositionTrendChart', () => {
 
   it('plots a negative Net Position below the zero line', () => {
     const trend = trendOf(['-500.00', ...Array.from({ length: 12 }, () => '100.00')])
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trend} />)
+    render(<NetPositionTrendChart trend={trend} />)
 
     expect(cy(points()[12]!)).toBeGreaterThan(zeroY())
     expect(cy(points()[11]!)).toBeLessThan(zeroY())
   })
 
   it('names the period and the latest Net Position, with every month available as a table', () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     expect(screen.getByRole('img', { name: 'Net Position from Nov 2025 to Nov 2026, latest $2,480,000.00' }))
       .toBeInTheDocument()
@@ -81,14 +81,14 @@ describe('NetPositionTrendChart', () => {
   })
 
   it('says there is no data for a month without one', () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trendOf([null, ...Array.from({ length: 12 }, () => '1.00')])} />)
+    render(<NetPositionTrendChart trend={trendOf([null, ...Array.from({ length: 12 }, () => '1.00')])} />)
 
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
     expect(within(rows.at(-1)!).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Nov 2025', 'No data', 'No data', 'No data'])
   })
 
   it('names the period with no latest amount when no month has data', () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trendOf(Array.from({ length: 13 }, () => null))} />)
+    render(<NetPositionTrendChart trend={trendOf(Array.from({ length: 13 }, () => null))} />)
 
     expect(screen.getByRole('img', { name: 'Net Position from Nov 2025 to Nov 2026, no data yet' })).toBeInTheDocument()
     expect(points()).toHaveLength(0)
@@ -100,7 +100,7 @@ describe('NetPositionTrendChart hover panel', () => {
   const frame = (container: HTMLElement) => container.querySelector('[data-part="amount-axis"]')!.parentElement!
 
   it('opens on hover with the month and Total Assets, Total Liabilities and Net Position in order', async () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     await userEvent.hover(months()[0]!)
@@ -115,7 +115,7 @@ describe('NetPositionTrendChart hover panel', () => {
   })
 
   it('shows an earlier month its own figures', async () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     await userEvent.hover(months()[12]!)
 
@@ -126,7 +126,7 @@ describe('NetPositionTrendChart hover panel', () => {
   })
 
   it('shows a negative Net Position with its sign', async () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trendOf(['-500.00', ...Array.from({ length: 12 }, () => '100.00')])} />)
+    render(<NetPositionTrendChart trend={trendOf(['-500.00', ...Array.from({ length: 12 }, () => '100.00')])} />)
 
     await userEvent.hover(months()[12]!)
 
@@ -134,7 +134,7 @@ describe('NetPositionTrendChart hover panel', () => {
   })
 
   it('opens on keyboard focus and closes on Escape and blur', async () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     await userEvent.tab()
     expect(months()[0]).toHaveFocus()
@@ -149,7 +149,7 @@ describe('NetPositionTrendChart hover panel', () => {
   })
 
   it('closes when the pointer leaves the chart', async () => {
-    const { container } = render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    const { container } = render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     await userEvent.hover(months()[0]!)
     fireEvent.pointerLeave(frame(container))
@@ -158,7 +158,7 @@ describe('NetPositionTrendChart hover panel', () => {
   })
 
   it('gives a month with data an accessible name and a focus ring, and a month with none no stop or panel', async () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trendOf([null, null, ...Array.from({ length: 11 }, () => '100.00')])} />)
+    render(<NetPositionTrendChart trend={trendOf([null, null, ...Array.from({ length: 11 }, () => '100.00')])} />)
 
     const all = months()
     expect(all).toHaveLength(13)
@@ -174,16 +174,16 @@ describe('NetPositionTrendChart hover panel', () => {
   })
 
   it('keeps the scrolling region keyboard reachable only when no month is', () => {
-    const { unmount } = render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    const { unmount } = render(<NetPositionTrendChart trend={sampleSheet.trend} />)
     expect(screen.getByRole('region', { name: 'Net Position Trend Chart' })).not.toHaveAttribute('tabindex')
     unmount()
 
-    render(<NetPositionTrendChart currencyCode="AUD" trend={trendOf(Array.from({ length: 13 }, () => null))} />)
+    render(<NetPositionTrendChart trend={trendOf(Array.from({ length: 13 }, () => null))} />)
     expect(screen.getByRole('region', { name: 'Net Position Trend Chart' })).toHaveAttribute('tabindex', '0')
   })
 
   it('keeps the point, line and month label counts', () => {
-    render(<NetPositionTrendChart currencyCode="AUD" trend={sampleSheet.trend} />)
+    render(<NetPositionTrendChart trend={sampleSheet.trend} />)
 
     expect(points()).toHaveLength(13)
     expect(lines()).toHaveLength(12)

@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Clutch.API.Application.Dashboard;
 
-public sealed record MonthEndAccount(Guid Id, string Description, string CurrencyCode);
+public sealed record MonthEndAccount(Guid Id, string Description);
 
-public sealed record MonthEndAsset(Guid Id, string Name, string CurrencyCode);
+public sealed record MonthEndAsset(Guid Id, string Name);
 
 // Everything a month-end calculation reads, as of one date.
 public sealed record MonthEndRows(
@@ -25,7 +25,7 @@ public sealed class MonthEndData(AppDbContext dbContext)
             .AsNoTracking()
             .Where(account => account.OwnerUserId == ownerUserId);
         var accounts = await owned
-            .Select(account => new MonthEndAccount(account.Id, account.Description, account.CurrencyCode))
+            .Select(account => new MonthEndAccount(account.Id, account.Description))
             .ToListAsync(cancellationToken);
         var balances = await dbContext.Transactions
             .AsNoTracking()
@@ -49,7 +49,7 @@ public sealed class MonthEndData(AppDbContext dbContext)
             .AsNoTracking()
             .Where(asset => asset.OwnerUserId == ownerUserId);
         var assets = await ownedAssets
-            .Select(asset => new MonthEndAsset(asset.Id, asset.Name, asset.CurrencyCode))
+            .Select(asset => new MonthEndAsset(asset.Id, asset.Name))
             .ToListAsync(cancellationToken);
         var valuations = await dbContext.AssetValuations
             .AsNoTracking()

@@ -32,7 +32,6 @@ test.describe('delete account', () => {
 
     const description = `Closing offset ${Date.now()}`
     await page.getByLabel('Account Description').fill(description)
-    await page.getByLabel('Currency').selectOption('AUD')
     await page.getByRole('button', { name: 'Add Account' }).click()
     await expect(page.getByRole('heading', { name: 'Account Details' })).toBeVisible()
 

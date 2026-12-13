@@ -17,7 +17,7 @@ public sealed class CsvImportParserTests
         const string csv = "Date,Description,Amount\r\n15/01/2025,\"Coffee, meeting\nwith team\",1234.50";
         var mapping = SignedAmountMapping();
 
-        var result = await ParseAsync(csv, "AUD", mapping);
+        var result = await ParseAsync(csv, mapping);
 
         var row = Assert.Single(result.Rows);
         Assert.Equal(new DateOnly(2025, 1, 15), row.TransactionDate);
@@ -38,7 +38,7 @@ public sealed class CsvImportParserTests
             IncomingAmountColumn: 2,
             OutgoingAmountColumn: 3);
 
-        var result = await ParseAsync(csv, "AUD", mapping);
+        var result = await ParseAsync(csv, mapping);
 
         Assert.Collection(
             result.Rows,
@@ -71,7 +71,7 @@ public sealed class CsvImportParserTests
         TransactionDirection expectedDirection)
     {
         var csv = $"Date,Description,Incoming,Outgoing\n2025-01-15,Market,{incoming},{outgoing}";
-        var result = await ParseAsync(csv, "AUD", SeparateAmountMapping());
+        var result = await ParseAsync(csv, SeparateAmountMapping());
 
         var row = Assert.Single(result.Rows);
         Assert.Equal(expectedAmount, row.Amount);
@@ -88,7 +88,7 @@ public sealed class CsvImportParserTests
     {
         var csv = $"Date,Description,Incoming,Outgoing\n2025-01-15,Market,{incoming},{outgoing}";
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", SeparateAmountMapping()));
+            () => ParseAsync(csv, SeparateAmountMapping()));
 
         Assert.Equal("InvalidAmount", exception.Code);
         Assert.Equal(2, exception.RowNumber);
@@ -99,7 +99,7 @@ public sealed class CsvImportParserTests
     {
         const string csv = "Date,Description,Incoming,Outgoing\n2025-01-01,Opening balance,,\n2025-01-15,Salary,2500.00,";
 
-        var result = await ParseAsync(csv, "AUD", SeparateAmountMapping());
+        var result = await ParseAsync(csv, SeparateAmountMapping());
 
         Assert.Collection(
             result.Rows,
@@ -125,7 +125,7 @@ public sealed class CsvImportParserTests
             IncomingDirectionValue: "CREDIT",
             OutgoingDirectionValue: "DEBIT");
 
-        var result = await ParseAsync(csv, "AUD", mapping);
+        var result = await ParseAsync(csv, mapping);
 
         Assert.Collection(
             result.Rows,
@@ -134,16 +134,16 @@ public sealed class CsvImportParserTests
     }
 
     [Fact]
-    public async Task UsesTheSelectedCurrencyRegistryConvention()
+    public async Task ReadsTheNumberFormatTheFileUses()
     {
         var mapping = SignedAmountMapping("yyyy-MM-dd");
         const string quotedCsv = "Date,Description,Amount\n2025-01-15,Market,\"1.234,56\"";
 
-        var result = await ParseAsync(quotedCsv, "EUR", mapping);
+        var result = await ParseAsync(quotedCsv, mapping);
 
         Assert.Equal(1234.56m, Assert.Single(result.Rows).Amount);
-        Assert.Equal("CLDR", result.CurrencyFormat.Reference);
-        Assert.False(string.IsNullOrWhiteSpace(result.CurrencyFormat.Version));
+        Assert.Equal("CLDR", result.AmountFormat.Reference);
+        Assert.False(string.IsNullOrWhiteSpace(result.AmountFormat.Version));
     }
 
     [Theory]
@@ -151,7 +151,7 @@ public sealed class CsvImportParserTests
     [InlineData("14-August-2026", "dd-MMMM-yyyy")]
     public async Task ReadsMonthNameDates(string date, string format)
     {
-        var result = await ParseAsync($"Date,Description,Amount\n{date},A,1.00", "AUD", SignedAmountMapping(format));
+        var result = await ParseAsync($"Date,Description,Amount\n{date},A,1.00", SignedAmountMapping(format));
 
         Assert.Equal(new DateOnly(2026, 8, 14), Assert.Single(result.Rows).TransactionDate);
     }
@@ -162,7 +162,7 @@ public sealed class CsvImportParserTests
     public async Task RefusesADateThatDoesNotMatchTheStoredFormat(string date, string format)
     {
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync($"Date,Description,Amount\n{date},A,1.00", "AUD", SignedAmountMapping(format)));
+            () => ParseAsync($"Date,Description,Amount\n{date},A,1.00", SignedAmountMapping(format)));
 
         Assert.Equal("InvalidDate", exception.Code);
         Assert.Equal(2, exception.RowNumber);
@@ -174,22 +174,10 @@ public sealed class CsvImportParserTests
     [InlineData("dd/MM/yyyy", "05/03/2024", 3, 5)]
     public async Task SavedDateFormatsReadAsBefore(string format, string date, int month, int day)
     {
-        var result = await ParseAsync($"Date,Description,Amount\n{date},A,1.00", "AUD", SignedAmountMapping(format));
+        var result = await ParseAsync($"Date,Description,Amount\n{date},A,1.00", SignedAmountMapping(format));
 
         Assert.Equal(new DateOnly(2024, month, day), Assert.Single(result.Rows).TransactionDate);
     }
-
-    [Fact]
-    public void EveryCurrencyReadsASharedValueAlikeInEachOfItsFormats() =>
-        Assert.All(Currency.All, currency =>
-        {
-            // The one value both formats could read differently needs three decimal places.
-            Assert.True(currency.MinorUnits <= 2);
-            Assert.All(CurrencyAmountFormatRegistry.GetFormats(currency.Code), format =>
-                Assert.Equal(
-                    new[] { ",", "." },
-                    new[] { format.DecimalSeparator, format.GroupSeparator }.Order(StringComparer.Ordinal)));
-        });
 
     [Theory]
     [InlineData("\"1.234,56\"", "\"-12,00\"", 1234.56, 12.00)]
@@ -204,7 +192,7 @@ public sealed class CsvImportParserTests
     {
         var csv = $"Date,Description,Amount\n2025-01-15,A,{first}\n2025-01-16,B,{second}";
 
-        var result = await ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd"));
+        var result = await ParseAsync(csv, SignedAmountMapping("yyyy-MM-dd"));
 
         Assert.Equal([expectedFirst, expectedSecond], result.Rows.Select(row => row.Amount));
     }
@@ -215,10 +203,10 @@ public sealed class CsvImportParserTests
         const string csv = "Date,Description,Amount,Balance\n2025-01-15,A,150,\"9,50\"";
         var mapping = SignedAmountMapping("yyyy-MM-dd") with { BalanceColumn = 3 };
 
-        var result = await ParseAsync(csv, "AUD", mapping);
+        var result = await ParseAsync(csv, mapping);
 
         Assert.Equal(9.50m, Assert.Single(result.Rows).Balance);
-        Assert.Equal("comma-decimal-dot-grouping", result.CurrencyFormat.Id);
+        Assert.Equal("comma-decimal-dot-grouping", result.AmountFormat.Id);
     }
 
     [Theory]
@@ -229,7 +217,7 @@ public sealed class CsvImportParserTests
         var csv = $"Date,Description,Amount\n2025-01-15,A,{first}\n2025-01-16,B,{second}";
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd")));
+            () => ParseAsync(csv, SignedAmountMapping("yyyy-MM-dd")));
 
         Assert.Equal("InvalidAmount", exception.Code);
         Assert.Equal(row, exception.RowNumber);
@@ -242,7 +230,7 @@ public sealed class CsvImportParserTests
         const string csv = "Date;Description;Amount\n2025-01-15;Market;12.00";
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd")));
+            () => ParseAsync(csv, SignedAmountMapping("yyyy-MM-dd")));
 
         Assert.Equal("InvalidMapping", exception.Code);
         Assert.DoesNotContain("Market", exception.Message, StringComparison.Ordinal);
@@ -256,7 +244,7 @@ public sealed class CsvImportParserTests
         var csv = $"Date,Description,Amount\n2025-01-15,Refund,{amount}";
         var mapping = SignedAmountMapping("yyyy-MM-dd") with { IncomingSign = incomingSign };
 
-        var result = await ParseAsync(csv, "AUD", mapping);
+        var result = await ParseAsync(csv, mapping);
 
         var row = Assert.Single(result.Rows);
         Assert.Equal(0m, row.Amount);
@@ -273,23 +261,27 @@ public sealed class CsvImportParserTests
             0, 1, "yyyy-MM-dd", ImportAmountMode.AmountWithDirection,
             AmountColumn: 2, DirectionColumn: 3,
             IncomingDirectionValue: "CREDIT", OutgoingDirectionValue: "DEBIT");
-        var result = await ParseAsync(csv, "AUD", mapping);
+        var result = await ParseAsync(csv, mapping);
         var row = Assert.Single(result.Rows);
         Assert.Equal(0m, row.Amount);
         Assert.Equal(direction, row.Direction);
     }
 
     [Fact]
-    public async Task RejectsAnAmountCurrencyThatConflictsWithTheAccount()
+    public async Task RefusesAnAmountHoldingACurrencyCodeOrSymbol()
     {
-        const string csv = "Date,Description,Amount\n2025-01-15,Market,USD 10.00";
+        foreach (var amount in new[] { "123.45 USD", "AUD 123.45", "$123.45" })
+        {
+            var csv = $"Date,Description,Amount\n2025-01-15,Market,{amount}";
 
-        var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd")));
+            var exception = await Assert.ThrowsAsync<ImportValidationException>(
+                () => ParseAsync(csv, SignedAmountMapping("yyyy-MM-dd")));
 
-        Assert.Equal("CurrencyMismatch", exception.Code);
-        Assert.Equal(2, exception.RowNumber);
-        Assert.DoesNotContain("USD", exception.Message, StringComparison.Ordinal);
+            Assert.Equal("InvalidAmount", exception.Code);
+            Assert.Equal(2, exception.RowNumber);
+            Assert.Equal("Amount", exception.Field);
+            Assert.DoesNotContain(amount, exception.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -307,7 +299,7 @@ public sealed class CsvImportParserTests
             OutgoingDirectionValue: "DEBIT");
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", mapping));
+            () => ParseAsync(csv, mapping));
 
         Assert.Equal("InvalidDirection", exception.Code);
         Assert.Equal(2, exception.RowNumber);
@@ -318,7 +310,7 @@ public sealed class CsvImportParserTests
     public async Task AcceptsUnlabelledNumericMerchantReferences()
     {
         const string csv = "Date,Description,Amount\n2025-01-15,Merchant 4029357700 AUS,9.50";
-        var result = await ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd"));
+        var result = await ParseAsync(csv, SignedAmountMapping("yyyy-MM-dd"));
         Assert.Equal("Merchant 4029357700 AUS", Assert.Single(result.Rows).Description);
     }
 
@@ -328,7 +320,7 @@ public sealed class CsvImportParserTests
         const string csv = "Date,Description,Amount\n2025-01-15,Account 1234567890,9.50";
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd")));
+            () => ParseAsync(csv, SignedAmountMapping("yyyy-MM-dd")));
 
         Assert.Equal("InvalidDescription", exception.Code);
         Assert.Equal(2, exception.RowNumber);
@@ -343,9 +335,9 @@ public sealed class CsvImportParserTests
         const string csv = "Date,Description,Amount\n2025-01-15,Market,1.00\n2025-01-16,Meal,2.00";
         var mapping = SignedAmountMapping("yyyy-MM-dd");
         var rowLimit = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", mapping, new ImportLimits(1024, 1, 5)));
+            () => ParseAsync(csv, mapping, new ImportLimits(1024, 1, 5)));
         var byteLimit = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", mapping, new ImportLimits(20, 10, 5)));
+            () => ParseAsync(csv, mapping, new ImportLimits(20, 10, 5)));
 
         Assert.Equal("RowLimitExceeded", rowLimit.Code);
         Assert.Equal("FileSizeLimitExceeded", byteLimit.Code);
@@ -357,7 +349,7 @@ public sealed class CsvImportParserTests
         const string quoted = "Date,Description,Amount,Balance\n2025-01-15,A,10.00,\"1,234.50\"\n2025-01-16,B,5.00,-20.25\n2025-01-17,C,5.00,";
         var mapping = SignedAmountMapping("yyyy-MM-dd") with { BalanceColumn = 3 };
 
-        var result = await ParseAsync(quoted, "AUD", mapping);
+        var result = await ParseAsync(quoted, mapping);
 
         Assert.Collection(
             result.Rows,
@@ -371,7 +363,7 @@ public sealed class CsvImportParserTests
     {
         const string csv = "Date,Description,Amount,Balance\n2025-01-15,A,10.00,99.00";
 
-        var result = await ParseAsync(csv, "AUD", SignedAmountMapping("yyyy-MM-dd"));
+        var result = await ParseAsync(csv, SignedAmountMapping("yyyy-MM-dd"));
 
         Assert.Null(Assert.Single(result.Rows).Balance);
     }
@@ -383,7 +375,7 @@ public sealed class CsvImportParserTests
         var mapping = SignedAmountMapping("yyyy-MM-dd") with { BalanceColumn = 3 };
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", mapping));
+            () => ParseAsync(csv, mapping));
 
         Assert.Equal("InvalidAmount", exception.Code);
         Assert.Equal(2, exception.RowNumber);
@@ -393,15 +385,15 @@ public sealed class CsvImportParserTests
     }
 
     [Fact]
-    public async Task RejectsBalanceCurrencyMismatch()
+    public async Task RejectsABalanceWithACurrencyCode()
     {
         const string csv = "Date,Description,Amount,Balance\n2025-01-15,A,10.00,USD 5.00";
         var mapping = SignedAmountMapping("yyyy-MM-dd") with { BalanceColumn = 3 };
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", mapping));
+            () => ParseAsync(csv, mapping));
 
-        Assert.Equal("CurrencyMismatch", exception.Code);
+        Assert.Equal("InvalidAmount", exception.Code);
         Assert.Equal("Balance", exception.Field);
         Assert.DoesNotContain("USD", exception.Message, StringComparison.Ordinal);
     }
@@ -415,7 +407,7 @@ public sealed class CsvImportParserTests
         var mapping = SignedAmountMapping("yyyy-MM-dd") with { BalanceColumn = 3 };
 
         var exception = await Assert.ThrowsAsync<ImportValidationException>(
-            () => ParseAsync(csv, "AUD", mapping));
+            () => ParseAsync(csv, mapping));
 
         Assert.Equal("InvalidAmount", exception.Code);
         Assert.Equal("Balance", exception.Field);
@@ -423,12 +415,10 @@ public sealed class CsvImportParserTests
 
     private Task<CsvImportResult> ParseAsync(
         string csv,
-        string currencyCode,
         ImportMapping mapping,
         ImportLimits? limits = null) =>
         parser.ParseAsync(
             new MemoryStream(Encoding.UTF8.GetBytes(csv)),
-            currencyCode,
             mapping,
             limits ?? new ImportLimits(1024 * 1024, 10_000, 5),
             2026,

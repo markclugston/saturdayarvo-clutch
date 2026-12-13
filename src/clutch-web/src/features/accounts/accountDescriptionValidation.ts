@@ -1,5 +1,5 @@
-// The browser copy of the account description rules (AccountDescriptionValidator on the server),
-// and the Add an Account form's currency rule. The server enforces them again.
+// The browser copy of the account description rules (AccountDescriptionValidator on the server).
+// The server enforces them again.
 import { containsFinancialIdentifier } from '@/lib/financialIdentifier'
 import { trimLikeServer } from '@/lib/serverText'
 
@@ -17,8 +17,4 @@ export function validateAccountDescription(description: string): string | undefi
   return containsFinancialIdentifier(description)
     ? 'Remove account and card numbers from the description'
     : undefined
-}
-
-export function validateCurrencyCode(currencyCode: string): string | undefined {
-  return currencyCode === '' ? 'Select a currency' : undefined
 }

@@ -6,7 +6,7 @@ import { useUnsavedChanges } from '@/components/unsaved-changes/UnsavedChangesPr
 import { AccountMortgageDetails } from '@/features/mortgages/AccountMortgageDetails'
 import { ApiError } from '@/lib/api/client'
 import { AccountDetailsForm } from './AccountDetailsForm'
-import { getAccount, getCurrencies } from './api'
+import { getAccount } from './api'
 import { AvailableBalancesList } from './AvailableBalancesList'
 import { TransactionsTable } from './TransactionsTable'
 
@@ -25,12 +25,8 @@ export function AccountDetails({ accountId, onBack, onDeleted, onImport }: Accou
     queryKey: ['account', accountId],
     queryFn: () => getAccount(accountId),
   })
-  const currenciesQuery = useQuery({
-    queryKey: ['currencies'],
-    queryFn: getCurrencies,
-  })
 
-  if (accountQuery.isPending || currenciesQuery.isPending) {
+  if (accountQuery.isPending) {
     return <p className="text-fg-secondary" role="status">Loading account…</p>
   }
 
@@ -38,17 +34,7 @@ export function AccountDetails({ accountId, onBack, onDeleted, onImport }: Accou
     return <ErrorMessage>{getErrorMessage(accountQuery.error)}</ErrorMessage>
   }
 
-  if (currenciesQuery.isError) {
-    return <ErrorMessage>{getErrorMessage(currenciesQuery.error)}</ErrorMessage>
-  }
-
   const account = accountQuery.data
-  const currency = currenciesQuery.data.find(
-    (supportedCurrency) => supportedCurrency.code === account.currencyCode,
-  )
-  if (!currency) {
-    return <ErrorMessage>This account has a currency that is not supported.</ErrorMessage>
-  }
 
   return (
     <section aria-labelledby="account-details-heading" className="space-y-4">
@@ -65,9 +51,6 @@ export function AccountDetails({ accountId, onBack, onDeleted, onImport }: Accou
           Account Details
         </PageHeading>
         <p className="mt-2 text-fg-secondary">
-          Currency: {currency.name} ({account.currencyCode})
-        </p>
-        <p className="mt-1 text-fg-secondary">
           Last successful import:{' '}
           {account.lastSuccessfulImportAtUtc
             ? new Intl.DateTimeFormat(undefined, {
@@ -77,15 +60,15 @@ export function AccountDetails({ accountId, onBack, onDeleted, onImport }: Accou
             : 'No successful imports'}
         </p>
       </div>
-      <AccountDetailsForm account={account} currency={currency} key={accountId} onDeleted={onDeleted} />
+      <AccountDetailsForm account={account} key={accountId} onDeleted={onDeleted} />
       <AccountMortgageDetails accountId={accountId} key={`mortgage-${accountId}`} />
       {/* Side by side only where the transactions keep enough room; the balances take a third. */}
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start" data-testid="account-lists-row">
         <div className="min-w-0 xl:flex-1">
-          <TransactionsTable accountId={accountId} currencyCode={account.currencyCode} />
+          <TransactionsTable accountId={accountId} />
         </div>
         <div className="min-w-0 xl:w-1/3 xl:shrink-0">
-          <AvailableBalancesList accountId={accountId} currencyCode={account.currencyCode} />
+          <AvailableBalancesList accountId={accountId} />
         </div>
       </div>
     </section>

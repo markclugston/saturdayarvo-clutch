@@ -37,3 +37,4 @@
 [x] support multiple accounts for income and expenses in assets.
 [] on the account transactions screen.  remove the "load more" button when scrolling the transactions list.  when we get to the bottom, automatically load more.
 [] add property valuations using https://propradar.com.au/developers#pricing
+[] The Entity Framework tools version '10.0.14' is older than that of the runtime '10.0.16'. Update the tools for the latest features and bug fixes.

@@ -60,9 +60,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
         builder.Entity<Asset>(entity =>
         {
-            entity.ToTable("Assets", table => table.HasCheckConstraint(
-                "CK_Assets_SupportedCurrency",
-                "[CurrencyCode] IN ('AUD', 'CAD', 'EUR', 'GBP', 'HKD', 'INR', 'JPY', 'NZD', 'SGD', 'USD')"));
+            entity.ToTable("Assets");
             entity.HasKey(asset => asset.Id);
             entity.Property(asset => asset.Id).ValueGeneratedNever();
             entity.Property(asset => asset.OwnerUserId)
@@ -77,9 +75,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .IsRequired();
             entity.Property(asset => asset.Description)
                 .HasMaxLength(Asset.MaximumDescriptionLength);
-            entity.Property(asset => asset.CurrencyCode)
-                .HasMaxLength(3)
-                .IsRequired();
             entity.Property(asset => asset.CreatedAtUtc)
                 .HasColumnType("datetimeoffset");
             // Not a foreign key, mirroring Accounts.ActiveImportId.
@@ -264,9 +259,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     "CK_Accounts_NonBlankDescription",
                     "LEN(LTRIM(RTRIM([Description]))) > 0");
                 table.HasCheckConstraint(
-                    "CK_Accounts_SupportedCurrency",
-                    "[CurrencyCode] IN ('AUD', 'CAD', 'EUR', 'GBP', 'HKD', 'INR', 'JPY', 'NZD', 'SGD', 'USD')");
-                table.HasCheckConstraint(
                     "CK_Accounts_MortgageDetailsAllOrNone",
                     "([MortgageOpeningBalance] IS NULL AND [MortgageDisbursalDate] IS NULL "
                     + "AND [MortgageDuration] IS NULL AND [MortgagePaymentFrequency] IS NULL) "
@@ -287,10 +279,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasDefaultValue(0);
             entity.Property(account => account.Description)
                 .HasMaxLength(AccountDescriptionValidator.MaximumLength)
-                .IsRequired();
-            entity.Property(account => account.CurrencyCode)
-                .HasMaxLength(3)
-                .IsUnicode(false)
                 .IsRequired();
             entity.Property(account => account.LastSuccessfulImportAtUtc)
                 .HasColumnType("datetimeoffset");

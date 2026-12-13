@@ -7,7 +7,8 @@ using Shared = Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
 namespace Clutch.API.Tests.Integration.Accounts;
 
-// specs/038-close-validation-gaps/contracts/validation-errors.md "Account description and currency".
+// specs/038-close-validation-gaps/contracts/validation-errors.md "Account description and currency"; the currency
+// field was removed by 072.
 [Collection(SqlServerCollection.Name)]
 public sealed class AccountDescriptionValidationTests(SqlServerFixture fixture)
 {
@@ -37,7 +38,7 @@ public sealed class AccountDescriptionValidationTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description, currencyCode = "AUD" });
+            new { description });
 
         await AssertDescriptionErrorAsync(response, message, description);
         Assert.Empty((await client.GetFromJsonAsync<List<AccountDto>>("/api/accounts"))!);
@@ -66,7 +67,7 @@ public sealed class AccountDescriptionValidationTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Create_names_the_description_and_the_currency_together()
+    public async Task A_currency_code_in_the_request_is_ignored()
     {
         using var client = await Shared.SignedInClientAsync(fixture.Factory);
 
@@ -74,12 +75,11 @@ public sealed class AccountDescriptionValidationTests(SqlServerFixture fixture)
             client,
             HttpMethod.Post,
             "/api/accounts",
-            new { description = " " });
+            new { description = "Travel", currencyCode = "XXX" });
 
-        var problem = await Shared.ProblemAsync(response);
-        Assert.Equal(["currencyCode", "description"], problem.Errors!.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal([Blank], problem.Errors["description"]);
-        Assert.Equal(["Select a supported currency."], problem.Errors["currencyCode"]);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.DoesNotContain(
+            "currency", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task AssertDescriptionErrorAsync(

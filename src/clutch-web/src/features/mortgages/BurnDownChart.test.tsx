@@ -423,7 +423,7 @@ describe('BurnDownChart with a schedule', () => {
 })
 
 describe('BurnDownChart with an Actual Balance', () => {
-  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account', currencyCode: 'AUD' }
+  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account' }
   const inputs = {
     openingBalanceCents: 50000000,
     disbursalDate: '2023-11-29',
@@ -456,7 +456,7 @@ describe('BurnDownChart with an Actual Balance', () => {
   }
 
   function setBalances(balances: PeriodBalances['balances']) {
-    server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: paymentsFor(balances) }
+    server.balances = { periodCount: 360, balances, payments: paymentsFor(balances) }
   }
 
   const svg = () => screen.getByRole('img')
@@ -642,7 +642,7 @@ describe('BurnDownChart with an Actual Balance', () => {
     async (count) => {
       const balances = Array.from({ length: count }, (_, index) => `${500000 - 200 * (index + 1)}.00`)
       // No payments, so nothing is forecast.
-      server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: balances.map(() => '0.00') }
+      server.balances = { periodCount: 360, balances, payments: balances.map(() => '0.00') }
       renderChart()
       await waitFor(() => expect(svg().querySelector('[data-part="interest-saved"]')).not.toBeNull())
       expect(seriesPath(svg(), 'forecast', 'line')).toBeNull()
@@ -841,7 +841,6 @@ describe('BurnDownChart with an Actual Balance', () => {
     const weekly = { ...inputs, duration: 1560, paymentFrequency: 'Weekly' as const }
     const longSchedule = calculateSchedule(weekly) ?? []
     server.balances = {
-      currencyCode: 'AUD',
       periodCount: 1560,
       balances: longSchedule.map((period) => (period.closingCents / 100 - 100).toFixed(2)),
       payments: [],
@@ -867,7 +866,7 @@ describe('BurnDownChart with an Actual Balance', () => {
 })
 
 describe('BurnDownChart hover label', () => {
-  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account', currencyCode: 'AUD' }
+  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account' }
   const inputs = {
     openingBalanceCents: 50000000,
     disbursalDate: '2023-11-29',
@@ -908,7 +907,7 @@ describe('BurnDownChart hover label', () => {
   }
 
   function setBalances(balances: PeriodBalances['balances']) {
-    server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: paymentsFor(balances) }
+    server.balances = { periodCount: 360, balances, payments: paymentsFor(balances) }
   }
 
   const svg = () => screen.getByRole('img')
@@ -1219,7 +1218,7 @@ describe('BurnDownChart hover label', () => {
 })
 
 describe('BurnDownChart with a Forecast Balance', () => {
-  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account', currencyCode: 'AUD' }
+  const account = { id: '11111111-1111-4111-8111-111111111111', description: 'Offset Account' }
   const inputs = {
     openingBalanceCents: 50000000,
     disbursalDate: '2023-11-29',
@@ -1272,7 +1271,7 @@ describe('BurnDownChart with a Forecast Balance', () => {
   }
 
   function setBalances(balances: PeriodBalances['balances']) {
-    server.balances = { currencyCode: 'AUD', periodCount: 360, balances, payments: paymentsFor(balances) }
+    server.balances = { periodCount: 360, balances, payments: paymentsFor(balances) }
   }
 
   const svg = () => screen.getByRole('img')
@@ -1390,7 +1389,6 @@ describe('BurnDownChart with a Forecast Balance', () => {
     // $500.00 below the Bank Schedule for ten years, still paying its repayment.
     const rows = schedule.slice(0, 120)
     server.balances = {
-      currencyCode: 'AUD',
       periodCount: 360,
       balances: rows.map((row) => ((row.closingCents - 50000) / 100).toFixed(2)),
       payments: rows.map((row) => (row.repaymentCents / 100).toFixed(2)),
@@ -1405,7 +1403,7 @@ describe('BurnDownChart with a Forecast Balance', () => {
   it('writes a dash for the interest saved, with no Forecast Payoff, when behind (043 FR-010)', async () => {
     // A payment of $100.00 barely reduces $470,000.00, so the forecast never reaches $0.
     server.balances = {
-      currencyCode: 'AUD', periodCount: 360, balances: ['470100.00', '470000.00'], payments: ['0.00', '100.00'],
+      periodCount: 360, balances: ['470100.00', '470000.00'], payments: ['0.00', '100.00'],
     }
     renderChart()
     await drawn()
@@ -1563,7 +1561,7 @@ describe('BurnDownChart with a Forecast Balance', () => {
     )
     for (let row = 3; row <= 49; row += 1) {
       hover(row)
-      expect(amounts()[1]).toBe(formatCurrencyAmount(forecast[row - 1] ?? '', 'AUD'))
+      expect(amounts()[1]).toBe(formatCurrencyAmount(forecast[row - 1] ?? ''))
     }
   })
 

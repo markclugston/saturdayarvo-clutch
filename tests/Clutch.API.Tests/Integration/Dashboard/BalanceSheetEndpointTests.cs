@@ -11,10 +11,8 @@ namespace Clutch.API.Tests.Integration.Dashboard;
 [Collection(SqlServerCollection.Name)]
 public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
 {
-    private sealed record Response(string Month, List<Sheet> Sheets);
-
     private sealed record Sheet(
-        string CurrencyCode,
+        string Month,
         Totals Latest,
         Totals? Prior,
         List<Line> Assets,
@@ -42,17 +40,15 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
 
     private static string Url(DateOnly asOf) => $"/api/balance-sheet?asOf={asOf:yyyy-MM-dd}";
 
-    private static async Task<Response> ReadAsync(HttpClient client) =>
-        (await client.GetFromJsonAsync<Response>(Url(Today)))!;
+    private static async Task<Sheet> ReadAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<Sheet>(Url(Today)))!;
 
     private static async Task<Guid> CreateAssetAsync(
         HttpClient client,
         string name,
-        string currencyCode,
         params (decimal Value, DateOnly Date)[] valuations) =>
         (await AssetTestSupport.CreateAsync(client, AssetTestSupport.Body(
             name: name,
-            currencyCode: currencyCode,
             valuations: valuations
                 .Select(item => AssetTestSupport.Valuation(item.Value, item.Date.ToString("yyyy-MM-dd")))
                 .ToArray()))).Id;
@@ -64,13 +60,11 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         using var client = await SignedInClientAsync(fixture.Factory);
         var loan = await CreateAccountAsync(client, "Home Loan Offset");
         await SeedTransactionAsync(fixture, loan, MonthsAgo(1), -872_416.32m);
-        var property = await CreateAssetAsync(client, "Property", "AUD", (2_574_842.80m, MonthsAgo(1)), (9m, MonthsAgo(0)));
+        var property = await CreateAssetAsync(client, "Property", (2_574_842.80m, MonthsAgo(1)), (9m, MonthsAgo(0)));
 
-        var body = await ReadAsync(client);
+        var sheet = await ReadAsync(client);
 
-        Assert.Equal(MonthsAgo(1).ToString("yyyy-MM"), body.Month);
-        var sheet = Assert.Single(body.Sheets);
-        Assert.Equal("AUD", sheet.CurrencyCode);
+        Assert.Equal(MonthsAgo(1).ToString("yyyy-MM"), sheet.Month);
         Assert.Equal(
             [new Line("asset", property, "Property", "2574842.80"), new Line("savings", null, "Savings", "0.00")],
             sheet.Assets);
@@ -86,11 +80,11 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         using var other = await SignedInClientAsync(fixture.Factory);
         var foreign = await CreateAccountAsync(other, "Theirs");
         await SeedTransactionAsync(fixture, foreign, MonthsAgo(1), -999m);
-        var foreignAsset = await CreateAssetAsync(other, "Their Asset", "AUD", (999m, MonthsAgo(1)));
+        var foreignAsset = await CreateAssetAsync(other, "Their Asset", (999m, MonthsAgo(1)));
         var own = await CreateAccountAsync(client, "Mine");
         await SeedTransactionAsync(fixture, own, MonthsAgo(1), 5m);
 
-        var sheet = Assert.Single((await ReadAsync(client)).Sheets);
+        var sheet = await ReadAsync(client);
 
         Assert.Equal([new Line("savings", null, "Savings", "5.00")], sheet.Assets);
         Assert.Empty(sheet.Liabilities);
@@ -101,13 +95,13 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task With_no_data_one_empty_aud_sheet_is_returned()
+    public async Task With_no_data_a_zeroed_sheet_is_returned()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
 
-        var sheet = Assert.Single((await ReadAsync(client)).Sheets);
+        var sheet = await ReadAsync(client);
 
-        Assert.Equal("AUD", sheet.CurrencyCode);
+        Assert.Equal(MonthsAgo(1).ToString("yyyy-MM"), sheet.Month);
         Assert.Equal("0.00", sheet.Latest.NetPosition);
         Assert.Null(sheet.Prior);
         Assert.Empty(sheet.Assets);
@@ -120,14 +114,13 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
     public async Task The_response_carries_only_the_contract_fields()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
-        await CreateAssetAsync(client, "Property", "AUD", (1m, MonthsAgo(2)));
+        await CreateAssetAsync(client, "Property", (1m, MonthsAgo(2)));
 
         using var body = JsonDocument.Parse(await client.GetStringAsync(Url(Today)));
 
-        Assert.Equal(["month", "sheets"], body.RootElement.EnumerateObject().Select(property => property.Name));
-        var sheet = Assert.Single(body.RootElement.GetProperty("sheets").EnumerateArray());
+        var sheet = body.RootElement;
         Assert.Equal(
-            ["currencyCode", "latest", "prior", "assets", "liabilities", "trend"],
+            ["month", "latest", "prior", "assets", "liabilities", "trend"],
             sheet.EnumerateObject().Select(property => property.Name));
         Assert.Equal(
             ["month", "totalAssets", "totalLiabilities", "netPosition"],
@@ -153,7 +146,7 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         var own = await CreateAccountAsync(client, "Mine");
         await SeedTransactionAsync(fixture, own, MonthsAgo(1), 5m);
 
-        var sheet = Assert.Single((await ReadAsync(client)).Sheets);
+        var sheet = await ReadAsync(client);
 
         Assert.Equal("5.00", sheet.Trend[^1].TotalAssets);
         Assert.Equal("0.00", sheet.Trend[^1].TotalLiabilities);
@@ -180,25 +173,22 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Each_sheets_latest_and_prior_are_the_month_end_totals_to_the_cent()
+    public async Task Latest_and_prior_are_the_month_end_totals_to_the_cent()
     {
         using var client = await SignedInClientAsync(fixture.Factory);
         var loan = await CreateAccountAsync(client, "Loan");
         var everyday = await CreateAccountAsync(client, "Everyday");
-        var yen = await CreateAccountAsync(client, "Yen", "JPY");
+        var second = await CreateAccountAsync(client, "Second");
         await SeedTransactionAsync(fixture, loan, MonthsAgo(2), -500.37m);
         await SeedTransactionAsync(fixture, loan, MonthsAgo(1), -613.10m);
         await SeedTransactionAsync(fixture, everyday, MonthsAgo(2), 20.15m);
-        await SeedTransactionAsync(fixture, yen, MonthsAgo(1), 5000m);
-        await CreateAssetAsync(client, "Property", "AUD", (1000.99m, MonthsAgo(2)), (1200.01m, MonthsAgo(1)));
+        await SeedTransactionAsync(fixture, second, MonthsAgo(1), 5000m);
+        await CreateAssetAsync(client, "Property", (1000.99m, MonthsAgo(2)), (1200.01m, MonthsAgo(1)));
 
-        var sheets = (await ReadAsync(client)).Sheets;
+        var sheet = await ReadAsync(client);
 
-        Assert.Equal(["AUD", "JPY"], sheets.Select(sheet => sheet.CurrencyCode));
-        var aud = sheets[0];
-        Assert.Equal(new Totals(MonthsAgo(1).ToString("yyyy-MM"), "1220.16", "613.10", "607.06"), aud.Latest);
-        Assert.Equal(new Totals(MonthsAgo(2).ToString("yyyy-MM"), "1021.14", "500.37", "520.77"), aud.Prior);
-        Assert.Equal(new Totals(MonthsAgo(1).ToString("yyyy-MM"), "5000", "0", "5000"), sheets[1].Latest);
+        Assert.Equal(new Totals(MonthsAgo(1).ToString("yyyy-MM"), "6220.16", "613.10", "5607.06"), sheet.Latest);
+        Assert.Equal(new Totals(MonthsAgo(2).ToString("yyyy-MM"), "1021.14", "500.37", "520.77"), sheet.Prior);
     }
 
     [Fact]
@@ -210,9 +200,9 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
         var everyday = await CreateAccountAsync(client, "Everyday");
         await SeedTransactionAsync(fixture, card, MonthsAgo(1), -0.07m);
         await SeedTransactionAsync(fixture, everyday, MonthsAgo(3), 1234.56m);
-        await CreateAssetAsync(client, "Property", "AUD", (100000.10m, MonthsAgo(2)));
+        await CreateAssetAsync(client, "Property", (100000.10m, MonthsAgo(2)));
 
-        var sheet = Assert.Single((await ReadAsync(client)).Sheets);
+        var sheet = await ReadAsync(client);
 
         Assert.Equal(sheet.Latest.TotalAssets, sheet.Assets.Sum(line => decimal.Parse(line.Amount)).ToString("F2"));
         Assert.Equal(sheet.Latest.TotalLiabilities, sheet.Liabilities.Sum(line => decimal.Parse(line.Amount)).ToString("F2"));
@@ -257,7 +247,7 @@ public sealed class BalanceSheetEndpointTests(SqlServerFixture fixture)
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         }
 
-        var sheet = Assert.Single((await ReadAsync(client)).Sheets);
+        var sheet = await ReadAsync(client);
 
         if (counted)
         {

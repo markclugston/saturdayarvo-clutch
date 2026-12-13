@@ -16,60 +16,43 @@ const otherAccountId = '550e8400-e29b-41d4-a716-446655440012'
 const reviewId = '550e8400-e29b-41d4-a716-446655440099'
 const longName = 'Household savings and everyday spending account for the whole family including holidays'
 const accounts = [
-  { id: accountId, description: longName, currencyCode: 'AUD', lastSuccessfulImportAtUtc: null },
-  { id: otherAccountId, description: 'Everyday', currencyCode: 'AUD', lastSuccessfulImportAtUtc: null },
+  { id: accountId, description: longName, lastSuccessfulImportAtUtc: null },
+  { id: otherAccountId, description: 'Everyday', lastSuccessfulImportAtUtc: null },
 ]
-const currency = {
-  code: 'AUD',
-  minorUnits: 2,
-  name: 'Australian Dollar',
-  amountFormats: [{
-    id: 'dot-decimal-comma-grouping',
-    decimalSeparator: '.',
-    groupSeparator: ',',
-    reference: 'CLDR',
-    version: '44.0',
-  }],
-}
-// 029: Assets in two currencies, with long text that must truncate.
-const usd = { ...currency, code: 'USD', name: 'US Dollar' }
 const assetId = '550e8400-e29b-41d4-a716-446655440301'
 const assetEditId = '550e8400-e29b-41d4-a716-446655440302'
 const longAssetName = 'Family home on the corner block with the granny flat and the workshop'
 // 050: the calculated Savings row leads the list.
 const savingsRow = {
-  id: null, isSystem: true, name: 'Savings', description: null, currencyCode: 'AUD',
+  id: null, isSystem: true, name: 'Savings', description: null,
   latestValuation: { value: 3500, valuationDate: '2026-04-01' },
 }
 // With no accounts and no assets, the list is the one empty Savings row.
 const savingsOnlyList = {
   assets: [{ ...savingsRow, latestValuation: { value: 0, valuationDate: null } }],
-  totals: [{ currencyCode: 'AUD', totalValue: '0.00' }],
+  totalValue: '0.00',
 }
 const assetList = {
   assets: [
     savingsRow,
     {
-      id: assetId, isSystem: false, name: longAssetName, currencyCode: 'AUD',
+      id: assetId, isSystem: false, name: longAssetName,
       description: 'Valued by a local agent after the renovation of the kitchen, bathroom and rear deck',
       latestValuation: { value: 999999999999.99, valuationDate: '2026-01-01' },
     },
     {
-      id: '550e8400-e29b-41d4-a716-446655440303', isSystem: false, name: 'Car', description: null, currencyCode: 'AUD',
+      id: '550e8400-e29b-41d4-a716-446655440303', isSystem: false, name: 'Car', description: null,
       latestValuation: { value: 18500, valuationDate: '2025-06-30' },
     },
     {
-      id: '550e8400-e29b-41d4-a716-446655440304', isSystem: false, name: 'Shares', description: 'Brokerage account', currencyCode: 'USD',
+      id: '550e8400-e29b-41d4-a716-446655440304', isSystem: false, name: 'Shares', description: 'Brokerage account',
       latestValuation: { value: 2000, valuationDate: '2026-03-01' },
     },
   ],
-  totals: [
-    { currencyCode: 'AUD', totalValue: '1000000021999.99' },
-    { currencyCode: 'USD', totalValue: '2000.00' },
-  ],
+  totalValue: '1000000023999.99',
 }
 const assetDetail = {
-  id: assetId, name: longAssetName, description: 'Brick and tile', currencyCode: 'AUD',
+  id: assetId, name: longAssetName, description: 'Brick and tile',
   valuations: [
     { id: '550e8400-e29b-41d4-a716-446655440311', value: 850000, valuationDate: '2026-01-01' },
     { id: '550e8400-e29b-41d4-a716-446655440312', value: 790000.5, valuationDate: '2025-01-01' },
@@ -112,7 +95,7 @@ const longAssetList = {
     ...assetList.assets,
     ...Array.from({ length: 40 }, (_, index) => ({
       id: `550e8400-e29b-41d4-a716-4466554405${String(index).padStart(2, '0')}`,
-      isSystem: false, name: `Holding ${index + 1}`, description: 'Brokerage account', currencyCode: 'AUD',
+      isSystem: false, name: `Holding ${index + 1}`, description: 'Brokerage account',
       latestValuation: { value: 1000 + index, valuationDate: '2026-02-01' },
     })),
   ],
@@ -125,7 +108,6 @@ const categoryNodes = [
 const importReview = {
   id: reviewId,
   accountId,
-  currencyCode: 'AUD',
   rowCount: 3,
   importRowCount: 2,
   duplicateConfirmationRequired: true,
@@ -190,7 +172,6 @@ const mortgageFixture = (index: number) => ({
 })
 // 024: 360 balances following the schedule with a wave on top; every 50th is blank and the last is below $0.
 const actualBalancesFixture = () => ({
-  currencyCode: 'AUD',
   periodCount: 360,
   balances: Array.from({ length: 360 }, (_, index) => {
     const period = index + 1
@@ -201,7 +182,6 @@ const actualBalancesFixture = () => ({
 // 027, 042: 120 balances falling $2,000 a month and payments of $2,725.00, so with interest at 6% the forecast
 // starts at row 121, is $0.00 at row 250 and blank after.
 const forecastBalancesFixture = () => ({
-  currencyCode: 'AUD',
   periodCount: 360,
   balances: Array.from({ length: 120 }, (_, index) => (500000 - (index + 1) * 2000).toFixed(2)),
   payments: Array.from({ length: 120 }, () => '2725.00'),
@@ -209,7 +189,6 @@ const forecastBalancesFixture = () => ({
 // 043: 120 balances falling $100 a month with payments of $2,500.00, just above the interest at 6%, so the forecast
 // is still owing at the last row, 1 Jan 2030.
 const behindBalancesFixture = () => ({
-  currencyCode: 'AUD',
   periodCount: 360,
   balances: Array.from({ length: 120 }, (_, index) => (500000 - (index + 1) * 100).toFixed(2)),
   payments: Array.from({ length: 120 }, () => '2500.00'),
@@ -233,33 +212,26 @@ const emptyDetails = () => ({
 
 // 044: 30 months for the Dashboard chart, rising and falling, so it scrolls.
 const cashDelta = {
-  charts: [{
-    currencyCode: 'AUD',
-    months: Array.from({ length: 30 }, (_, index) => ({
+  months: Array.from({ length: 30 }, (_, index) => ({
       month: `${2022 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
       // Above, below and at zero, for the balance line (046).
       total: index % 10 === 9 ? '0.00' : `${index % 7 === 3 ? '-' : ''}${(index % 6 + 1) * 4000}.00`,
       delta: index % 5 === 4 ? '0.00' : `${index % 3 === 1 ? '-' : ''}${(index % 4 + 1) * 1250}.00`,
     })),
-  }],
 }
 
 // Large amounts.
 const largeCashDelta = {
-  charts: [{
-    currencyCode: 'AUD',
-    months: cashDelta.charts[0]!.months.map((month, index) => ({
+  months: cashDelta.months.map((month, index) => ({
       ...month,
       total: index % 3 === 0 ? '-1250000.00' : '98765432.10',
       delta: index % 2 === 0 ? '100000.00' : '-1250000.00',    })),
-  }],
 }
 
 // 058: an asset with 14 months of running net position (above, below and at zero), and one with no valuation or transaction.
 const propertiesAssets = [
   {
     name: 'Rental Unit',
-    currencyCode: 'AUD',
     latestValuation: { value: '420000.00', valuationDate: '2026-09-01' },
     debt: '-123456.78',
     months: Array.from({ length: 14 }, (_, index) => ({
@@ -269,7 +241,7 @@ const propertiesAssets = [
       expense: index % 4 === 0 ? '0.00' : '800.00',
     })),
   },
-  { name: 'Spare Room', currencyCode: 'AUD', latestValuation: null, months: [], debt: '0.00' },
+  { name: 'Spare Room', latestValuation: null, months: [], debt: '0.00' },
 ]
 
 // 064: the Balance Sheet, with its lines, trend and allocation.
@@ -284,14 +256,11 @@ const balanceTrend = Array.from({ length: 13 }, (_, index) => {
 })
 const balanceSheetOf = (assets: unknown[], liabilities: unknown[]) => ({
   month: '2026-11',
-  sheets: [{
-    currencyCode: 'AUD',
-    latest: { month: '2026-11', totalAssets: '3774354.94', totalLiabilities: '1257499.19', netPosition: '2516855.75' },
-    prior: { month: '2026-10', totalAssets: '3779617.61', totalLiabilities: '1314061.59', netPosition: '2465556.02' },
-    assets,
-    liabilities,
-    trend: balanceTrend,
-  }],
+  latest: { month: '2026-11', totalAssets: '3774354.94', totalLiabilities: '1257499.19', netPosition: '2516855.75' },
+  prior: { month: '2026-10', totalAssets: '3779617.61', totalLiabilities: '1314061.59', netPosition: '2465556.02' },
+  assets,
+  liabilities,
+  trend: balanceTrend,
 })
 /** A stable asset or account id for a fixture line. */
 const lineId = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
@@ -316,10 +285,9 @@ const longBalanceSheet = balanceSheetOf(
 )
 const emptyBalanceSheet = {
   ...balanceSheetOf([], []),
-  sheets: [{ ...balanceSheetOf([], []).sheets[0]!,
-    latest: { month: '2026-11', totalAssets: '0.00', totalLiabilities: '0.00', netPosition: '0.00' },
-    prior: null,
-    trend: balanceTrend.map((point) => ({ ...point, totalAssets: null, totalLiabilities: null, netPosition: null })) }],
+  latest: { month: '2026-11', totalAssets: '0.00', totalLiabilities: '0.00', netPosition: '0.00' },
+  prior: null,
+  trend: balanceTrend.map((point) => ({ ...point, totalAssets: null, totalLiabilities: null, netPosition: null })),
 }
 
 // 071: the Budget page. Long lists give Food 60 subcategories and 60 other top-level categories.
@@ -535,12 +503,12 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.behind) return route.fulfill({ json: behindBalancesFixture() })
       return route.fulfill({ json: mock.forecast ? forecastBalancesFixture() : actualBalancesFixture() })
     }
-    if (path === '/api/accounts') return route.fulfill({ json: accounts })
+    if (path === '/api/accounts') return route.fulfill({ json: mock.dashboard === 'empty' ? [] : accounts })
     if (path === '/api/dashboard/cash-at-bank-delta') {
       if (mock.dashboard === 'hang') return new Promise<void>(() => {})
       if (mock.dashboard === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
       if (mock.dashboard === 'large') return route.fulfill({ json: largeCashDelta })
-      if (mock.dashboard === 'empty') return route.fulfill({ json: { charts: [] } })
+      if (mock.dashboard === 'empty') return route.fulfill({ json: { months: [] } })
       return route.fulfill({ json: cashDelta })
     }
     if (path === '/api/dashboard/properties') {
@@ -554,7 +522,6 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.balanceSheet === 'empty') return route.fulfill({ json: emptyBalanceSheet })
       return route.fulfill({ json: mock.longLists ? longBalanceSheet : balanceSheet })
     }
-    if (path === '/api/currencies') return route.fulfill({ json: [currency, usd] })
     if (path === `/api/accounts/${accountId}`) return route.fulfill({ json: accounts[0] })
     if (path === `/api/accounts/${accountId}/transactions`) {
       if (search.has('cursor')) return route.fulfill({ json: { items: laterTransactions, nextCursor: null } })
@@ -771,7 +738,6 @@ async function openRateDialog(page: Page) {
 async function openAssets(page: Page) {
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Assets' }).click()
   await page.mouse.move(600, 400)
-  await expect(page.getByRole('row', { name: /^Total USD/ })).toBeVisible()
 }
 
 async function openAsset(page: Page) {
@@ -813,7 +779,7 @@ const pinnedLists = [
   {
     name: 'assets',
     open: openAssets,
-    table: (page: Page) => page.getByRole('table', { name: 'Your assets with their latest valuations and totals by currency' }),
+    table: (page: Page) => page.getByRole('table', { name: 'Your assets with their latest valuations and total' }),
     buttonsPerRow: 2,
     deletes: true,
     wide: true,
@@ -1399,7 +1365,6 @@ const states: StateDef[] = [
     name: 'accounts-create-errors', mock: signedIn,
     reach: async (page, mock) => {
       await page.getByLabel('Account Description').fill('Savings')
-      await page.getByLabel('Currency').selectOption('AUD')
       mock.failWrites = true
       await page.getByRole('button', { name: 'Add Account' }).click()
       await expect(page.getByRole('alert')).toBeVisible()
@@ -1582,7 +1547,7 @@ const states: StateDef[] = [
       await openImportReview(page)
       await expect(page.getByText('Possible Duplicate', { exact: true })).toBeVisible()
       await expect(page.getByRole('row', { name: /Fuel AUTH HOLD.*Will Not Be Imported/ })).toBeVisible()
-      await expect(page.getByText('2 transactions will be imported into this account in AUD.')).toBeVisible()
+      await expect(page.getByText('2 transactions will be imported into this account.')).toBeVisible()
       await expect(page.getByRole('checkbox')).toBeVisible()
     },
   },
@@ -1804,7 +1769,7 @@ const states: StateDef[] = [
     reach: async (page) => {
       await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Assets' }).click()
       await page.mouse.move(600, 400)
-      await expect(page.getByRole('row', { name: /^Total AUD/ })).toBeVisible()
+      await expect(page.getByRole('row', { name: /^Total / })).toBeVisible()
     },
   },
   {
@@ -2060,6 +2025,10 @@ async function settle(page: Page) {
   await page.evaluate(() => new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   }))
+  // A dialog still fading in would be judged at part opacity, so wait for every animation that ends.
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((animation) => animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity)
+    .map((animation) => animation.finished.then(() => undefined, () => undefined))).then(() => undefined))
   await page.waitForTimeout(50)
 }
 
@@ -3105,7 +3074,7 @@ for (const theme of ['Light', 'Dark'] as const) {
     await mockApi(page, { theme, longLists: true })
     await gotoAccounts(page)
     await list.open(page)
-    const total = page.getByRole('row', { name: /^Total AUD/ })
+    const total = page.getByRole('row', { name: /^Total / })
     const { start, end } = await pinnedRange(page, list)
 
     for (const position of [0, start, Math.round((start + end) / 2), end - 200]) {
@@ -3915,7 +3884,7 @@ for (const theme of ['Light', 'Dark'] as const) {
     await openAssets(page)
     await page.setViewportSize({ width, height: 900 })
     await expectTheme(page, theme)
-    await expect(page.getByRole('row', { name: /^Total AUD/ })).toBeAttached()
+    await expect(page.getByRole('row', { name: /^Total / })).toBeAttached()
     await settle(page)
   }
   const measure = (name: Locator) => name.evaluate((element) => ({

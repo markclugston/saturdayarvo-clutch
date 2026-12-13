@@ -5,38 +5,20 @@ const maximumCellLength = 4096
 
 export type AmountSeparators = { decimalSeparator: string; groupSeparator: string }
 
-export type AmountCurrency = {
-  currency: { code: string; minorUnits: number }
-  /** Every supported currency, as a code beside an amount must be the account's. */
-  currencyCodes: string[]
-}
+/** The number formats a file may use (CLDR 44.0), as the server's AmountFormats lists them. */
+export const amountFormats: readonly AmountSeparators[] = [
+  { decimalSeparator: '.', groupSeparator: ',' },
+  { decimalSeparator: ',', groupSeparator: '.' },
+]
+
+const decimalPlaces = 2
 
 export type ReadAmount = { isNegative: boolean; isZero: boolean }
 
-/**
- * The value without the account's currency code, which may stand beside the amount, apart from it.
- * Null when it names another currency.
- */
-export function withoutCurrencyCode(
-  text: string,
-  { currency, currencyCodes }: AmountCurrency,
-): string | null {
-  const tokens = text.split(/[ \t]/).filter((token) => token !== '')
-  const codes = tokens.filter((token) => currencyCodes.includes(token))
-  if (codes.length === 0) {
-    return text
-  }
-
-  return codes.length === 1 && codes[0] === currency.code
-    ? tokens.filter((token) => token !== currency.code).join(' ')
-    : null
-}
-
-/** Null when the format cannot read the value, from which the currency code has been removed. */
+/** Null when the format cannot read the value. */
 export function readAmount(
   value: string,
   { decimalSeparator, groupSeparator }: AmountSeparators,
-  minorUnits: number,
 ): ReadAmount | null {
   const isNegative = value.startsWith('-')
   const unsigned = isNegative || value.startsWith('+') ? value.slice(1) : value
@@ -45,7 +27,7 @@ export function readAmount(
   if (pieces.length > 2
     || whole === ''
     || (fraction !== undefined
-      && (fraction === '' || fraction.length > minorUnits || !/^[0-9]+$/.test(fraction)))) {
+      && (fraction === '' || fraction.length > decimalPlaces || !/^[0-9]+$/.test(fraction)))) {
     return null
   }
 
@@ -74,32 +56,23 @@ export type AmountValue = {
   column: AmountColumnField
 }
 
-export type NumberDetection<Format> =
-  | { kind: 'determined'; format: Format }
+export type NumberDetection =
+  | { kind: 'determined'; format: AmountSeparators }
   | { kind: 'unreadable'; rowNumber: number; column: AmountColumnField }
 
 /**
  * The first format that reads every value, given row by row with amounts before the balance.
- * Empty values, and values naming another currency, are refused or accepted by other rules.
+ * Empty values are accepted or refused by other rules.
  */
-export function detectNumberFormat<Format extends AmountSeparators>(
-  values: Iterable<AmountValue>,
-  formats: readonly Format[],
-  rules: AmountCurrency,
-): NumberDetection<Format> {
-  let candidates = formats
+export function detectNumberFormat(values: Iterable<AmountValue>): NumberDetection {
+  let candidates = amountFormats
   for (const { value, rowNumber, column } of values) {
     if (value === '') {
       continue
     }
 
-    const amount = value.length > maximumCellLength ? '' : withoutCurrencyCode(value, rules)
-    if (amount === null) {
-      continue
-    }
-
-    candidates = candidates.filter((format) =>
-      readAmount(amount, format, rules.currency.minorUnits) !== null)
+    const amount = value.length > maximumCellLength ? '' : value
+    candidates = candidates.filter((format) => readAmount(amount, format) !== null)
     if (candidates.length === 0) {
       return { kind: 'unreadable', rowNumber, column }
     }

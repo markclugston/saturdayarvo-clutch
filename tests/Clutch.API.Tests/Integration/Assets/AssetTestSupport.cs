@@ -27,27 +27,22 @@ internal static class AssetTestSupport
         bool IsSystem,
         string Name,
         string? Description,
-        string CurrencyCode,
         LatestDto LatestValuation);
 
-    public sealed record FullListDto(List<RowDto> Assets, List<TotalDto> Totals);
+    public sealed record FullListDto(List<RowDto> Assets, string TotalValue);
 
     public sealed record ListItemDto(
         Guid Id,
         string Name,
         string? Description,
-        string CurrencyCode,
         LatestDto LatestValuation);
 
-    public sealed record TotalDto(string CurrencyCode, string TotalValue);
-
-    public sealed record ListDto(List<ListItemDto> Assets, List<TotalDto> Totals);
+    public sealed record ListDto(List<ListItemDto> Assets, string TotalValue);
 
     public sealed record DetailDto(
         Guid Id,
         string Name,
         string? Description,
-        string CurrencyCode,
         List<ValuationDto> Valuations,
         List<IncomeDto> IncomeAccounts,
         List<ExpenseDto> ExpenseAccounts);
@@ -113,14 +108,12 @@ internal static class AssetTestSupport
     public static object Body(
         string? name = "House",
         string? description = null,
-        string? currencyCode = "AUD",
         object[]? valuations = null,
         Guid? editId = null) =>
         new Dictionary<string, object?>
         {
             ["name"] = name,
             ["description"] = description,
-            ["currencyCode"] = currencyCode,
             ["valuations"] = valuations ?? [Valuation(100m)],
             ["editId"] = editId,
         };
@@ -140,7 +133,6 @@ internal static class AssetTestSupport
         new Dictionary<string, object?>
         {
             ["name"] = asset.Name,
-            ["currencyCode"] = asset.CurrencyCode,
             ["valuations"] = asset.Valuations.Select(Valuation).ToArray(),
             ["editId"] = editId,
             ["incomeAccounts"] = income ?? [],
@@ -176,7 +168,7 @@ internal static class AssetTestSupport
         return (await response.Content.ReadFromJsonAsync<DetailDto>())!;
     }
 
-    // The stored assets only; Savings rows are left out. Totals are as sent.
+    // The stored assets only; the Savings row is left out. The total is as sent.
     public static async Task<ListDto> ListAsync(HttpClient client)
     {
         var list = await FullListAsync(client);
@@ -184,9 +176,9 @@ internal static class AssetTestSupport
             list.Assets
                 .Where(row => !row.IsSystem)
                 .Select(row => new ListItemDto(
-                    row.Id!.Value, row.Name, row.Description, row.CurrencyCode, row.LatestValuation))
+                    row.Id!.Value, row.Name, row.Description, row.LatestValuation))
                 .ToList(),
-            list.Totals);
+            list.TotalValue);
     }
 
     public static async Task<FullListDto> FullListAsync(HttpClient client)

@@ -19,7 +19,6 @@ public sealed record ExpenseAccountCandidate(string? AccountId, IReadOnlyList<st
 public sealed record AssetCandidate(
     string? Name,
     string? Description,
-    string? CurrencyCode,
     IReadOnlyList<ValuationCandidate> Valuations,
     CashFlowRulesCandidate? CashFlowRules = null);
 
@@ -36,7 +35,6 @@ public sealed record ValidExpenseAccount(Guid AccountId, IReadOnlyList<string> D
 public sealed record ValidAsset(
     string Name,
     string? Description,
-    Currency Currency,
     IReadOnlyList<ValidValuation> Valuations,
     ValidCashFlowRules? CashFlowRules = null);
 
@@ -61,20 +59,12 @@ public static class AssetValidator
     private const string IncomeAccountMessage = "Add a description: this account is also an income account";
     private const string RepeatedAccountMessage = "This account is already in the list";
 
-    // The most decimal places any value may have; the column is decimal(18,2).
-    private const int MaximumMinorUnits = 2;
-
     public static AssetValidationResult Validate(AssetCandidate candidate, TimeProvider timeProvider)
     {
         var errors = new Dictionary<string, string>(StringComparer.Ordinal);
         var name = ValidateName(candidate.Name, errors);
         var description = ValidateDescription(candidate.Description, errors);
-        if (!Currency.TryGet(candidate.CurrencyCode, out var currency))
-        {
-            errors["currencyCode"] = "Select a currency";
-        }
-
-        var valuations = ValidateValuations(candidate.Valuations, currency, timeProvider, errors);
+        var valuations = ValidateValuations(candidate.Valuations, timeProvider, errors);
 
         var rules = candidate.CashFlowRules is { } rulesCandidate
             ? ValidateCashFlowRules(rulesCandidate, errors)
@@ -82,7 +72,7 @@ public static class AssetValidator
 
         return errors.Count > 0
             ? new AssetValidationResult(errors, null)
-            : new AssetValidationResult(errors, new ValidAsset(name!, description, currency!, valuations, rules));
+            : new AssetValidationResult(errors, new ValidAsset(name!, description, valuations, rules));
     }
 
     private static string? ValidateName(string? value, Dictionary<string, string> errors)
@@ -284,7 +274,6 @@ public static class AssetValidator
 
     private static List<ValidValuation> ValidateValuations(
         IReadOnlyList<ValuationCandidate> candidates,
-        Currency? currency,
         TimeProvider timeProvider,
         Dictionary<string, string> errors)
     {
@@ -323,7 +312,7 @@ public static class AssetValidator
                 }
             }
 
-            var value = ValidateValue(candidate.Value, currency, $"{prefix}.value", errors);
+            var value = ValidateValue(candidate.Value, $"{prefix}.value", errors);
 
             var date = dates[index];
             var dateKey = $"{prefix}.valuationDate";
@@ -351,7 +340,6 @@ public static class AssetValidator
 
     private static decimal? ValidateValue(
         decimal? value,
-        Currency? currency,
         string key,
         Dictionary<string, string> errors)
     {
@@ -373,12 +361,9 @@ public static class AssetValidator
             return null;
         }
 
-        var minorUnits = currency?.MinorUnits ?? MaximumMinorUnits;
-        if (value != decimal.Round(value.Value, minorUnits))
+        if (!AmountPrecision.IsValid(value.Value))
         {
-            errors[key] = minorUnits == 0
-                ? $"{currency!.Code} values have no decimal places"
-                : $"Enter at most {minorUnits} decimal places";
+            errors[key] = AmountPrecision.Message;
             return null;
         }
 

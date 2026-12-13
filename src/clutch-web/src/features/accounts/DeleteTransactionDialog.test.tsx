@@ -35,7 +35,7 @@ function mockOneTransaction() {
 function render() {
   return renderWithQueryClient(
     <ToastProvider>
-      <TransactionsTable accountId="account-id" currencyCode="AUD" />
+      <TransactionsTable accountId="account-id" />
     </ToastProvider>,
   )
 }

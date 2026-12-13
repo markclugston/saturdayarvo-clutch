@@ -15,7 +15,6 @@ const ASSETS: BalanceSheetLine[] = [
 function renderAssets(lines = ASSETS, total = '3356101.19', onOpen: (id: string) => void = vi.fn()) {
   return render(
     <BalanceLinesCard
-      currencyCode="AUD"
       emptyMessage="Add an account or an asset to see it here."
       lines={lines}
       onOpen={onOpen}
@@ -53,7 +52,6 @@ describe('BalanceLinesCard', () => {
   it('uses the credit card icon for a liability account and shows an amount under 1% as "<1%"', () => {
     render(
       <BalanceLinesCard
-        currencyCode="AUD"
         emptyMessage="There are no liabilities at this month end."
         lines={[
           { kind: 'account', id: '00000000-0000-4000-8000-000000000021', name: 'Home Loan Offset', amount: '872416.32' },

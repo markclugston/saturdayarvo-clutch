@@ -20,7 +20,7 @@ const dots = () => Array.from(document.querySelectorAll('[data-part="legend-dot"
 
 describe('AssetAllocationCard', () => {
   it('shows the Asset Allocation title and the Total Assets compactly in the centre of the ring', () => {
-    render(<AssetAllocationCard currencyCode="AUD" lines={SIX} total={SIX_TOTAL} />)
+    render(<AssetAllocationCard lines={SIX} total={SIX_TOTAL} />)
 
     const card = screen.getByTestId('asset-allocation')
     expect(within(card).getByRole('heading', { level: 2, name: 'Asset Allocation' })).toBeInTheDocument()
@@ -30,7 +30,7 @@ describe('AssetAllocationCard', () => {
   })
 
   it('draws one segment per asset and lists each in the legend with its share, largest first', () => {
-    render(<AssetAllocationCard currencyCode="AUD" lines={SIX} total={SIX_TOTAL} />)
+    render(<AssetAllocationCard lines={SIX} total={SIX_TOTAL} />)
 
     expect(segments()).toHaveLength(6)
     const legend = within(screen.getByRole('list', { name: 'Asset Allocation Legend' })).getAllByRole('listitem')
@@ -40,7 +40,7 @@ describe('AssetAllocationCard', () => {
   })
 
   it('colours each segment and its legend dot with the same category colour, by index', () => {
-    render(<AssetAllocationCard currencyCode="AUD" lines={SIX} total={SIX_TOTAL} />)
+    render(<AssetAllocationCard lines={SIX} total={SIX_TOTAL} />)
 
     segments().forEach((segment, position) => {
       expect(segment).toHaveClass(`stroke-chart-category-${position + 1}`)
@@ -52,7 +52,7 @@ describe('AssetAllocationCard', () => {
 
   it('groups the rest into Other in the sixth colour above six assets', () => {
     const seven = [...SIX.slice(0, 5), asset('Art', '20000.00'), asset('Wine', '18000.00')]
-    render(<AssetAllocationCard currencyCode="AUD" lines={seven} total="3758123.35" />)
+    render(<AssetAllocationCard lines={seven} total="3758123.35" />)
 
     expect(segments()).toHaveLength(6)
     const legend = within(screen.getByRole('list', { name: 'Asset Allocation Legend' })).getAllByRole('listitem')
@@ -62,7 +62,7 @@ describe('AssetAllocationCard', () => {
   })
 
   it('names the ring with each segment and its share', () => {
-    render(<AssetAllocationCard currencyCode="AUD" lines={SIX} total={SIX_TOTAL} />)
+    render(<AssetAllocationCard lines={SIX} total={SIX_TOTAL} />)
 
     expect(screen.getByRole('img', {
       name: 'Asset Allocation: Property 69%, Superannuation 17%, Shares 9%, Savings 3%, Gold 1%, Art 1%',
@@ -70,7 +70,7 @@ describe('AssetAllocationCard', () => {
   })
 
   it('shows no ring, only the message, when no asset has value', () => {
-    render(<AssetAllocationCard currencyCode="AUD" lines={[asset('Property', '0.00')]} total="0.00" />)
+    render(<AssetAllocationCard lines={[asset('Property', '0.00')]} total="0.00" />)
 
     expect(screen.getByRole('heading', { level: 2, name: 'Asset Allocation' })).toBeInTheDocument()
     expect(screen.getByText('There are no assets with value to show.')).toHaveClass('text-fg-secondary')
@@ -79,7 +79,7 @@ describe('AssetAllocationCard', () => {
   })
 
   it('shows a single asset as a whole ring', () => {
-    render(<AssetAllocationCard currencyCode="AUD" lines={[asset('Property', '500.00')]} total="500.00" />)
+    render(<AssetAllocationCard lines={[asset('Property', '500.00')]} total="500.00" />)
 
     expect(segments()).toHaveLength(1)
     expect(screen.getByRole('list', { name: 'Asset Allocation Legend' })).toHaveTextContent('Property100%')

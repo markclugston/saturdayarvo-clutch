@@ -9,26 +9,9 @@ export const ProblemDetailsSchema = z.object({
   errors: z.record(z.string(), z.array(z.string())).optional(),
 }).passthrough()
 
-export const CurrencyAmountFormatSchema = z.object({
-  id: z.string().min(1),
-  decimalSeparator: z.string().min(1),
-  groupSeparator: z.string().min(1),
-  reference: z.string().min(1),
-  version: z.string().min(1),
-})
-
-export const CurrencySchema = z.object({
-  code: z.string().regex(/^[A-Z]{3}$/),
-  name: z.string().min(1),
-  /** Decimal places an amount in this currency may have. */
-  minorUnits: z.number().int().min(0).max(4),
-  amountFormats: z.array(CurrencyAmountFormatSchema).min(1),
-})
-
 export const AccountSchema = z.object({
   id: z.uuid(),
   description: z.string().min(1).max(200),
-  currencyCode: z.string().regex(/^[A-Z]{3}$/),
   lastSuccessfulImportAtUtc: z.iso.datetime({ offset: true }).nullable().optional(),
 })
 
@@ -46,7 +29,6 @@ export const ImportReviewRowSchema = z.object({
 export const ImportReviewSchema = z.object({
   id: z.uuid(),
   accountId: z.uuid(),
-  currencyCode: z.string().regex(/^[A-Z]{3}$/),
   rowCount: z.number().int().positive(),
   importRowCount: z.number().int().nonnegative(),
   duplicateConfirmationRequired: z.boolean(),
@@ -243,7 +225,6 @@ export const MortgageListSchema = z.array(MortgageListItemSchema)
 
 /** End-of-period balances; a missing or null entry is blank, and trailing blanks are omitted. */
 export const PeriodBalancesSchema = z.object({
-  currencyCode: z.string().regex(/^[A-Z]{3}$/),
   periodCount: z.number().int().min(0),
   balances: z.array(z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/).nullable()),
   /** Index i is the payment total of period i + 1; empty in the monthly fallback. */
@@ -253,7 +234,6 @@ export const PeriodBalancesSchema = z.object({
 /** The established amount cap: it round-trips exactly through a JavaScript number. */
 export const AssetValueSchema = z.number().min(0).max(999999999999.99)
 
-const CurrencyCodeSchema = z.string().regex(/^[A-Z]{3}$/)
 const UtcTimestampSchema = z.iso.datetime({ offset: true })
 
 export const ValuationSchema = z.object({
@@ -269,7 +249,6 @@ export const AssetListItemSchema = z.discriminatedUnion('isSystem', [
     isSystem: z.literal(false),
     name: z.string().min(1).max(100),
     description: z.string().max(500).nullable(),
-    currencyCode: CurrencyCodeSchema,
     latestValuation: z.object({ value: AssetValueSchema, valuationDate: z.iso.date() }),
   }),
   z.object({
@@ -277,21 +256,15 @@ export const AssetListItemSchema = z.discriminatedUnion('isSystem', [
     isSystem: z.literal(true),
     name: z.literal('Savings'),
     description: z.null(),
-    currencyCode: CurrencyCodeSchema,
     // A sum of accounts, so the cap on an entered value does not apply.
     latestValuation: z.object({ value: z.number().min(0), valuationDate: z.iso.date().nullable() }),
   }),
 ])
 
-/** A decimal string, never a number: a sum can exceed what a number holds exactly. */
-export const CurrencyTotalSchema = z.object({
-  currencyCode: CurrencyCodeSchema,
-  totalValue: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
-})
-
 export const AssetListSchema = z.object({
   assets: z.array(AssetListItemSchema),
-  totals: z.array(CurrencyTotalSchema),
+  /** A decimal string, never a number: a sum can exceed what a number holds exactly. */
+  totalValue: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
 })
 
 const AccountRuleSchema = z.object({
@@ -303,7 +276,6 @@ export const AssetDetailSchema = z.object({
   id: z.uuid(),
   name: z.string().min(1).max(100),
   description: z.string().max(500).nullable(),
-  currencyCode: CurrencyCodeSchema,
   valuations: z.array(ValuationSchema),
   /** Both lists, and each account's descriptions, are in the order they were entered. */
   incomeAccounts: z.array(AccountRuleSchema).max(5),
@@ -319,7 +291,6 @@ export const CashFlowRulesSchema = AssetDetailSchema.pick({
 export const AssetInputSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).nullable(),
-  currencyCode: CurrencyCodeSchema,
   valuations: z.array(z.object({
     id: z.uuid().optional(),
     value: AssetValueSchema,
@@ -362,8 +333,7 @@ export const EditStatusSchema = z.discriminatedUnion('availability', [
 
 const SignedAmountSchema = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/)
 
-export const CashDeltaChartSchema = z.object({
-  currencyCode: z.string().regex(/^[A-Z]{3}$/),
+export const CashAtBankDeltaSchema = z.object({
   months: z.array(z.object({
     month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
     total: SignedAmountSchema,
@@ -379,14 +349,12 @@ const MonthEndNetPositionSchema = z.object({
 })
 
 export const NetPositionSchema = z.object({
-  currencyCode: CurrencyCodeSchema,
   latest: MonthEndNetPositionSchema,
   prior: MonthEndNetPositionSchema.nullable(),
 })
 
 export const AssetNetPositionSchema = z.object({
   name: z.string().min(1),
-  currencyCode: CurrencyCodeSchema,
   latestValuation: z.object({ value: SignedAmountSchema, valuationDate: z.iso.date() }).nullable(),
   months: z.array(z.object({
     month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
@@ -395,10 +363,6 @@ export const AssetNetPositionSchema = z.object({
     expense: SignedAmountSchema,
   })),
   debt: SignedAmountSchema,
-})
-
-export const CashAtBankDeltaSchema = z.object({
-  charts: z.array(CashDeltaChartSchema),
 })
 
 export const PropertiesSchema = z.object({
@@ -416,7 +380,8 @@ const BalanceSheetLineSchema = z.object({
   path: ['id'],
 })
 
-const BalanceSheetCurrencySchema = NetPositionSchema.extend({
+export const BalanceSheetSchema = NetPositionSchema.extend({
+  month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
   assets: z.array(BalanceSheetLineSchema),
   liabilities: z.array(BalanceSheetLineSchema),
   trend: z.array(z.object({
@@ -431,15 +396,9 @@ const BalanceSheetCurrencySchema = NetPositionSchema.extend({
   )).min(13),
 })
 
-export const BalanceSheetSchema = z.object({
-  month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
-  sheets: z.array(BalanceSheetCurrencySchema).min(1),
-})
-
 export type BalanceSheet = z.infer<typeof BalanceSheetSchema>
-export type BalanceSheetCurrency = z.infer<typeof BalanceSheetCurrencySchema>
 export type BalanceSheetLine = z.infer<typeof BalanceSheetLineSchema>
-export type CashDeltaChart = z.infer<typeof CashDeltaChartSchema>
+export type CashAtBankDelta = z.infer<typeof CashAtBankDeltaSchema>
 export type NetPosition = z.infer<typeof NetPositionSchema>
 export type AssetNetPosition = z.infer<typeof AssetNetPositionSchema>
 export type AssetList = z.infer<typeof AssetListSchema>
@@ -459,8 +418,6 @@ export type PeriodBalances = z.infer<typeof PeriodBalancesSchema>
 export type CategoryNode = z.infer<typeof CategoryNodeSchema>
 export type DeletionImpact = z.infer<typeof DeletionImpactSchema>
 export type ProblemDetails = z.infer<typeof ProblemDetailsSchema>
-export type Currency = z.infer<typeof CurrencySchema>
-export type CurrencyAmountFormat = z.infer<typeof CurrencyAmountFormatSchema>
 export type Account = z.infer<typeof AccountSchema>
 export type ImportReview = z.infer<typeof ImportReviewSchema>
 export type ImportReviewRow = z.infer<typeof ImportReviewRowSchema>

@@ -60,7 +60,7 @@ describe('allocationSegments', () => {
     expect(segments[5]).toMatchObject({ name: 'Other', amount: '0.30' })
   })
 
-  it('works with a currency that has no minor units', () => {
+  it('works with amounts that have no decimals', () => {
     const segments = allocationSegments(assets(['700', '300']), '1000')
 
     expect(segments.map((segment) => segment.share)).toEqual(['70%', '30%'])

@@ -218,7 +218,7 @@ public sealed class AuditMigrationTests(SqlServerFixture fixture)
             SecurityStamp = Guid.NewGuid().ToString("N"),
             ConcurrencyStamp = Guid.NewGuid().ToString("N"),
         });
-        Assert.True(Account.TryCreate(ownerUserId, description, "AUD", out var account));
+        Assert.True(Account.TryCreate(ownerUserId, description, out var account));
         await dbContext.SaveChangesAsync();
         // Inserted with SQL because the current model has columns this earlier schema lacks.
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
