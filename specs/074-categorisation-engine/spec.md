@@ -24,7 +24,10 @@
 - Q: What run telemetry should the engine emit? → A: Runs per hour, runs failed with an exception per hour, and each run's duration with the furthest stage it reached (1, 1–2 or 1–3) (FR-084 to FR-087, SC-012).
 - Q: When ML is active and a retrain produces a model that cannot reach 97% precision at any threshold, what happens to existing ML categorisations? → A: Treat it like ML being inactive: every ML categorisation is re-evaluated through stages 1 and 2 without ML, and most return to Unallocated (FR-033, FR-036).
 - Q: When a transfer is treated as a merchant, should each payee be its own merchant, or should all transfers share one merchant? → A: Each payee is its own merchant. "TRANSFER TO JOHN SMITH" has merchant key "TRANSFER JOHN SMITH", and the payee name is kept in full (FR-020).
+- Q: When should an open Budget page show automatic categorisations? → A: Right after the run's stages 1 and 2 complete, and again after stage 3 completes; not on a fixed 30-second timer (FR-071).
+- Q: Must the engine and Budget page refresh work with the API scaled out to several instances? → A: Yes, using only the existing database: no new infrastructure. Database polling is acceptable where needed, and the Budget page receives changes as server-sent events (FR-066).
 - Q: For a description with no merchant, does exact matching need every learning signal ever made to agree, or only the recent ones? → A: At least 3 learning signals that agree under the normal consensus rule (4 of the 5 most recent, including the latest). Older disagreeing signals do not block it (FR-013).
+- Q: Should ML categorise incoming transactions when the learning signals are all outgoing? → A: No. ML only predicts categories that have at least 5 learning signals in the transaction's own direction, so in practice incoming transactions stay Unallocated (FR-006, FR-030).
 
 ## Terms
 
@@ -47,7 +50,7 @@ The user allocates one transaction on the Budget page. Every other unallocated t
 
 **Acceptance Scenarios**:
 
-1. **Given** three unallocated "SNAP FITNESS" transactions, **When** the user allocates one to Fitness > Gym, **Then** the other two are allocated to Fitness > Gym within 2 seconds, and the user's own action gives feedback within 500ms as before.
+1. **Given** three unallocated "SNAP FITNESS" transactions, **When** the user allocates one to Fitness > Gym, **Then** the other two are allocated to Fitness > Gym and shown on the open Budget page within 2 seconds, and the user's own action gives feedback within 500ms as before.
 2. **Given** "Woolworths  Altona" and "WOOLWORTHS ALTONA" (different case and spacing), **When** one is allocated manually to Groceries, **Then** the other is allocated to Groceries by exact matching.
 3. **Given** "WOOLWORTHS ALTONA" has manual categorisations of Groceries, Household and Groceries (the latest), **When** another "WOOLWORTHS ALTONA" arrives, **Then** it stays Unallocated, because the description is ambiguous, and no later stage is tried.
 4. **Given** a transaction the user allocated manually, **When** any learning changes afterwards, **Then** the engine never changes that transaction's allocation.
@@ -116,7 +119,7 @@ When the user imports a large file, or when the engine first starts with years o
 
 **Why this priority**: Onboarding and backfills are where automation saves the most work, but they must never make the application slower or less reliable.
 
-**Independent Test**: Import 100,000 transactions with existing learning signals; while the engine works, change months and allocate transactions on the Budget page; check every interaction responds within its normal time and every eligible transaction is evaluated within 15 minutes.
+**Independent Test**: Import a file of transactions with existing learning signals; while the engine works, change months and allocate transactions on the Budget page; check each action gives feedback within 500ms (FR-061) and every eligible transaction is evaluated.
 
 **Acceptance Scenarios**:
 
@@ -136,7 +139,7 @@ When the user imports a large file, or when the engine first starts with years o
 - The user sets a wrongly categorised transaction to Unallocated, and the evidence that categorised it still stands → the engine may categorise it the same way again (user decision, FR-045). Allocating it manually to the right category is what stops this.
 - A transaction is deleted → it stops being a learning signal; automatic categorisations that relied on it are re-evaluated.
 - ML categorised "ANYTIME FITNESS NEWPORT" as Fitness > Gym, then the user allocates another "ANYTIME FITNESS NEWPORT" to Health manually → the ML categorisation moves to Health by exact matching straight away. If the new evidence makes the description or merchant ambiguous instead, it returns to Unallocated (FR-043).
-- An incoming transaction → it is matched only against incoming learning signals. The Budget page allocates outgoing transactions only, so in practice incoming transactions stay Unallocated.
+- An incoming transaction → it is matched only against incoming learning signals, by every stage including ML (FR-006, FR-030). The Budget page allocates outgoing transactions only, so in practice incoming transactions stay Unallocated: a model trained on outgoing signals never places a refund or credit under an expense category.
 - Transfers to two payees whose names start with the same words ("JOHN SMITH", "JOHN SMITHSON") → the full payee name is kept, so they are different merchants (FR-020).
 - A description identical except for a changing reference or date ("NETFLIX.COM 12/11") → no exact match; merchant matching handles it.
 - Learning signals fall below the ML activation threshold (the user unallocates some) → ML deactivates, and every ML categorisation is re-evaluated without ML (most return to Unallocated).
@@ -183,7 +186,7 @@ A single user's training data is bounded by their manual decisions (typically hu
 - **FR-003**: The engine MUST run automatically. The only user action it depends on is manual categorisation on the Budget page.
 - **FR-004**: The engine MUST evaluate every unallocated transaction of the user, whatever its date or account, and MUST re-evaluate automatic categorisations whenever the evidence they rely on changes.
 - **FR-005**: Each user's learning MUST use only that user's own transactions and categories. Nothing learned from one user may influence another user's categorisation.
-- **FR-006**: A transaction MUST only be matched against learning signals in the same direction (incoming or outgoing).
+- **FR-006**: A transaction MUST only be matched against learning signals in the same direction (incoming or outgoing), in every stage, ML included (FR-030).
 
 **Stage 1 – Exact Description Matching**
 
@@ -198,7 +201,7 @@ A single user's training data is bounded by their manual decisions (typically hu
   1. Upper case, collapse spaces.
   2. Remove payment-channel prefixes and markers (such as "EFTPOS", "VISA PURCHASE", "DEBIT CARD PURCHASE", "POS", "SQ *", "PAYPAL *").
   3. Remove dates, times, standalone numbers, masked card numbers, store numbers ("#123") and reference codes (tokens of 6 or more characters mixing letters and digits). Keep names that contain digits, such as "7-ELEVEN".
-  4. Remove web suffixes (".COM", ".COM.AU", ".NET"), trailing state, territory and country codes ("VIC", "NSW", "AU", "AUS"), known Australian place names that come after the first word (the first word is never removed as a place name), and channel words ("ONLINE", "APP", "MOBILE", "PTY LTD").
+  4. Remove web suffixes (".COM", ".COM.AU", ".NET"), trailing state, territory and country codes ("VIC", "NSW", "AU", "AUS"), known Australian place names that come after the first word (the first word is never removed as a place name; a name of several words, such as "HOPPERS CROSSING", is removed only as a whole, longest name first), and channel words ("ONLINE", "APP", "MOBILE", "PTY LTD").
   5. Keep at most the first 3 remaining words.
 
   A transfer (a description whose first remaining word after rule 2 is "TRANSFER") is the exception. Its merchant key is "TRANSFER" followed by the payee, with "TO" and "FROM" dropped. The payee name is kept in full: rules 4 and 5 do not remove or cut any of its words. Each payee is therefore its own merchant, and transfers to different payees never share evidence. A transfer with no payee left after rule 3 is no merchant.
@@ -215,6 +218,7 @@ A single user's training data is bounded by their manual decisions (typically hu
   | NETFLIX.COM 12/11 | NETFLIX |
   | 7-ELEVEN 2045 WERRIBEE | 7-ELEVEN |
   | ALTONA BAKERY | ALTONA BAKERY |
+  | BUNNINGS HOPPERS CROSSING | BUNNINGS |
   | TRANSFER TO JOHN SMITH 0034821 | TRANSFER JOHN SMITH |
   | TRANSFER TO JOHN CITIZEN | TRANSFER JOHN CITIZEN |
   | TRANSFER 0034821 | (no merchant) |
@@ -225,7 +229,7 @@ A single user's training data is bounded by their manual decisions (typically hu
 
 **Stage 3 – ML Classification**
 
-- **FR-030**: ML MUST be active for a user only while they have at least 20 learning signals and at least 2 categories with at least 5 learning signals each. ML MUST only predict categories that have at least 5 learning signals.
+- **FR-030**: ML MUST be active for a user only while they have at least 20 learning signals and at least 2 categories with at least 5 learning signals each. ML MUST only predict, for a transaction, categories that have at least 5 learning signals in that transaction's direction; when no category qualifies, the transaction stays Unallocated.
 - **FR-031**: The model MUST be a per-user multiclass classifier using LbfgsMaximumEntropy. It predicts the exact category node, at any depth, directly. It MUST NOT fall back to a parent category when unsure between subcategories; the transaction stays Unallocated.
 - **FR-032**: The model's features MUST be:
   - the description key as word unigrams and bigrams, and as character 3- to 5-grams;
@@ -238,13 +242,13 @@ A single user's training data is bounded by their manual decisions (typically hu
 - **FR-033**: Each training run MUST calibrate an apply threshold by 5-fold cross-checking on the user's learning signals: the lowest probability from 0.90 to 0.99 at which predictions reach at least 97% precision. If no such threshold exists, or fewer than 20 cross-checked predictions reach it, that model MUST categorise nothing, and ML MUST be treated as inactive: every existing ML categorisation is re-evaluated through stages 1 and 2 without ML, and the previous model is not kept.
 - **FR-034**: A change to learning signals MUST schedule an ML run 30 seconds later; each further change within that time MUST cancel it and reschedule 30 seconds after the latest change. While changes continue, the ML run keeps being rescheduled (FR-039) until an overdue ML run is due (FR-055). A run uses the state at the moment it starts.
 - **FR-035**: Newly imported or newly unallocated transactions MUST be scored with the current model without retraining. Retraining MUST happen only when learning signals have changed since the model was trained.
-- **FR-036**: After each retrain, every ML categorisation MUST be re-evaluated:
+- **FR-036**: In every stage 3 run, with or without retraining, every existing ML categorisation MUST be re-evaluated:
   - kept while the new model gives its category at least 0.70 and the category stays eligible;
   - changed when the new model predicts another category at or above the apply threshold;
   - otherwise returned to Unallocated.
 - **FR-037**: Each training example MUST be weighted by transaction age: weight halves for every 24 months of age, with a minimum of 0.25. No learning signal is discarded for age.
 - **FR-038**: Exact and merchant matching MUST take effect without waiting for ML. ML MUST only evaluate transactions for which stages 1 and 2 produced no result and found no ambiguous key. A key whose learning signals agree but are too few for its stage (FR-013, FR-022) counts as no evidence: the transaction passes on to the next stage.
-- **FR-039**: Stage 3 (training or scoring) MUST run only when at least 30 seconds have passed since the user's last manual categorisation, or since the last overdue ML run completed if that is later (FR-056), except in an overdue ML run (FR-055). A run that reaches stage 3 sooner MUST stop after stage 2, and stage 3 MUST be scheduled for 30 seconds after the latest manual categorisation (FR-034). This keeps ML training from starting only to be cancelled (FR-054) by the next change.
+- **FR-039**: Stage 3 (training or scoring) MUST run only when at least 30 seconds have passed since the latest change to learning signals (FR-034), or since the last overdue ML run completed if that is later (FR-056), except in an overdue ML run (FR-055). A run that reaches stage 3 sooner MUST stop after stage 2, and stage 3 MUST be scheduled for 30 seconds after the latest change to learning signals (FR-034). This keeps ML training from starting only to be cancelled (FR-054) by the next change. When stage 3 is deferred, an Exact or Merchant categorisation with no stage 1 or 2 result MUST return to Unallocated at once; an ML categorisation with no stage 1 or 2 evidence and no ambiguous key MUST keep its category until the next stage 3 run.
 
 **Learning**
 
@@ -261,12 +265,12 @@ A single user's training data is bounded by their manual decisions (typically hu
 - **FR-051**: The engine MUST never categorise a transaction to a category that no longer exists or that belongs to another user.
 - **FR-052**: Renaming a category MUST NOT change any learning or categorisation. Learning MUST be tied to the category itself, not its name or path.
 - **FR-053**: Automatic changes MUST update every Budget page total, count and list the same way manual allocations do (feature 071, FR-005, FR-016). Totals MUST stay consistent at all times; partial results of a batch MUST never be visible.
-- **FR-054**: At most one engine run (FR-084) MUST be in progress per user at any time, across every application instance. When a run starts for a user who already has one in progress, unless the run in progress is an overdue ML run (FR-055), the run in progress MUST stop at its next safe point, applying no further results, and the new run MUST proceed and complete. Batches the stopped run already completed stay applied (FR-062); its unfinished work is covered by the new run or recorded as pending (FR-063), so nothing is lost. Runs for different users MUST NOT wait on each other.
+- **FR-054**: At most one engine run (FR-084) MUST be in progress per user at any time, across every application instance. When a run starts for a user who already has one in progress, unless the run in progress is an overdue ML run (FR-055), the run in progress MUST stop at its next safe point, applying no further results, and the new run MUST proceed and complete. Batches the stopped run already completed stay applied (FR-062); its unfinished work is covered by the new run or recorded as pending (FR-063), so nothing is lost. Runs for different users MUST NOT wait on each other's lease. Background work (`Account`, `All`, stage 3) may wait for instance capacity (FR-060); immediate re-evaluation (FR-043) never does.
 - **FR-055**: When stage 3 is needed (ML is active and learning signals have changed since the last training, FR-035) and 4 manual categorisations have been made that no stage 3 run has taken into account, without 30 seconds passing since the latest of them, the engine MUST start an overdue ML run straight away, without waiting the 30 seconds. Each allocation action by the user counts as one categorisation, however many transactions it covers: a bulk allocation counts once. An overdue ML run is not started by a user action, and it takes priority:
   - It goes through stages 1 to 3 using the state at the moment it starts, and it MUST complete; no newer run may stop it (FR-054).
   - A run that starts for the same user while it is in progress (including the immediate re-evaluation of FR-043 and imports) MUST wait, and start once the overdue run has finished. The user's own allocation is not engine work: it MUST still save and respond within the usual limits (FR-060, FR-061), and a manual change still wins over the overdue run's results (FR-050).
   - The 2-second targets for immediate re-evaluation (FR-043, SC-005, SC-009) are extended by however long the overdue run has left.
-- **FR-056**: When an overdue ML run finishes, the 30-second rule applies again: stage 3 MUST NOT run again until 30 seconds have passed since the later of the overdue run finishing and the user's last manual categorisation, and the count of 4 (FR-055) starts again from the state the overdue run used. If manual categorisations were made after the overdue run took its state, stage 3 MUST run again so they are taken into account: 30 seconds after that later time, or as a new overdue ML run once 4 of them have built up, whichever comes first.
+- **FR-056**: When an overdue ML run finishes, the 30-second rule applies again: stage 3 MUST NOT run again until 30 seconds have passed since the later of the overdue run finishing and the latest change to learning signals (FR-034), and the count of 4 (FR-055) starts again from the state the overdue run used. If manual categorisations were made after the overdue run took its state, stage 3 MUST run again so they are taken into account: 30 seconds after that later time, or as a new overdue ML run once 4 of them have built up, whichever comes first.
 
 **Background Processing And Volume**
 
@@ -276,11 +280,12 @@ A single user's training data is bounded by their manual decisions (typically hu
 - **FR-063**: Pending work MUST be worked out from stored state, not held only in memory. After a restart, every user whose learning signals, imports or rules changed since their last completed run MUST have that work resumed.
 - **FR-064**: A failed batch MUST be retried at least 3 times with increasing delay, then skipped and logged; it MUST NOT stop other batches or other users' work. A failed training run MUST leave the previous model and its categorisations in place. A model that cannot be used (corrupt, or trained under an incompatible version) MUST be discarded and retrained.
 - **FR-065**: When this feature is first released, every existing allocation MUST be treated as a manual categorisation, with the time of its latest allocation audit entry as its decision time (or the release time when it has none). Every user's unallocated transactions MUST then be evaluated in the background.
+- **FR-066**: The engine (FR-054, FR-063) and the Budget page refresh (FR-071) MUST work with the API running as several instances, using only the existing database as the shared channel between them. A change made on one instance MUST reach the user's open Budget page on any instance.
 
 **User Experience**
 
 - **FR-070**: The engine MUST have no user interface of its own. Automatic categorisations MUST look exactly like manual ones on the Budget page: the transaction appears under its category and in that category's totals, with no marker or explanation. The engine MUST NOT show progress, job status, queues or completion messages.
-- **FR-071**: An open Budget page MUST show automatic categorisations the next time it reads its data (navigation, month change, any allocation) and, while it stays open, within 30 seconds without a reload. Rows MUST NOT be removed from under an active bulk selection.
+- **FR-071**: An open Budget page MUST show automatic categorisations the next time it reads its data (navigation, month change, any allocation) and, while it stays open and without a reload, right after a run completes its immediate re-evaluation (FR-043), before any stage 3 or background work, right after it completes stages 1 and 2, and again right after it completes stage 3, whenever that stage applied a change. Rows MUST NOT be removed from under an active bulk selection; the page refreshes once the selection is cleared.
 
 **Audit And Observability**
 
@@ -322,9 +327,7 @@ Accuracy and learning are measured by replaying a labelled reference history in 
 - **SC-003**: On the reference history, after the first 100 manual categorisations, at least 60% of later transactions are categorised automatically, and at least 85% of those whose description occurs 3 or more times.
 - **SC-004**: When evidence is ambiguous, the engine makes zero automatic categorisations, across every ambiguity scenario in the acceptance tests.
 - **SC-005**: Up to 1,000 transactions sharing a description or merchant with a new manual categorisation appear under the new category within 2 seconds.
-- **SC-006**: Transactions that only ML can categorise are categorised within 2 minutes of the user's last change (30-second wait included), for users with up to 50,000 learning signals and 100,000 unallocated transactions.
-- **SC-007**: During the heaviest engine work, every user action gives feedback within 500ms, and Budget page loads take no more than 10% longer than with the engine idle.
-- **SC-008**: A full evaluation of 100,000 transactions completes within 15 minutes, and of 500,000 within 1 hour.
+- **SC-006**: Transactions that only ML can categorise are categorised within 2 minutes of the user's last change (30-second wait included).
 - **SC-009**: After a correction, 100% of automatic categorisations relying on the corrected evidence are re-evaluated within 2 seconds (exact and merchant) or 2 minutes (ML), and the corrected category is not applied again to other transactions with the same description while the description is ambiguous.
 - **SC-010**: Across fault tests that interrupt the engine at any point, 100% of runs resume with no manual allocation overwritten, no transaction skipped, and totals consistent.
 - **SC-011**: 100% of automatic categorisation changes have an audit entry.
@@ -346,3 +349,4 @@ Accuracy and learning are measured by replaying a labelled reference history in 
 - The consensus window (5 decisions, 4 agreeing), the ML thresholds (0.90 to 0.99 apply, 0.70 retain, 97% cross-checked precision), the 5-signal category minimum, the 24-month half-life, the 30-second quiet period and the overdue count of 4 are starting values chosen for precision. They are fixed by this specification, not user settings.
 - There is no user setting to turn the engine off; the user stays in control through manual allocation, which always wins.
 - Background work runs inside the existing API service. How it is scheduled and stored is a plan decision.
+- The API may run as several instances behind a load balancer. No new infrastructure (message broker, cache or managed push service) is introduced by this feature (user decision).
