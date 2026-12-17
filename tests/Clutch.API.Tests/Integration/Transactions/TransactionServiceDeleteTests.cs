@@ -1,10 +1,10 @@
-using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Application.Transactions;
 using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Infrastructure.Telemetry;
@@ -12,6 +12,8 @@ using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 
 namespace Clutch.API.Tests.Integration.Transactions;
 
@@ -27,7 +29,7 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
 
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var service = new TransactionService(dbContext, NullLogger<TransactionService>.Instance);
+        var service = new TransactionService(dbContext, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(), NullLogger<TransactionService>.Instance);
 
         var result = await service.DeleteAsync(
             ownerUserId,
@@ -64,7 +66,7 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
 
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var service = new TransactionService(dbContext, NullLogger<TransactionService>.Instance);
+        var service = new TransactionService(dbContext, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(), NullLogger<TransactionService>.Instance);
 
         var result = await service.DeleteAsync(
             otherUserId,
@@ -87,7 +89,7 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
 
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var service = new TransactionService(dbContext, NullLogger<TransactionService>.Instance);
+        var service = new TransactionService(dbContext, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(), NullLogger<TransactionService>.Instance);
 
         var result = await service.DeleteAsync(
             ownerUserId,
@@ -108,7 +110,7 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
 
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var service = new TransactionService(dbContext, NullLogger<TransactionService>.Instance);
+        var service = new TransactionService(dbContext, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(), NullLogger<TransactionService>.Instance);
 
         var result = await service.DeleteAsync(
             ownerUserId,
@@ -154,7 +156,7 @@ public sealed class TransactionServiceDeleteTests(SqlServerFixture fixture)
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var logger = new CapturingLogger<TransactionService>();
-        var service = new TransactionService(dbContext, logger);
+        var service = new TransactionService(dbContext, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(), logger);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DeleteAsync(
             ownerUserId,

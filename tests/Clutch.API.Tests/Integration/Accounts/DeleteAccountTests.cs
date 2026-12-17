@@ -1,23 +1,25 @@
-using Clutch.API.Domain.Assets;
-using System.Collections.Concurrent;
-using System.Data.Common;
-using System.Diagnostics.Metrics;
-using System.Net;
 using Clutch.API.Application.Accounts;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Application.Imports;
 using Clutch.API.Domain.Accounts;
+using Clutch.API.Domain.Assets;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Diagnostics.Metrics;
+using System.Net;
 using static Clutch.API.Tests.Integration.Assets.AssetTestSupport;
 using Shared = Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
@@ -171,7 +173,7 @@ public sealed class DeleteAccountTests(SqlServerFixture fixture)
                 claimWaited = await Task.WhenAny(claim, Task.Delay(TimeSpan.FromSeconds(2))) != claim;
             });
             await using var deleteDb = CreateDbContext(target.ConnectionString, interceptor);
-            var service = new AccountService(deleteDb, TimeProvider.System, NullLogger<AccountService>.Instance);
+            var service = new AccountService(deleteDb, TimeProvider.System, new CategorisationWork(deleteDb, TimeProvider.System), new CategorisationSignal(), NullLogger<AccountService>.Instance);
 
             await service.DeleteAsync(ownerUserId, accountId, CancellationToken.None);
 

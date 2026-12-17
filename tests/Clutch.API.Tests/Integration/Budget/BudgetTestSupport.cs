@@ -70,7 +70,7 @@ internal static class BudgetTestSupport
             .MaxAsync(existing => (int?)existing.Sequence) ?? 0) + 1;
         Assert.True(Transaction.TryCreate(
             accountId, date, description, amount, direction, null, sequence, DateTimeOffset.UtcNow, out var transaction));
-        transaction!.Allocate(categoryId);
+        transaction!.AllocateManually(categoryId, DateTimeOffset.UtcNow);
         db.Transactions.Add(transaction);
         await db.SaveChangesAsync();
         return transaction.Id;

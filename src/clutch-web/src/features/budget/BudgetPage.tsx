@@ -8,6 +8,7 @@ import { CategoryOverviewCard } from './CategoryOverviewCard'
 import { CategoryPath } from './CategoryPath'
 import { MonthSelector } from './MonthSelector'
 import { lastCompleteMonth } from './months'
+import { useCategorisationEvents } from './useCategorisationEvents'
 
 /** The Budget page: one month's outgoing spend by category, drilled down the category tree (071). */
 export function BudgetPage() {
@@ -24,6 +25,8 @@ export function BudgetPage() {
   const path = !summary || open === null
     ? null
     : open === UNALLOCATED ? [{ id: UNALLOCATED, name: 'Unallocated' }] : categoryPath(summary, open)
+
+  useCategorisationEvents(month, selected)
 
   // The selection belongs to one month and category, so changing either clears it (Story 5).
   function openCategory(key: string | null) {
@@ -47,7 +50,7 @@ export function BudgetPage() {
           }}
         />
       </div>
-      {query.isError && !query.isFetching ? (
+      {query.isError && !query.isFetching && !summary ? (
         <ListLoadError onRetry={() => void query.refetch()}>
           Unable to load the Budget. Please try again.
         </ListLoadError>

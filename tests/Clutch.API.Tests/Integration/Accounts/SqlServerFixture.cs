@@ -1,9 +1,12 @@
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Testcontainers.MsSql;
 
 namespace Clutch.API.Tests.Integration.Accounts;
@@ -34,7 +37,11 @@ public sealed class SqlServerFixture : IAsyncLifetime
         await _container.DisposeAsync();
     }
 
-    public sealed class TestApiFactory(string connectionString) : WebApplicationFactory<Program>
+    /// <param name="runWorker">
+    /// The categorisation worker is off by default, so a test decides when the engine runs.
+    /// </param>
+    public sealed class TestApiFactory(string connectionString, bool runWorker = false)
+        : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -49,6 +56,12 @@ public sealed class SqlServerFixture : IAsyncLifetime
                     ["Security:RateLimits:SignInPermitLimit"] = "100000",
                     ["Security:RateLimits:RegistrationPermitLimit"] = "100000",
                 }));
+            if (!runWorker)
+            {
+                builder.ConfigureTestServices(services => services.Remove(services.Single(service =>
+                    service.ServiceType == typeof(IHostedService)
+                    && service.ImplementationType == typeof(CategorisationWorker))));
+            }
         }
     }
 }

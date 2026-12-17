@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Clutch.API.Api.Endpoints;
 using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Application.Budget;
 using Clutch.API.Application.Security;
 using Clutch.API.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
@@ -155,9 +156,19 @@ public static class SecurityEndpoints
         }).AllowAnonymous().RequireRateLimiting(SecurityRateLimits.SignInPolicy)
             .Accepts<LoginRequest>("application/json");
 
-        group.MapPost("/logout", async (SignInManager<ApplicationUser> signInManager) =>
+        group.MapPost("/logout", async (
+            ClaimsPrincipal principal,
+            SignInManager<ApplicationUser> signInManager,
+            BudgetEventsHub budgetEvents) =>
         {
             await signInManager.SignOutAsync();
+            // Open Budget page streams on this instance end with the sign-in; others end within
+            // their maximum lifetime (BudgetEventStream).
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId)
+            {
+                budgetEvents.EndAll(userId);
+            }
+
             return Results.NoContent();
         }).RequireAuthorization();
 

@@ -1,7 +1,8 @@
-using System.Globalization;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Categories;
-using Clutch.API.Domain.Audit;
+using Clutch.API.Application.Categorisation;
+using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Infrastructure.Telemetry;
 using Microsoft.Data.SqlClient;
@@ -14,6 +15,8 @@ public sealed record AllocationResult(int Changed, int Unchanged);
 public sealed class AllocationService(
     AppDbContext dbContext,
     CategoryNodeService categories,
+    CategorisationWork work,
+    CategorisationSignal signal,
     TimeProvider timeProvider,
     ILogger<AllocationService> logger)
 {
@@ -37,65 +40,24 @@ public sealed class AllocationService(
                 throw CategoryNotFound();
             }
 
-            var rows = await (
-                from transaction in dbContext.Transactions
-                join account in dbContext.Accounts on transaction.AccountId equals account.Id
-                where account.OwnerUserId == ownerUserId && ids.Contains(transaction.Id)
-                select transaction)
-                .ToListAsync(cancellationToken);
-
-            var missing = ids.Except(rows.Select(row => row.Id)).ToList();
-            if (missing.Count > 0)
-            {
-                throw new ApiProblemException(
-                    StatusCodes.Status404NotFound,
-                    "Transaction not found.",
-                    "Some transactions do not exist or are not available to this user.",
-                    new Dictionary<string, string[]>
-                    {
-                        ["transactionIds"] = missing
-                            .Select(id => $"Transaction {id} does not exist or is not available to this user.")
-                            .ToArray(),
-                    });
-            }
-
             var newPath = categoryId is { } target ? paths[target] : UnallocatedName;
-            var now = timeProvider.GetUtcNow();
-            var changed = 0;
-            foreach (var row in rows.OrderBy(row => row.TransactionDate).ThenBy(row => row.Sequence))
-            {
-                var previous = row.CategoryNodeId;
-                if (!row.Allocate(categoryId))
-                {
-                    continue;
-                }
-
-                changed++;
-                var previousPath = previous is { } old && paths.TryGetValue(old, out var path) ? path : UnallocatedName;
-                dbContext.Audits.Add(new Audit(
-                    ownerUserId,
-                    now,
-                    "TransactionAllocate",
-                    $"Transaction {row.Description} ({row.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}, "
-                    + $"{row.Amount.ToString("0.############################", CultureInfo.InvariantCulture)}) "
-                    + $"was moved from {previousPath} to {newPath}."));
-            }
-
+            await work.EnsureStateAsync(ownerUserId, cancellationToken);
+            var strategy = dbContext.Database.CreateExecutionStrategy();
+            var (changed, unchanged, corrected) = await strategy.ExecuteAsync(
+                () => ApplyAsync(ownerUserId, ids, categoryId, paths, newPath, cancellationToken));
             if (changed > 0)
             {
-                try
+                foreach (var stage in corrected)
                 {
-                    await dbContext.SaveChangesAsync(cancellationToken);
+                    CategorisationMetrics.Correction(stage);
                 }
-                catch (DbUpdateException exception) when (categoryId is not null && IsForeignKeyViolation(exception))
-                {
-                    // The destination category was deleted after it was checked.
-                    throw CategoryNotFound();
-                }
+
+                // Immediate re-evaluation starts now, outside this request (FR-043, FR-061).
+                signal.Raise(ownerUserId, "manual");
             }
 
             BudgetReviewMetrics.Record("allocate", "success", startedAt);
-            return new AllocationResult(changed, rows.Count - changed);
+            return new AllocationResult(changed, unchanged);
         }
         catch (ApiProblemException exception)
         {
@@ -111,6 +73,90 @@ public sealed class AllocationService(
             logger.LogError(new RedactedException(exception), "Transactions could not be allocated.");
             throw;
         }
+    }
+
+    // The change, its audit rows, the pending work and the signal revision commit together.
+    private async Task<(int Changed, int Unchanged, List<AutomaticStage> Corrected)> ApplyAsync(
+        string ownerUserId,
+        List<Guid> ids,
+        Guid? categoryId,
+        Dictionary<Guid, string> paths,
+        string newPath,
+        CancellationToken cancellationToken)
+    {
+        dbContext.ChangeTracker.Clear();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var owned = dbContext.Transactions.Where(row => ids.Contains(row.Id)
+            && dbContext.Accounts.Any(account => account.Id == row.AccountId && account.OwnerUserId == ownerUserId));
+        // A no-op update locks the rows, so the engine cannot change one between the read and the save.
+        await owned.ExecuteUpdateAsync(
+            setters => setters.SetProperty(row => row.AllocationVersion, row => row.AllocationVersion),
+            cancellationToken);
+        var rows = await owned.ToListAsync(cancellationToken);
+
+        var missing = ids.Except(rows.Select(row => row.Id)).ToList();
+        if (missing.Count > 0)
+        {
+            throw new ApiProblemException(
+                StatusCodes.Status404NotFound,
+                "Transaction not found.",
+                "Some transactions do not exist or are not available to this user.",
+                new Dictionary<string, string[]>
+                {
+                    ["transactionIds"] = missing
+                        .Select(id => $"Transaction {id} does not exist or is not available to this user.")
+                        .ToArray(),
+                });
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var changed = new List<Transaction>(rows.Count);
+        var corrected = new List<AutomaticStage>();
+        foreach (var row in rows.OrderBy(row => row.TransactionDate).ThenBy(row => row.Sequence))
+        {
+            var previous = row.CategoryNodeId;
+            var automatic = row.AutomaticStage;
+            if (!row.AllocateManually(categoryId, now))
+            {
+                continue;
+            }
+
+            changed.Add(row);
+            // Confirming an automatic category moves nothing, so it has no audit row.
+            if (previous == categoryId)
+            {
+                continue;
+            }
+
+            if (automatic is { } stage)
+            {
+                corrected.Add(stage);
+            }
+
+            var previousPath = previous is { } old && paths.TryGetValue(old, out var path) ? path : UnallocatedName;
+            dbContext.Audits.Add(CategorisationAuditWriter.ManualAllocation(
+                ownerUserId, now, row, previousPath, newPath, automatic));
+        }
+
+        if (changed.Count == 0)
+        {
+            return (0, rows.Count, corrected);
+        }
+
+        work.AddKeys(ownerUserId, changed);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (categoryId is not null && IsForeignKeyViolation(exception))
+        {
+            // The destination category was deleted after it was checked.
+            throw CategoryNotFound();
+        }
+
+        await work.RecordSignalChangeAsync(ownerUserId, manualAction: true, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return (changed.Count, rows.Count - changed.Count, corrected);
     }
 
     // Category id to its path ("Food > Groceries"), built from the owner's tree.

@@ -2,12 +2,14 @@ using Clutch.API.Application.Accounts;
 using Clutch.API.Application.Assets;
 using Clutch.API.Application.AvailableBalances;
 using Clutch.API.Application.Budget;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Application.Categories;
 using Clutch.API.Application.Dashboard;
 using Clutch.API.Application.Mortgages;
 using Clutch.API.Application.Imports;
 using Clutch.API.Application.Preferences;
 using Clutch.API.Application.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Imports;
 using Clutch.API.Infrastructure.Persistence;
@@ -67,6 +69,19 @@ public static class DependencyInjection
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
             options.SlidingExpiration = true;
+            // The Budget page's event stream reconnects by itself, so it never renews the sign-in:
+            // neither by sliding expiry nor by the security stamp check (SEC-001).
+            options.Events.OnCheckSlidingExpiration = context =>
+            {
+                context.ShouldRenew &= !IsBudgetEventStream(context.HttpContext);
+                return Task.CompletedTask;
+            };
+            var validatePrincipal = options.Events.OnValidatePrincipal;
+            options.Events.OnValidatePrincipal = async context =>
+            {
+                await validatePrincipal(context);
+                context.ShouldRenew &= !IsBudgetEventStream(context.HttpContext);
+            };
             options.Events.OnRedirectToLogin = context =>
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -109,6 +124,16 @@ public static class DependencyInjection
         services.AddScoped<CategoryBudgetService>();
         services.AddScoped<IImportAttemptLimiter, ImportAttemptLimiter>();
         services.AddHostedService<ImportReviewCleanupService>();
+        services.AddSingleton<CategorisationSignal>();
+        services.AddScoped<CategorisationWork>();
+        services.AddSingleton<ICategoryClassifier, MlNetCategoryClassifier>();
+        services.AddSingleton<BudgetEventsHub>();
+        services.AddSingleton<CategorisationRunner>();
+        services.AddSingleton<CategorisationBackfill>();
+        services.AddHostedService<CategorisationWorker>();
         return services;
     }
+
+    private static bool IsBudgetEventStream(HttpContext context) =>
+        context.Request.Path.StartsWithSegments("/api/budget-review/events");
 }

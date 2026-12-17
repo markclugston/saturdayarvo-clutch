@@ -1,6 +1,9 @@
 using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Domain.Categories;
 using Clutch.API.Domain.Shared;
+using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +12,10 @@ namespace Clutch.API.Application.Categories;
 
 public sealed record CategoryNodeItem(CategoryNode Node, int Depth);
 
-public sealed class CategoryNodeService(AppDbContext dbContext)
+public sealed class CategoryNodeService(
+    AppDbContext dbContext,
+    CategorisationWork work,
+    CategorisationSignal signal)
 {
     public async Task<IReadOnlyList<CategoryNodeItem>> GetTreeAsync(
         string ownerUserId,
@@ -130,9 +136,51 @@ public sealed class CategoryNodeService(AppDbContext dbContext)
         Guid nodeId,
         CancellationToken cancellationToken)
     {
+        await work.EnsureStateAsync(ownerUserId, cancellationToken);
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        var cleared = await strategy.ExecuteAsync(
+            () => DeleteSubtreeAsync(ownerUserId, nodeId, cancellationToken));
+        if (cleared > 0)
+        {
+            signal.Raise(ownerUserId, "delete");
+        }
+    }
+
+    // Returns how many transactions lost their category, which the engine evaluates again.
+    private async Task<int> DeleteSubtreeAsync(
+        string ownerUserId,
+        Guid nodeId,
+        CancellationToken cancellationToken)
+    {
+        dbContext.ChangeTracker.Clear();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var nodes = await OwnedNodes(ownerUserId).ToListAsync(cancellationToken);
         var subtree = CollectSubtree(nodes, nodeId);
+        var nodeIds = subtree.Select(node => node.Id).ToList();
+        var categoryIds = subtree.Select(node => (Guid?)node.Id).ToList();
+        // The nodes are locked first: an engine batch assigning into them then waits on its foreign
+        // key check and fails once this commits.
+        await OwnedNodes(ownerUserId)
+            .Where(node => nodeIds.Contains(node.Id))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(node => node.Position, node => node.Position),
+                cancellationToken);
+        var allocated = dbContext.Transactions.Where(row => categoryIds.Contains(row.CategoryNodeId));
+        var hadSignals = await allocated.AnyAsync(
+            row => row.AllocationSource == AllocationSource.Manual, cancellationToken);
+        var cleared = await allocated.ExecuteUpdateAsync(
+            setters => setters
+                .SetProperty(row => row.AllocationSource, (AllocationSource?)null)
+                .SetProperty(row => row.AutomaticStage, (AutomaticStage?)null)
+                .SetProperty(row => row.AllocationVersion, row => row.AllocationVersion + 1)
+                .SetProperty(row => row.CategoryNodeId, (Guid?)null),
+            cancellationToken);
         dbContext.CategoryNodes.RemoveRange(subtree);
+        if (cleared > 0)
+        {
+            work.AddAll(ownerUserId);
+        }
+
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -140,6 +188,7 @@ public sealed class CategoryNodeService(AppDbContext dbContext)
         catch (DbUpdateConcurrencyException)
         {
             // Another request already removed some of these rows; the outcome is the same.
+            return 0;
         }
         catch (DbUpdateException)
         {
@@ -149,6 +198,14 @@ public sealed class CategoryNodeService(AppDbContext dbContext)
                 "The item changed.",
                 "The item was changed by another request. Refresh and try again.");
         }
+
+        if (hadSignals)
+        {
+            await work.RecordSignalChangeAsync(ownerUserId, manualAction: false, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return cleared;
     }
 
     private static bool IsUniqueViolation(DbUpdateException exception) =>

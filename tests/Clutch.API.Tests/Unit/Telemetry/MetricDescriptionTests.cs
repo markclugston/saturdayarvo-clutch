@@ -8,7 +8,7 @@ namespace Clutch.API.Tests.Unit.Telemetry;
 public sealed class MetricDescriptionTests
 {
     // The metrics that existed when descriptions became required, so broken discovery cannot pass.
-    private const int MinimumInstrumentCount = 46;
+    private const int MinimumInstrumentCount = 57;
 
     private static readonly IReadOnlyList<Instrument> Instruments = DiscoverInstruments();
 

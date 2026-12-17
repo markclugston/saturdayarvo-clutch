@@ -1,14 +1,16 @@
-using System.Net;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Budget;
 using Clutch.API.Application.Categories;
+using Clutch.API.Application.Categorisation;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Net;
 using static Clutch.API.Tests.Integration.Budget.BudgetTestSupport;
 using static Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
@@ -78,7 +80,8 @@ public sealed class SaveFailureTests(SqlServerFixture fixture)
 
         await using var db = CreateDbContext(new DeleteCategoryBeforeSave(fixture.ConnectionString, food.Id));
         var service = new AllocationService(
-            db, new CategoryNodeService(db), TimeProvider.System, NullLogger<AllocationService>.Instance);
+            db, new CategoryNodeService(db, new CategorisationWork(db, TimeProvider.System), new CategorisationSignal()),
+            new CategorisationWork(db, TimeProvider.System), new CategorisationSignal(), TimeProvider.System, NullLogger<AllocationService>.Instance);
 
         var problem = await Assert.ThrowsAsync<ApiProblemException>(
             () => service.AllocateAsync(owner, [id], food.Id, CancellationToken.None));
@@ -97,7 +100,7 @@ public sealed class SaveFailureTests(SqlServerFixture fixture)
 
         await using var db = CreateDbContext(new DeleteCategoryBeforeSave(fixture.ConnectionString, food.Id));
         var service = new CategoryBudgetService(
-            db, new CategoryNodeService(db), TimeProvider.System, NullLogger<CategoryBudgetService>.Instance);
+            db, new CategoryNodeService(db, new CategorisationWork(db, TimeProvider.System), new CategorisationSignal()), TimeProvider.System, NullLogger<CategoryBudgetService>.Instance);
 
         var problem = await Assert.ThrowsAsync<ApiProblemException>(
             () => service.SetAsync(owner, food.Id, "10", CancellationToken.None));
@@ -118,7 +121,7 @@ public sealed class SaveFailureTests(SqlServerFixture fixture)
 
         await using var db = CreateDbContext(new DeleteCategoryBeforeSave(fixture.ConnectionString, food.Id));
         var service = new CategoryBudgetService(
-            db, new CategoryNodeService(db), TimeProvider.System, NullLogger<CategoryBudgetService>.Instance);
+            db, new CategoryNodeService(db, new CategorisationWork(db, TimeProvider.System), new CategorisationSignal()), TimeProvider.System, NullLogger<CategoryBudgetService>.Instance);
 
         var problem = await Assert.ThrowsAsync<ApiProblemException>(
             () => service.SetAsync(owner, food.Id, "10", CancellationToken.None));

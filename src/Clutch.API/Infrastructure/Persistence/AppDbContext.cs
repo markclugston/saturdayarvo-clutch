@@ -2,6 +2,7 @@ using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Assets;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Budget;
+using Clutch.API.Domain.Categorisation;
 using Clutch.API.Domain.Categories;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Mortgages;
@@ -17,6 +18,8 @@ namespace Clutch.API.Infrastructure.Persistence;
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<ApplicationUser>(options)
 {
+    private const string KeyCollation = "Latin1_General_100_BIN2";
+
     public DbSet<Account> Accounts => Set<Account>();
 
     public DbSet<AvailableBalance> AccountAvailableBalances => Set<AvailableBalance>();
@@ -53,6 +56,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
 
     public DbSet<AssetEdit> AssetEdits => Set<AssetEdit>();
+
+    public DbSet<CategorisationState> CategorisationStates => Set<CategorisationState>();
+
+    public DbSet<CategorisationWorkItem> CategorisationWorkItems => Set<CategorisationWorkItem>();
+
+    public DbSet<CategorisationModel> CategorisationModels => Set<CategorisationModel>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -548,8 +557,97 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 table.HasCheckConstraint(
                     "CK_Transactions_PositiveSequence",
                     "[Sequence] >= 1");
+                table.HasCheckConstraint(
+                    "CK_Transactions_AllocationSource",
+                    "[AllocationSource] IN ('Manual', 'Automatic')");
+                // A category delete that has not cleared the source fails here.
+                table.HasCheckConstraint(
+                    "CK_Transactions_AllocationSourceHasCategory",
+                    "[AllocationSource] IS NULL OR [CategoryNodeId] IS NOT NULL");
+                table.HasCheckConstraint(
+                    "CK_Transactions_AutomaticStage",
+                    "([AutomaticStage] IS NULL AND ([AllocationSource] IS NULL OR [AllocationSource] <> 'Automatic')) "
+                    + "OR ([AutomaticStage] IS NOT NULL AND [AutomaticStage] IN ('Exact', 'Merchant', 'Ml') AND [AllocationSource] IS NOT NULL "
+                    + "AND [AllocationSource] = 'Automatic')");
             });
             entity.HasKey(transaction => transaction.Id);
+            entity.Property(transaction => transaction.AllocationSource)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsUnicode(false);
+            entity.Property(transaction => transaction.AutomaticStage)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsUnicode(false);
+            entity.Property(transaction => transaction.AllocationDecidedAtUtc)
+                .HasColumnType("datetimeoffset");
+            entity.Property(transaction => transaction.AllocationVersion)
+                .HasDefaultValue(0);
+            // Keys are compared byte for byte, as the pipeline compares them.
+            entity.Property(transaction => transaction.DescriptionKey)
+                .HasMaxLength(AccountDescriptionValidator.MaximumLength)
+                .UseCollation(KeyCollation);
+            entity.Property(transaction => transaction.MerchantKey)
+                .HasMaxLength(AccountDescriptionValidator.MaximumLength)
+                .UseCollation(KeyCollation);
+            entity.Property(transaction => transaction.MerchantRulesVersion)
+                .HasDefaultValue(0);
+            entity.HasIndex(transaction => new
+            {
+                transaction.AccountId,
+                transaction.DescriptionKey,
+                transaction.Direction,
+            })
+                .IncludeProperties(transaction => new
+                {
+                    transaction.CategoryNodeId,
+                    transaction.AllocationSource,
+                    transaction.AllocationDecidedAtUtc,
+                    transaction.TransactionDate,
+                })
+                .HasDatabaseName("IX_Transactions_DescriptionKey");
+            entity.HasIndex(transaction => new
+            {
+                transaction.AccountId,
+                transaction.MerchantKey,
+                transaction.Direction,
+            })
+                .HasFilter("[MerchantKey] IS NOT NULL")
+                .IncludeProperties(transaction => new
+                {
+                    transaction.CategoryNodeId,
+                    transaction.AllocationSource,
+                    transaction.AllocationDecidedAtUtc,
+                    transaction.TransactionDate,
+                    transaction.DescriptionKey,
+                })
+                .HasDatabaseName("IX_Transactions_MerchantKey");
+            entity.HasIndex(transaction => new { transaction.AccountId, transaction.AllocationSource })
+                .IncludeProperties(transaction => new
+                {
+                    transaction.CategoryNodeId,
+                    transaction.TransactionDate,
+                    transaction.AllocationVersion,
+                    transaction.AllocationDecidedAtUtc,
+                    transaction.MerchantRulesVersion,
+                })
+                .HasDatabaseName("IX_Transactions_AllocationSource");
+            // The engine's batches: one account's rows, newest first, after a resume point (074).
+            entity.HasIndex(transaction => new
+            {
+                transaction.AccountId,
+                transaction.TransactionDate,
+                transaction.Id,
+            })
+                .IsDescending(false, true, true)
+                .HasFilter("[DescriptionKey] IS NOT NULL")
+                .IncludeProperties(transaction => new
+                {
+                    transaction.AllocationSource,
+                    transaction.AutomaticStage,
+                    transaction.CategoryNodeId,
+                })
+                .HasDatabaseName("IX_Transactions_Batch");
             entity.Property(transaction => transaction.Sequence)
                 .IsRequired();
             entity.Property(transaction => transaction.TransactionDate)
@@ -583,8 +681,93 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithMany()
                 .HasForeignKey(transaction => transaction.CategoryNodeId)
                 .OnDelete(DeleteBehavior.SetNull);
+            // Category delete finds the subtree's decisions by seek, not across every user (074).
             entity.HasIndex(transaction => transaction.CategoryNodeId)
+                .IncludeProperties(transaction => transaction.AllocationSource)
                 .HasDatabaseName("IX_Transactions_CategoryNodeId");
+        });
+
+        builder.Entity<CategorisationState>(entity =>
+        {
+            entity.ToTable("CategorisationStates");
+            entity.HasKey(state => state.OwnerUserId);
+            entity.Property(state => state.OwnerUserId)
+                .HasMaxLength(450);
+            entity.Property(state => state.LastSignalChangeAtUtc)
+                .HasColumnType("datetimeoffset");
+            entity.Property(state => state.Stage3RetryNotBeforeUtc)
+                .HasColumnType("datetimeoffset");
+            entity.Property(state => state.LastOverdueCompletedAtUtc)
+                .HasColumnType("datetimeoffset");
+            entity.Property(state => state.RunLeaseExpiresAtUtc)
+                .HasColumnType("datetimeoffset");
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(state => state.OwnerUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CategorisationWorkItem>(entity =>
+        {
+            entity.ToTable("CategorisationWorkItems");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.OwnerUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+            entity.Property(item => item.Kind)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsUnicode(false)
+                .IsRequired();
+            entity.Property(item => item.Direction)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsUnicode(false);
+            entity.Property(item => item.DescriptionKey)
+                .HasMaxLength(AccountDescriptionValidator.MaximumLength)
+                .UseCollation(KeyCollation);
+            entity.Property(item => item.MerchantKey)
+                .HasMaxLength(AccountDescriptionValidator.MaximumLength)
+                .UseCollation(KeyCollation);
+            entity.Property(item => item.ResumeAfterDate)
+                .HasColumnType("date");
+            entity.Property(item => item.CreatedAtUtc)
+                .HasColumnType("datetimeoffset");
+            entity.Property(item => item.RetryNotBeforeUtc)
+                .HasColumnType("datetimeoffset");
+            entity.HasIndex(item => new { item.OwnerUserId, item.Id });
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(item => item.OwnerUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CategorisationModel>(entity =>
+        {
+            entity.ToTable("CategorisationModels", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_CategorisationModels_ApplyThreshold",
+                    "[ApplyThreshold] >= 0.90 AND [ApplyThreshold] <= 0.99");
+                table.HasCheckConstraint(
+                    "CK_CategorisationModels_CrossCheckedPrecision",
+                    "[CrossCheckedPrecision] >= 0.97");
+            });
+            entity.HasKey(model => model.OwnerUserId);
+            entity.Property(model => model.OwnerUserId)
+                .HasMaxLength(450);
+            entity.Property(model => model.Model)
+                .IsRequired();
+            entity.Property(model => model.TrainedAtUtc)
+                .HasColumnType("datetimeoffset");
+            entity.Property(model => model.ApplyThreshold)
+                .HasPrecision(3, 2);
+            entity.Property(model => model.CrossCheckedPrecision)
+                .HasPrecision(5, 4);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(model => model.OwnerUserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<CategoryBudget>(entity =>

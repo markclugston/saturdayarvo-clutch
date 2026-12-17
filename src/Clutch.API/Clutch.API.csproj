@@ -18,6 +18,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageReference Include="Microsoft.ML" Version="6.0.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
@@ -27,6 +28,12 @@
   <!-- The capitals of the unique-name rule, shared with the browser so both key names alike (NameKey). -->
   <ItemGroup>
     <EmbeddedResource Include="..\clutch-web\src\lib\nameKeyCapitals.json" Link="Domain\Shared\nameKeyCapitals.json" LogicalName="Clutch.API.Domain.Shared.nameKeyCapitals.json" />
+  </ItemGroup>
+
+  <!-- The versioned merchant normalisation rules (spec 074, FR-023). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Domain\Categorisation\MerchantRules.json" LogicalName="Clutch.API.Domain.Categorisation.MerchantRules.json" />
+    <EmbeddedResource Include="Domain\Categorisation\AustralianPlaceNames.txt" LogicalName="Clutch.API.Domain.Categorisation.AustralianPlaceNames.txt" />
   </ItemGroup>
 
 </Project>

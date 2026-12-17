@@ -14,7 +14,7 @@
 
 - Q: After the user sets a transaction to Unallocated, may the engine categorise that transaction automatically again? → A: Yes, freely, exactly as if it had never been categorised (User Story 3, FR-045).
 - Q: How should automatic categorisations appear on the Budget page? → A: They are not distinguished at all. The allocation just happens: the transaction appears under its category on the Budget page like any other. There is no marker, explanation or review of any kind (FR-070).
-- Q: How much evidence does merchant matching need? → A: At least 2 learning signals from at least 2 different descriptions (FR-022).
+- Q: How much evidence does merchant matching need? → A: One learning signal. A shorter merchant name that the user's transactions show by itself also covers the longer names starting with it (FR-022, FR-024).
 - Q: When a manual categorisation changes the evidence for a description or merchant key, should automatic categorisations sharing that key that a later stage made (such as ML) go back through the whole pipeline? → A: Yes. Every automatic categorisation sharing an affected key is re-evaluated through the full pipeline straight away, whichever stage made it (FR-043).
 - Q: When a description or merchant key has agreeing learning signals that are too few for its stage to apply, does the transaction pass on to later stages? → A: Yes. Too few agreeing signals count as no evidence, so the transaction passes on and ML may categorise it. Only an ambiguous key stops the pipeline (FR-012, FR-038).
 - Q: Should the merchant key drop an Australian place name only when it comes after the first word, so a merchant whose name starts with a place keeps it? → A: Yes. Place names are removed only after the first word; the first word is never removed (FR-020).
@@ -63,15 +63,17 @@ Descriptions that differ only by location, store number, reference or payment ch
 
 **Why this priority**: Merchant variants are the next largest group of repetitive work after identical descriptions.
 
-**Independent Test**: Allocate "WOOLWORTHS ALTONA" and "WOOLWORTHS NEWPORT" to Groceries manually; check an unallocated "WOOLWORTHS ONLINE 1234" appears under Groceries.
+**Independent Test**: Allocate "WOOLWORTHS ALTONA" to Groceries manually; check an unallocated "WOOLWORTHS ONLINE 1234" appears under Groceries.
 
 **Acceptance Scenarios**:
 
 1. **Given** manual categorisations of "WOOLWORTHS ALTONA" and "WOOLWORTHS NEWPORT", both Groceries, **When** "WOOLWORTHS ONLINE" is unallocated, **Then** it is allocated to Groceries by merchant matching.
-2. **Given** only "WOOLWORTHS ALTONA" has manual categorisations (any number), **When** "WOOLWORTHS NEWPORT" is unallocated, **Then** merchant matching does not apply, because the merchant's signals come from only one description, and the transaction passes on to ML (FR-038).
+2. **Given** only "WOOLWORTHS ALTONA" has a manual categorisation, as Groceries, **When** "WOOLWORTHS NEWPORT" is unallocated, **Then** it is allocated to Groceries by merchant matching (FR-022).
 3. **Given** a description whose merchant key is generic ("TRANSFER", "DIRECT DEBIT", "PAYMENT"), **When** it is evaluated, **Then** merchant matching does not apply to it.
 4. **Given** merchant BUNNINGS is ambiguous (signals split between Garden and Home), **When** an unallocated "BUNNINGS HOPPERS CROSSING" is evaluated, **Then** it stays Unallocated and the ML stage is not tried.
 5. **Given** manual categorisations of "TRANSFER TO JOHN SMITH 0034821" and "TRANSFER TO JOHN SMITH 0041177", both Rent, **When** "TRANSFER TO JOHN SMITH 0051234" and "TRANSFER TO JOHN CITIZEN 0051235" are unallocated, **Then** the first is allocated to Rent by merchant matching, and the second is not, because its payee is a different merchant.
+6. **Given** a manual categorisation of "MCDONALDS ALTONA ALTONA GATE AUS" (merchant "MCDONALDS GATE") as Dining, and a transaction "MCDONALDS LAVERTON LAVERTON AUS" (merchant "MCDONALDS"), **When** "MCDONALDS LAVERTON LAVERTON AUS" and "MCDONALDS KANGAROO F GAROO FLATV" are unallocated, **Then** both are allocated to Dining by merchant matching (FR-024).
+7. **Given** "COLES" is manually categorised as Groceries and "COLES EXPRESS" as Fuel, **When** another "COLES EXPRESS" variant is unallocated, **Then** it is allocated to Fuel; a name with no decision of its own, such as "COLES ONLINE", stays Unallocated because the COLES family disagrees (FR-024).
 
 ---
 
@@ -224,7 +226,8 @@ A single user's training data is bounded by their manual decisions (typically hu
   | TRANSFER 0034821 | (no merchant) |
 
 - **FR-021**: When no exact evidence exists and the merchant key's learning signals agree under the consensus rule and meet the minimum evidence (FR-022), the engine MUST categorise the transaction to the agreed category.
-- **FR-022**: Merchant matching MUST require at least 2 learning signals for the merchant, from at least 2 different description keys.
+- **FR-022**: One learning signal is enough evidence for merchant matching.
+- **FR-024**: A merchant name that is the whole merchant key of one of the user's transactions, in any state, joins that key with every longer key that starts with the same words ("MCDONALDS" with "MCDONALDS GATE"). Evidence is taken from the nearest names first: the transaction's own merchant key; then, from that key down to the shortest such name, the key or leading words together with every longer key that starts with them. The first of these with any learning signal decides, or stops the pipeline when ambiguous (FR-012). Transfer payees (FR-020) are never joined. A change to a signal MUST re-evaluate every transaction in the families of its merchant key.
 - **FR-023**: The normalisation rules and generic word list MUST be maintained centrally and versioned. A change to them MUST cause every merchant-matched categorisation to be re-evaluated.
 
 **Stage 3 – ML Classification**
@@ -247,7 +250,7 @@ A single user's training data is bounded by their manual decisions (typically hu
   - changed when the new model predicts another category at or above the apply threshold;
   - otherwise returned to Unallocated.
 - **FR-037**: Each training example MUST be weighted by transaction age: weight halves for every 24 months of age, with a minimum of 0.25. No learning signal is discarded for age.
-- **FR-038**: Exact and merchant matching MUST take effect without waiting for ML. ML MUST only evaluate transactions for which stages 1 and 2 produced no result and found no ambiguous key. A key whose learning signals agree but are too few for its stage (FR-013, FR-022) counts as no evidence: the transaction passes on to the next stage.
+- **FR-038**: Exact and merchant matching MUST take effect without waiting for ML: the work a new decision or deletion records for its own keys runs before any training or scoring. When a run has stage 3 due, the rest of its work waits for the model: the user's Unallocated and `Ml` transactions go through stages 1-3 once it is ready, and `Account` and `All` items continue after them (research R4, Stage 3 scope), so a long training delays only those. ML MUST only evaluate transactions for which stages 1 and 2 produced no result and found no ambiguous key. A key whose learning signals agree but are too few for its stage (FR-013, FR-022) counts as no evidence: the transaction passes on to the next stage.
 - **FR-039**: Stage 3 (training or scoring) MUST run only when at least 30 seconds have passed since the latest change to learning signals (FR-034), or since the last overdue ML run completed if that is later (FR-056), except in an overdue ML run (FR-055). A run that reaches stage 3 sooner MUST stop after stage 2, and stage 3 MUST be scheduled for 30 seconds after the latest change to learning signals (FR-034). This keeps ML training from starting only to be cancelled (FR-054) by the next change. When stage 3 is deferred, an Exact or Merchant categorisation with no stage 1 or 2 result MUST return to Unallocated at once; an ML categorisation with no stage 1 or 2 evidence and no ambiguous key MUST keep its category until the next stage 3 run.
 
 **Learning**

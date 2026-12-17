@@ -1,5 +1,7 @@
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Application.Imports;
 using Clutch.API.Domain.Imports;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Imports;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
@@ -61,6 +63,8 @@ internal static class CsvFileConfigurationSeed
             new ImportStateService(db, clock, NullLogger<ImportStateService>.Instance),
             ConfigurationService(db),
             clock,
+            new CategorisationWork(db, clock),
+            new CategorisationSignal(),
             NullLogger<ConfirmImportService>.Instance);
     }
 }

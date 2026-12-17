@@ -1,4 +1,5 @@
 using Clutch.API.Domain.Accounts;
+using Clutch.API.Domain.Categorisation;
 using Clutch.API.Domain.Shared;
 
 namespace Clutch.API.Domain.Transactions;
@@ -7,6 +8,19 @@ public enum TransactionDirection
 {
     Incoming,
     Outgoing,
+}
+
+public enum AllocationSource
+{
+    Manual,
+    Automatic,
+}
+
+public enum AutomaticStage
+{
+    Exact,
+    Merchant,
+    Ml,
 }
 
 public sealed class Transaction
@@ -34,6 +48,10 @@ public sealed class Transaction
         Balance = balance;
         Sequence = sequence;
         CreatedAtUtc = createdAtUtc;
+        SetKeys(
+            Categorisation.DescriptionKey.For(Description),
+            Categorisation.MerchantKey.For(Description),
+            MerchantRules.Current.Version);
     }
 
     public Guid Id { get; private set; }
@@ -61,16 +79,80 @@ public sealed class Transaction
     /// <summary>The category node the transaction is allocated to; null is Unallocated.</summary>
     public Guid? CategoryNodeId { get; private set; }
 
-    /// <summary>Sets the allocation and says whether it changed. The caller checks ownership.</summary>
-    public bool Allocate(Guid? categoryNodeId)
+    /// <summary>Who made the current allocation; null when unallocated by the user or never allocated.</summary>
+    public AllocationSource? AllocationSource { get; private set; }
+
+    /// <summary>The stage that made an automatic allocation.</summary>
+    public AutomaticStage? AutomaticStage { get; private set; }
+
+    /// <summary>When the current allocation was made: the order learning signals are read in.</summary>
+    public DateTimeOffset? AllocationDecidedAtUtc { get; private set; }
+
+    /// <summary>Raised by every allocation change, so the engine never overwrites a newer one.</summary>
+    public int AllocationVersion { get; private set; }
+
+    public string? DescriptionKey { get; private set; }
+
+    /// <summary>Null is no merchant.</summary>
+    public string? MerchantKey { get; private set; }
+
+    public int MerchantRulesVersion { get; private set; }
+
+    /// <summary>
+    /// Applies the user's allocation and says whether it changed: a different category, or an
+    /// automatic one confirmed as the user's own. The caller checks ownership.
+    /// </summary>
+    public bool AllocateManually(Guid? categoryNodeId, DateTimeOffset now)
     {
-        if (CategoryNodeId == categoryNodeId)
+        AllocationSource? source = categoryNodeId is null ? null : Transactions.AllocationSource.Manual;
+        if (CategoryNodeId == categoryNodeId && AllocationSource == source)
         {
             return false;
         }
 
-        CategoryNodeId = categoryNodeId;
+        Apply(categoryNodeId, source, null, now);
         return true;
+    }
+
+    /// <summary>
+    /// Applies the engine's result and says whether anything changed; a null category returns the
+    /// transaction to Unallocated. A manual allocation is never changed.
+    /// </summary>
+    public bool TryAllocateAutomatically(Guid? categoryNodeId, AutomaticStage stage, DateTimeOffset now)
+    {
+        if (AllocationSource == Transactions.AllocationSource.Manual)
+        {
+            return false;
+        }
+
+        AllocationSource? source = categoryNodeId is null ? null : Transactions.AllocationSource.Automatic;
+        AutomaticStage? applied = categoryNodeId is null ? null : stage;
+        if (CategoryNodeId == categoryNodeId && AllocationSource == source && AutomaticStage == applied)
+        {
+            return false;
+        }
+
+        Apply(categoryNodeId, source, applied, now);
+        return true;
+    }
+
+    /// <summary>The release backfill's decision time for an allocation made before times were kept.</summary>
+    public void BackfillDecisionTime(DateTimeOffset decidedAtUtc) => AllocationDecidedAtUtc ??= decidedAtUtc;
+
+    public void SetKeys(string descriptionKey, string? merchantKey, int rulesVersion)
+    {
+        DescriptionKey = descriptionKey;
+        MerchantKey = merchantKey;
+        MerchantRulesVersion = rulesVersion;
+    }
+
+    private void Apply(Guid? categoryNodeId, AllocationSource? source, AutomaticStage? stage, DateTimeOffset now)
+    {
+        CategoryNodeId = categoryNodeId;
+        AllocationSource = source;
+        AutomaticStage = stage;
+        AllocationDecidedAtUtc = now;
+        AllocationVersion++;
     }
 
     public static bool TryCreate(

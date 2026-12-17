@@ -447,6 +447,164 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationModel", b =>
+                {
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("ApplyThreshold")
+                        .HasPrecision(3, 2)
+                        .HasColumnType("decimal(3,2)");
+
+                    b.Property<decimal>("CrossCheckedPrecision")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<int>("FormatVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Model")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<int>("ModelVersion")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SignalsRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("TrainedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OwnerUserId");
+
+                    b.ToTable("CategorisationModels", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CategorisationModels_ApplyThreshold", "[ApplyThreshold] >= 0.90 AND [ApplyThreshold] <= 0.99");
+
+                            t.HasCheckConstraint("CK_CategorisationModels_CrossCheckedPrecision", "[CrossCheckedPrecision] >= 0.97");
+                        });
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationState", b =>
+                {
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("LastOverdueCompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastSignalChangeAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("ManualActionsRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MlManualActionsRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MlSignalsRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("RunIncludesStage3")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("RunIsOverdue")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("RunLeaseExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long?>("RunWorkItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("ScoringPending")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("SignalsRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Stage3FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("Stage3RetryNotBeforeUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("ViewChangesPending")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("ViewRevision")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerUserId");
+
+                    b.ToTable("CategorisationStates", (string)null);
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationWorkItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DescriptionKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Direction")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("MerchantKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateOnly?>("ResumeAfterDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ResumeAfterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RetryNotBeforeUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "Id");
+
+                    b.ToTable("CategorisationWorkItems", (string)null);
+                });
+
             modelBuilder.Entity("Clutch.API.Domain.Imports.CsvFileConfiguration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -675,9 +833,27 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("AllocationDecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("AllocationSource")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<int>("AllocationVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
+
+                    b.Property<string>("AutomaticStage")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
 
                     b.Property<decimal?>("Balance")
                         .HasPrecision(19, 4)
@@ -694,11 +870,26 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("DescriptionKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("Direction")
                         .IsRequired()
                         .HasMaxLength(16)
                         .IsUnicode(false)
                         .HasColumnType("varchar(16)");
+
+                    b.Property<string>("MerchantKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("MerchantRulesVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<int>("Sequence")
                         .HasColumnType("int");
@@ -711,11 +902,42 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.HasIndex("CategoryNodeId")
                         .HasDatabaseName("IX_Transactions_CategoryNodeId");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CategoryNodeId"), new[] { "AllocationSource" });
+
+                    b.HasIndex("AccountId", "AllocationSource")
+                        .HasDatabaseName("IX_Transactions_AllocationSource");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "AllocationSource"), new[] { "CategoryNodeId", "TransactionDate", "AllocationVersion", "AllocationDecidedAtUtc", "MerchantRulesVersion" });
+
+                    b.HasIndex("AccountId", "DescriptionKey", "Direction")
+                        .HasDatabaseName("IX_Transactions_DescriptionKey");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "DescriptionKey", "Direction"), new[] { "CategoryNodeId", "AllocationSource", "AllocationDecidedAtUtc", "TransactionDate" });
+
+                    b.HasIndex("AccountId", "MerchantKey", "Direction")
+                        .HasDatabaseName("IX_Transactions_MerchantKey")
+                        .HasFilter("[MerchantKey] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "MerchantKey", "Direction"), new[] { "CategoryNodeId", "AllocationSource", "AllocationDecidedAtUtc", "TransactionDate", "DescriptionKey" });
+
+                    b.HasIndex("AccountId", "TransactionDate", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("IX_Transactions_Batch")
+                        .HasFilter("[DescriptionKey] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "TransactionDate", "Id"), new[] { "AllocationSource", "AutomaticStage", "CategoryNodeId" });
+
                     b.HasIndex("AccountId", "TransactionDate", "Sequence")
                         .IsUnique();
 
                     b.ToTable("Transactions", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Transactions_AllocationSource", "[AllocationSource] IN ('Manual', 'Automatic')");
+
+                            t.HasCheckConstraint("CK_Transactions_AllocationSourceHasCategory", "[AllocationSource] IS NULL OR [CategoryNodeId] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Transactions_AutomaticStage", "([AutomaticStage] IS NULL AND ([AllocationSource] IS NULL OR [AllocationSource] <> 'Automatic')) OR ([AutomaticStage] IS NOT NULL AND [AutomaticStage] IN ('Exact', 'Merchant', 'Ml') AND [AllocationSource] IS NOT NULL AND [AllocationSource] = 'Automatic')");
+
                             t.HasCheckConstraint("CK_Transactions_NonBlankDescription", "LEN(LTRIM(RTRIM([Description]))) > 0");
 
                             t.HasCheckConstraint("CK_Transactions_NonNegativeAmount", "[Amount] >= 0");
@@ -1173,6 +1395,33 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationModel", b =>
+                {
+                    b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationState", b =>
+                {
+                    b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationWorkItem", b =>
+                {
+                    b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Imports.CsvFileConfiguration", b =>

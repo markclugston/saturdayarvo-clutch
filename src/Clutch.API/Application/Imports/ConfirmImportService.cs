@@ -1,10 +1,12 @@
 using System.Data;
 using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Shared;
 using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Imports;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
@@ -19,6 +21,8 @@ public sealed class ConfirmImportService(
     ImportStateService importStateService,
     CsvFileConfigurationService configurationService,
     TimeProvider timeProvider,
+    CategorisationWork work,
+    CategorisationSignal signal,
     ILogger<ConfirmImportService> logger)
 {
     public async Task<ConfirmImportResponse> ConfirmAsync(
@@ -54,6 +58,7 @@ public sealed class ConfirmImportService(
         ConfirmOutcome outcome;
         try
         {
+            await work.EnsureStateAsync(ownerUserId, cancellationToken);
             var strategy = dbContext.Database.CreateExecutionStrategy();
             outcome = await strategy.ExecuteAsync(() => ConfirmWithinTransactionAsync(
                 ownerUserId,
@@ -105,6 +110,11 @@ public sealed class ConfirmImportService(
             }
 
             throw outcome.Problem;
+        }
+
+        if (outcome.Response!.ImportedCount > 0)
+        {
+            signal.Raise(ownerUserId, "import");
         }
 
         importMeasurement.MarkSucceeded(outcome.Response!.ImportedCount);
@@ -337,7 +347,24 @@ public sealed class ConfirmImportService(
             ownerUserId,
             "ImportConfirmed",
             now);
+        if (transactions.Count > 0)
+        {
+            work.AddAccount(ownerUserId, account.Id);
+            // The account's own rows are covered above; other accounts' rows may share a family.
+            await work.AddNameChangesAsync(
+                ownerUserId,
+                transactions.Select(row => (row.MerchantKey, row.DescriptionKey)),
+                removed: false,
+                cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+        // A usable model scores the imported rows without retraining (FR-035).
+        if (transactions.Count > 0)
+        {
+            await work.RequestScoringAsync(ownerUserId, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
         if (configurationCreationStartedAt is { } startedAt)
         {

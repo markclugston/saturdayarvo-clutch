@@ -156,7 +156,8 @@ src/Clutch.API/
 │   ├── MerchantKey.cs                                  # FR-020 normaliser
 │   ├── MerchantRules.json                              # versioned rule set (embedded)
 │   ├── AustralianPlaceNames.txt                        # place names (embedded)
-│   ├── Consensus.cs                                    # consensus rule, minimums (FR-011..013, FR-022)
+│   ├── Consensus.cs                                    # consensus rule (FR-011..013, FR-022)
+│   ├── MerchantFamily.cs                               # names that share a leading merchant name (FR-024)
 │   ├── CategorisationPipeline.cs                       # stage order, abstain, decision (FR-001, FR-012, FR-038)
 │   ├── MlActivation.cs                                 # FR-030, eligible categories per direction (R6)
 │   ├── ThresholdCalibration.cs                         # FR-033

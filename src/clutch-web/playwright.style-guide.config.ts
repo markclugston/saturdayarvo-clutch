@@ -6,6 +6,9 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: 'style-guide.spec.ts',
   fullyParallel: true,
+  // Layout and scroll checks measure the page; with a worker per core, one in a full run fails by
+  // timing alone, and a different one each run. Six passed all of them.
+  workers: process.env.CI ? undefined : 6,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: 'list',

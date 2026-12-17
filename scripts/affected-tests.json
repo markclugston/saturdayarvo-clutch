@@ -209,6 +209,22 @@
         "Budget"
       ]
     },
+    "categorisation": {
+      "$comment": "Transaction categorisation engine (074): runs on the server and refreshes the Budget page.",
+      "paths": [
+        "src/Clutch.API/Domain/Categorisation/",
+        "src/Clutch.API/Application/Categorisation/",
+        "src/Clutch.API/Infrastructure/Categorisation/",
+        "src/Clutch.API/Api/Endpoints/BudgetEventStream.cs"
+      ],
+      "specs": [
+        "budget-review.spec.ts"
+      ],
+      "dotnet": [
+        "Categorisation",
+        "Budget"
+      ]
+    },
     "balance-sheet": {
       "paths": [
         "src/clutch-web/src/features/balance-sheet/",

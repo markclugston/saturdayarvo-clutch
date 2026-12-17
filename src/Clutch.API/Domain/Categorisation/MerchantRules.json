@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "paymentPrefixes": [
+    "EFTPOS PURCHASE", "EFTPOS DEBIT", "EFTPOS",
+    "VISA DEBIT PURCHASE CARD", "VISA DEBIT PURCHASE", "VISA PURCHASE", "VISA DEBIT",
+    "DEBIT CARD PURCHASE", "DEBIT PURCHASE", "CARD PURCHASE", "MASTERCARD PURCHASE",
+    "POS PURCHASE", "POS"
+  ],
+  "markers": [ "SQ *", "SQ*", "PAYPAL *", "PAYPAL*", "ZLR*" ],
+  "webSuffixes": [ ".COM.AU", ".NET.AU", ".ORG.AU", ".COM", ".NET" ],
+  "regionCodes": [ "VIC", "NSW", "QLD", "SA", "WA", "TAS", "NT", "ACT", "AU", "AUS" ],
+  "channelWords": [ "ONLINE", "APP", "MOBILE", "PTY LTD" ],
+  "genericWords": [ "TRANSFER", "PAYMENT", "DIRECT DEBIT", "BPAY", "ATM", "INTEREST", "FEE", "WITHDRAWAL", "DEPOSIT" ]
+}

@@ -1,15 +1,17 @@
-using System.Net;
-using System.Net.Http.Json;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Accounts;
 using Clutch.API.Application.Assets;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Domain.Assets;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Net.Http.Json;
+using System.Net;
 using static Clutch.API.Tests.Integration.Assets.AssetTestSupport;
 
 namespace Clutch.API.Tests.Integration.Assets;
@@ -403,7 +405,7 @@ public sealed class AssetUpdateTests(SqlServerFixture fixture)
             .Options);
         var service = new AssetService(
             db,
-            new AccountService(db, TimeProvider.System, NullLogger<AccountService>.Instance),
+            new AccountService(db, TimeProvider.System, new CategorisationWork(db, TimeProvider.System), new CategorisationSignal(), NullLogger<AccountService>.Instance),
             TimeProvider.System,
             NullLogger<AssetService>.Instance);
         var valuation = created.Valuations[0];

@@ -28,7 +28,15 @@ function fixtures(): Tx[] {
 
 const money = (value: number) => value.toFixed(2)
 
-type Model = { transactions: Tx[], budgets: Map<string, string>, delayAllocationMs: number }
+type Model = {
+  transactions: Tx[]
+  budgets: Map<string, string>
+  delayAllocationMs: number
+  /** The view revision the event stream reports; the engine raises it when it saves changes. */
+  revision?: number
+  /** Stands in for the engine after a manual move (074). */
+  onAllocated?: (ids: string[], categoryId: string | null) => void
+}
 
 function subtree(id: string): string[] {
   const ids = [id]
@@ -71,6 +79,13 @@ async function mockApi(page: Page, model: Model) {
     else if (path === '/api/dashboard/properties') await route.fulfill({ json: { assets: [] } })
     else if (path === '/api/budget-review') {
       await route.fulfill({ json: summary(model, url.searchParams.get('month') ?? MONTH) })
+    } else if (path === '/api/budget-review/events') {
+      // One event per connection; the short retry reconnects as a long-lived stream would deliver.
+      const revision = model.revision ?? 0
+      await route.fulfill({
+        contentType: 'text/event-stream',
+        body: `retry: 200\nid: ${revision}\nevent: categorised\ndata: ${revision}\n\n`,
+      })
     } else if (path === '/api/budget-review/transactions') {
       const month = url.searchParams.get('month') ?? MONTH
       const category = url.searchParams.get('category')
@@ -93,6 +108,7 @@ async function mockApi(page: Page, model: Model) {
           changed += 1
         }
       }
+      model.onAllocated?.(body.transactionIds, body.categoryId)
       await route.fulfill({ json: { changed, unchanged: body.transactionIds.length - changed } })
     } else if (path.startsWith('/api/budget-review/budgets/')) {
       const categoryId = path.split('/').at(-1) ?? ''
@@ -277,6 +293,26 @@ test('moves several selected transactions at once and clears the selection with 
   await page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Budget' }).click()
   await expect(overview(page).getByRole('row', { name: /Food/ })).toContainText('$198.90')
   await expect(overview(page).getByRole('row', { name: /Unallocated/ })).toContainText('$0.00')
+})
+
+// 074 FR-070, FR-071: what the engine categorises appears while the page is open, with nothing new on it.
+test('shows automatic categorisations without a reload', async ({ page }) => {
+  const identical: Tx[] = ['a1', 'a2', 'a3'].map((id, index) => (
+    { id, date: `2026-11-0${index + 1}`, description: 'SNAP FITNESS', amount: 30, categoryId: null }))
+  const model: Model = { transactions: identical, budgets: new Map(), delayAllocationMs: 0 }
+  model.onAllocated = (_ids, categoryId) => setTimeout(() => {
+    for (const item of model.transactions) item.categoryId = categoryId
+    model.revision = 1
+  }, 500)
+  await openBudget(page, model)
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+
+  await page.getByRole('button', { name: /^Category For SNAP FITNESS/ }).first().click()
+  await page.getByRole('option', { name: 'Fuel' }).click()
+
+  await expect(page.getByRole('row', { name: /SNAP FITNESS/ })).toHaveCount(0)
+  await page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Budget' }).click()
+  await expect(overview(page).getByRole('row', { name: /Transport/ })).toContainText('$90.00')
 })
 
 // Style guide §5: touch targets are at least 40x40px.

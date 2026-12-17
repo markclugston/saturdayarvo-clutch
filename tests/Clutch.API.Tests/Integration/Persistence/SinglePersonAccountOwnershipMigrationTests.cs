@@ -1,10 +1,12 @@
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Accounts;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Application.Imports;
 using Clutch.API.Application.Transactions;
 using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Identity;
 using Clutch.API.Infrastructure.Imports;
 using Clutch.API.Infrastructure.Persistence;
@@ -120,14 +122,14 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                 await dbContext.Database.MigrateAsync();
 
                 var accountService = new AccountService(
-                    dbContext, TimeProvider.System, NullLogger<AccountService>.Instance);
+                    dbContext, TimeProvider.System, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(), NullLogger<AccountService>.Instance);
                 Assert.Empty(await accountService.GetOwnedAccountsAsync(ownerUserId, CancellationToken.None));
                 Assert.Null(await accountService.GetOwnedAsync(
                     ownerUserId,
                     accountId,
                     CancellationToken.None));
                 var transactionService = new TransactionService(
-                    dbContext,
+                    dbContext, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(),
                     NullLogger<TransactionService>.Instance);
                 var exception = await Assert.ThrowsAsync<ApiProblemException>(
                     () => transactionService.GetPageAsync(
@@ -184,7 +186,7 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                 await dbContext.Database.ExecuteSqlInterpolatedAsync(
                     $"UPDATE Accounts SET OwnerUserId = {ownerUserId} WHERE Id = {accountId}");
                 var accountService = new AccountService(
-                    dbContext, TimeProvider.System, NullLogger<AccountService>.Instance);
+                    dbContext, TimeProvider.System, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(), NullLogger<AccountService>.Instance);
                 Assert.NotNull(await accountService.GetOwnedAsync(
                     ownerUserId,
                     accountId,
@@ -225,7 +227,7 @@ public sealed class SinglePersonAccountOwnershipMigrationTests(SqlServerFixture 
                     .ToListAsync(),
                     audit => audit.EventCode == "ReviewCancelled");
                 var transactionService = new TransactionService(
-                    dbContext,
+                    dbContext, new CategorisationWork(dbContext, TimeProvider.System), new CategorisationSignal(),
                     NullLogger<TransactionService>.Instance);
                 var page = await transactionService.GetPageAsync(
                     ownerUserId,

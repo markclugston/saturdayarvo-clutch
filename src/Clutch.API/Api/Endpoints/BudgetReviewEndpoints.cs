@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using Clutch.API.Application.Budget;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
 
 namespace Clutch.API.Api.Endpoints;
 
@@ -41,6 +43,30 @@ public static class BudgetReviewEndpoints
 
             var items = await service.GetTransactionsAsync(ownerUserId, month, category, cancellationToken);
             return Results.Ok(new TransactionListResponse(items));
+        });
+
+        group.MapGet("/events", async (
+            HttpContext context,
+            ClaimsPrincipal principal,
+            BudgetEventsHub hub,
+            TimeProvider timeProvider,
+            IHostApplicationLifetime lifetime) =>
+        {
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
+            {
+                await Results.Problem(statusCode: StatusCodes.Status401Unauthorized).ExecuteAsync(context);
+                return;
+            }
+
+            // The stream must not outlive the sign-in that opened it (SEC-001).
+            var signIn = await context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+            await BudgetEventStream.WriteAsync(
+                context,
+                ownerUserId,
+                signIn.Properties?.ExpiresUtc,
+                hub,
+                timeProvider,
+                lifetime.ApplicationStopping);
         });
 
         group.MapPut("/allocations", async (

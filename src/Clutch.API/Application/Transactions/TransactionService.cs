@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text;
 using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Infrastructure.Telemetry;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +14,8 @@ namespace Clutch.API.Application.Transactions;
 
 public sealed class TransactionService(
     AppDbContext dbContext,
+    CategorisationWork work,
+    CategorisationSignal signal,
     ILogger<TransactionService> logger)
 {
     private const int DefaultPageSize = 50;
@@ -108,44 +112,18 @@ public sealed class TransactionService(
 
         try
         {
-            var deletion = await (
-                from candidate in dbContext.Transactions
-                join account in dbContext.Accounts on candidate.AccountId equals account.Id
-                where candidate.Id == transactionId
-                    && candidate.AccountId == accountId
-                    && account.OwnerUserId == ownerUserId
-                select new
-                {
-                    Transaction = candidate,
-                    AccountDescription = account.Description,
-                })
-                .SingleOrDefaultAsync(token);
-            if (deletion is null)
+            await work.EnsureStateAsync(ownerUserId, token);
+            var strategy = dbContext.Database.CreateExecutionStrategy();
+            var (result, changedEvidence) = await strategy.ExecuteAsync(
+                () => RemoveAsync(ownerUserId, accountId, transactionId, token));
+            if (changedEvidence)
             {
-                TransactionMetrics.RecordDelete("not_found", startedAt);
-                return TransactionDeleteResult.NotFound;
+                signal.Raise(ownerUserId, "delete");
             }
 
-            var transaction = deletion.Transaction;
-            var transactionDescription = string.IsNullOrWhiteSpace(transaction.Description)
-                ? "A transaction"
-                : $"Transaction {transaction.Description}";
-            var duplicateFingerprint =
-                $"({transaction.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}, "
-                + $"{transaction.Amount.ToString("0.############################", CultureInfo.InvariantCulture)}, "
-                + $"{transaction.Direction})";
-            var description =
-                $"{transactionDescription} {duplicateFingerprint} was reviewed and deleted in account {deletion.AccountDescription}.";
-            dbContext.Transactions.Remove(transaction);
-            dbContext.Audits.Add(new Audit(
-                ownerUserId,
-                DateTimeOffset.UtcNow,
-                "TransactionDelete",
-                description));
-            await dbContext.SaveChangesAsync(token);
-
-            TransactionMetrics.RecordDelete("success", startedAt);
-            return TransactionDeleteResult.Deleted;
+            TransactionMetrics.RecordDelete(
+                result == TransactionDeleteResult.Deleted ? "success" : "not_found", startedAt);
+            return result;
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -163,6 +141,73 @@ public sealed class TransactionService(
                 accountId);
             throw;
         }
+    }
+
+    // The delete, its audit row and, when the evidence changes with it, the work to re-evaluate.
+    private async Task<(TransactionDeleteResult Result, bool ChangedEvidence)> RemoveAsync(
+        string ownerUserId,
+        Guid accountId,
+        Guid transactionId,
+        CancellationToken cancellationToken)
+    {
+        dbContext.ChangeTracker.Clear();
+        await using var databaseTransaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var deletion = await (
+            from candidate in dbContext.Transactions
+            join account in dbContext.Accounts on candidate.AccountId equals account.Id
+            where candidate.Id == transactionId
+                && candidate.AccountId == accountId
+                && account.OwnerUserId == ownerUserId
+            select new
+            {
+                Transaction = candidate,
+                AccountDescription = account.Description,
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (deletion is null)
+        {
+            return (TransactionDeleteResult.NotFound, false);
+        }
+
+        var transaction = deletion.Transaction;
+        var transactionDescription = string.IsNullOrWhiteSpace(transaction.Description)
+            ? "A transaction"
+            : $"Transaction {transaction.Description}";
+        var duplicateFingerprint =
+            $"({transaction.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}, "
+            + $"{transaction.Amount.ToString("0.############################", CultureInfo.InvariantCulture)}, "
+            + $"{transaction.Direction})";
+        var description =
+            $"{transactionDescription} {duplicateFingerprint} was reviewed and deleted in account {deletion.AccountDescription}.";
+        var wasSignal = transaction.AllocationSource == AllocationSource.Manual && transaction.CategoryNodeId is not null;
+        dbContext.Transactions.Remove(transaction);
+        dbContext.Audits.Add(new Audit(
+            ownerUserId,
+            DateTimeOffset.UtcNow,
+            "TransactionDelete",
+            description));
+        if (wasSignal)
+        {
+            work.AddKeys(ownerUserId, [transaction]);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        // A row that taught nothing may still have been what joined longer names into a family.
+        var removedName = !wasSignal && await work.AddNameChangesAsync(
+            ownerUserId, [(transaction.MerchantKey, transaction.DescriptionKey)], removed: true, cancellationToken);
+        if (removedName)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await work.RequestScoringAsync(ownerUserId, cancellationToken);
+        }
+
+        if (wasSignal)
+        {
+            await work.RecordSignalChangeAsync(ownerUserId, manualAction: false, cancellationToken);
+        }
+
+        await databaseTransaction.CommitAsync(cancellationToken);
+        return (TransactionDeleteResult.Deleted, wasSignal || removedName);
     }
 
     private static string EncodeCursor(DateOnly date, int sequence)

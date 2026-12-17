@@ -1,10 +1,13 @@
 using System.Data;
 using Clutch.API.Api.ProblemDetails;
+using Clutch.API.Application.Categorisation;
 using Clutch.API.Domain.Accounts;
 using Clutch.API.Domain.Assets;
 using Clutch.API.Domain.Audit;
 using Clutch.API.Domain.Imports;
 using Clutch.API.Domain.Shared;
+using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,6 +17,8 @@ namespace Clutch.API.Application.Accounts;
 public sealed class AccountService(
     AppDbContext dbContext,
     TimeProvider timeProvider,
+    CategorisationWork work,
+    CategorisationSignal signal,
     ILogger<AccountService> logger)
 {
     public async Task<IReadOnlyList<Account>> GetOwnedAccountsAsync(
@@ -103,6 +108,9 @@ public sealed class AccountService(
         var outcome = "failure";
         try
         {
+            await work.EnsureStateAsync(ownerUserId, cancellationToken);
+            var hadSignals = false;
+            var removedNames = false;
             var strategy = dbContext.Database.CreateExecutionStrategy();
             await strategy.ExecuteAsync(async () =>
             {
@@ -166,6 +174,29 @@ public sealed class AccountService(
                     .ToListAsync(cancellationToken);
                 var unlinkedAssets = assetIds.Count == 0 ? "none" : string.Join(", ", assetIds.Order());
 
+                hadSignals = await dbContext.Transactions.AnyAsync(
+                    item => item.AccountId == accountId
+                        && item.AllocationSource == AllocationSource.Manual
+                        && item.CategoryNodeId != null,
+                    cancellationToken);
+                if (hadSignals)
+                {
+                    work.AddAll(ownerUserId);
+                }
+
+                // Read before the rows go: without signals, their names may still join other rows.
+                var names = hadSignals
+                    ? []
+                    : await dbContext.Transactions
+                        .Where(item => item.AccountId == accountId && item.MerchantKey != null)
+                        .GroupBy(item => item.MerchantKey)
+                        .Select(group => new
+                        {
+                            MerchantKey = group.Key,
+                            DescriptionKey = group.Min(item => item.DescriptionKey),
+                        })
+                        .ToListAsync(cancellationToken);
+
                 // Review rows go with their review through the database cascade.
                 await reviews.ExecuteDeleteAsync(cancellationToken);
                 await dbContext.Transactions
@@ -187,8 +218,28 @@ public sealed class AccountService(
                     + $" Assets unlinked: {unlinkedAssets}."));
                 await owned.ExecuteDeleteAsync(cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
+                removedNames = await work.AddNameChangesAsync(
+                    ownerUserId,
+                    names.Select(name => (name.MerchantKey, name.DescriptionKey)),
+                    removed: true,
+                    cancellationToken);
+                if (removedNames)
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await work.RequestScoringAsync(ownerUserId, cancellationToken);
+                }
+
+                if (hadSignals)
+                {
+                    await work.RecordSignalChangeAsync(ownerUserId, manualAction: false, cancellationToken);
+                }
+
                 await transaction.CommitAsync(cancellationToken);
             });
+            if (hadSignals || removedNames)
+            {
+                signal.Raise(ownerUserId, "delete");
+            }
 
             outcome = "success";
             logger.LogInformation("Account {AccountId} was deleted.", accountId);

@@ -41,7 +41,7 @@ export function CategoryDetail({ summary, month, categoryKey, onSelect, selected
           total={unallocated ? summary.unallocated.total : category?.total ?? '0.00'}
         />
         {breakdown.length > 0 && <BreakdownCard entries={breakdown} onSelect={onSelect} />}
-        {transactions.isError && !transactions.isFetching ? (
+        {transactions.isError && !transactions.isFetching && !items ? (
           <ListLoadError onRetry={() => void transactions.refetch()}>
             Unable to load the transactions. Please try again.
           </ListLoadError>

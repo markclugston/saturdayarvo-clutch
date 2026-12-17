@@ -17,7 +17,14 @@ stops.
 - With a `Last-Event-ID` header, the first event is sent only if the revision is newer than that id.
 - `Last-Event-ID` is validated on the server (SEC-001): it is accepted only as a non-negative integer of at
   most 19 digits. Any other value is ignored, as though the header were absent; it is never echoed back.
-- At most 5 open streams per user per instance. A sixth gets `429` in the existing ProblemDetails form.
+- At most 5 open streams per user per instance, and at most 1,000 per instance from all users. Beyond
+  either, a new stream gets `429` in the existing ProblemDetails form.
+- A stream never outlives the sign-in that opened it (SEC-001). It ends normally when the sign-in
+  expires, when the user signs out on this instance, and in any case after 10 minutes. `EventSource`
+  then reconnects with `Last-Event-ID` and is authorised again, so a sign-out on another instance ends
+  access within 10 minutes, and a reconnect after sign-out gets `401`.
+- Opening or reopening the stream never renews the sign-in (SEC-001), so an idle open page does not
+  keep its user signed in.
 - The revision is the only value sent. It carries no transaction or category data (SEC-003).
 
 ## Web
@@ -25,6 +32,7 @@ stops.
 | Piece | Change |
 |---|---|
 | `useCategorisationEvents()` (new, `useCategorisationEvents.ts`) | opens one `EventSource('/api/budget-review/events')` while the Budget page is mounted, closes it on unmount, and tracks the latest revision |
+| `useCategorisationEvents()` after an error response | when the browser gives up on the stream (`readyState` `CLOSED`, as after `429`, `502` or `503`), opens a new one after 5 s, doubling to 60 s until an event arrives |
 | `useBudgetReview(month)`, `useBudgetTransactions(month, category)` | refetch when the revision rises above the one the page last refetched for |
 
 - The first event after the page mounts sets the baseline and refetches once, keeping previous data on

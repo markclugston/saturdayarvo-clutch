@@ -25,6 +25,14 @@ Indexes (query review confirms against the evidence and batch queries):
   NULL`, same includes plus `DescriptionKey`.
 - `IX_Transactions_AllocationSource` on (`AccountId`, `AllocationSource`) including `CategoryNodeId`,
   `TransactionDate`, `AllocationVersion`.
+- `IX_Transactions_Batch` on (`AccountId`, `TransactionDate` desc, `Id` desc), filtered `DescriptionKey IS
+  NOT NULL`, including `AllocationSource`, `AutomaticStage`, `CategoryNodeId`: the engine's batches pick
+  their ids per owner account on it, newest first after the resume point (independent query review F1).
+- `IX_Transactions_CategoryNodeId` gains `AllocationSource` as an include, so a category delete finds the
+  subtree's decisions by seek (query review F4).
+
+The last two are in a second migration, `CategorisationEngineIndexes`, added after the independent query
+review.
 
 Keys are stored because evidence is grouped over a user's whole history (SC-006) and the normaliser
 cannot run in SQL.
@@ -65,7 +73,7 @@ Pending work, worked out from stored state (FR-063). Not audit data: deleted onc
 |---|---|---|
 | `Id` | `bigint` identity PK | A run takes every item with `Id <=` the highest at its start and deletes those on completion. |
 | `OwnerUserId` | `nvarchar(450)` | FK to users, cascade. Index (`OwnerUserId`, `Id`). |
-| `Kind` | `varchar(16)` | `Keys` (immediate re-evaluation, FR-043; also a transaction delete, with the deleted signal's keys, FR-042), `Account` (import, FR-035), `All` (release, rules change, ML deactivation, category delete, account delete; FR-033, FR-042, FR-065). `Account` and `All` items take every non-manual transaction (Unallocated or `Automatic`) of the account or user through the full pipeline (FR-004, FR-023). |
+| `Kind` | `varchar(16)` | `Keys` (immediate re-evaluation, FR-043; also a transaction delete, with the deleted signal's keys, FR-042; and, once per direction, a merchant name that rows which teach nothing add or remove and that longer names start with, FR-024), `Account` (import, FR-035), `All` (release, rules change, ML deactivation, category delete, account delete; FR-033, FR-042, FR-065). `Account` and `All` items take every non-manual transaction (Unallocated or `Automatic`) of the account or user through the full pipeline (FR-004, FR-023). |
 | `Direction` | `varchar(16)` null | With `Keys`. |
 | `DescriptionKey` | `nvarchar(max length of Description)` null | With `Keys`. |
 | `MerchantKey` | `nvarchar(200)` null | With `Keys`. |
@@ -109,6 +117,10 @@ Raising `version` is the only way to change a rule (FR-023).
 - **Backfill** (`CategorisationBackfill`, at worker start, in batches, safe to repeat): rows with
   `MerchantRulesVersion` below current get keys; manual rows with null `AllocationDecidedAtUtc` get their
   decision time ([research.md](research.md) R1). Users with rows still missing keys or times are not run
-  until they are filled.
+  until they are filled. A row with a category and no source, which only an instance on the previous
+  code writes, becomes `Manual` (FR-002) and is filled the same way. After the start-up pass, a user's
+  run that finds such rows fills that user's (FR-063, FR-066). A run never changes a row that has a
+  category and no source. An instance on the previous code that changes an `Automatic` allocation leaves
+  its source as it was, so the engine may change it back; do not run old and new instances side by side.
 - **Down**: drops the new tables, indexes and columns. Allocations are kept; source, stage and decision
   times are lost.

@@ -1,6 +1,6 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiRequest } from '@/lib/api/client'
 import type { BudgetReview } from '@/lib/api/schemas'
@@ -45,9 +45,166 @@ function renderPage() {
   return renderWithQueryClient(<ToastProvider><BudgetPage /></ToastProvider>)
 }
 
+/** Stands in for the browser's event stream, which the test environment does not have. */
+class FakeEventSource {
+  static open: FakeEventSource[] = []
+  static readonly CLOSED = 2
+
+  readyState = 0
+
+
+  private listener: (event: MessageEvent) => void = () => {}
+
+  private failed: () => void = () => {}
+
+  url: string
+
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.open.push(this)
+  }
+
+  addEventListener(type: string, listener: (event: MessageEvent) => void) {
+    if (type === 'error') {
+      this.failed = () => listener(new MessageEvent('error'))
+    } else {
+      this.listener = listener
+    }
+  }
+
+  /** Drops the stream; `gaveUp` is what an error response does: the browser never reconnects. */
+  fail(gaveUp: boolean) {
+    this.readyState = gaveUp ? FakeEventSource.CLOSED : 0
+    act(() => this.failed())
+  }
+
+  close() {
+    FakeEventSource.open = FakeEventSource.open.filter((source) => source !== this)
+  }
+
+  send(data: string) {
+    act(() => this.listener(new MessageEvent('categorised', { data })))
+  }
+}
+
+const summaryFetches = () => vi.mocked(apiRequest).mock.calls
+  .filter(([path]) => String(path).startsWith('/api/budget-review?month=')).length
+
 describe('BudgetPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    FakeEventSource.open = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function openFood() {
+    mockApi()
+    const view = renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Review Food' }))
+    await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })
+    return view
+  }
+
+  it('opens one event stream and closes it when the page goes', async () => {
+    const view = await openFood()
+
+    expect(FakeEventSource.open.map((source) => source.url)).toEqual(['/api/budget-review/events'])
+    view.unmount()
+    expect(FakeEventSource.open).toEqual([])
+  })
+
+  it('refetches on the first event and on each newer revision only', async () => {
+    await openFood()
+    const source = FakeEventSource.open[0]!
+    const before = summaryFetches()
+
+    source.send('3')
+    await vi.waitFor(() => expect(summaryFetches()).toBeGreaterThan(before))
+    const baseline = summaryFetches()
+    source.send('3')
+    source.send('not a number')
+    expect(summaryFetches()).toBe(baseline)
+    source.send('4')
+
+    await vi.waitFor(() => expect(summaryFetches()).toBeGreaterThan(baseline))
+  })
+
+  it('holds the refetch while transactions are selected', async () => {
+    await openFood()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select WOOLWORTHS 1234' }))
+    const before = summaryFetches()
+
+    FakeEventSource.open[0]!.send('1')
+    expect(summaryFetches()).toBe(before)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select WOOLWORTHS 1234' }))
+
+    await vi.waitFor(() => expect(summaryFetches()).toBeGreaterThan(before))
+  })
+
+  it('holds every newer revision for as long as anything is selected, then refetches once', async () => {
+    await openFood()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select WOOLWORTHS 1234' }))
+    const before = summaryFetches()
+
+    FakeEventSource.open[0]!.send('1')
+    FakeEventSource.open[0]!.send('2')
+    expect(summaryFetches()).toBe(before)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select WOOLWORTHS 1234' }))
+
+    await vi.waitFor(() => expect(summaryFetches()).toBeGreaterThan(before))
+    await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })
+    const released = summaryFetches()
+    // The held revisions were refetched together; the latest is not refetched again.
+    FakeEventSource.open[0]!.send('2')
+    FakeEventSource.open[0]!.send('1')
+    expect(summaryFetches()).toBe(released)
+  })
+
+  it('opens the stream again, after a delay, when the browser gives up on it', async () => {
+    const view = await openFood()
+    vi.useFakeTimers()
+    try {
+      const first = FakeEventSource.open[0]!
+
+      first.fail(false)
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(FakeEventSource.open).toEqual([first])
+
+      first.fail(true)
+      expect(FakeEventSource.open).toEqual([])
+      act(() => vi.advanceTimersByTime(5_000))
+      expect(FakeEventSource.open).toHaveLength(1)
+
+      // The wait doubles while it keeps failing.
+      FakeEventSource.open[0]!.fail(true)
+      act(() => vi.advanceTimersByTime(5_000))
+      expect(FakeEventSource.open).toEqual([])
+      act(() => vi.advanceTimersByTime(5_000))
+      expect(FakeEventSource.open).toHaveLength(1)
+
+      FakeEventSource.open[0]!.fail(true)
+      view.unmount()
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(FakeEventSource.open).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the figures on screen, with no error, when a background refetch fails', async () => {
+    await openFood()
+    vi.mocked(apiRequest).mockRejectedValue(new Error('offline'))
+    const before = summaryFetches()
+
+    FakeEventSource.open[0]!.send('1')
+
+    await vi.waitFor(() => expect(summaryFetches()).toBeGreaterThan(before))
+    expect(screen.getByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })).toBeInTheDocument()
+    expect(screen.queryByText(/Unable to load/)).not.toBeInTheDocument()
   })
 
   it('opens on the current month with every top-level category and Unallocated, with a Total footer', async () => {

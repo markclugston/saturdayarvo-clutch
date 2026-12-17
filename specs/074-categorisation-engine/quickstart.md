@@ -14,7 +14,7 @@ node scripts/affected-tests.mjs --run
 dotnet test tests/Clutch.API.Tests --filter "FullyQualifiedName~Unit.Categorisation"
 ```
 
-Covers FR-010, FR-020 (every row of the spec's table), consensus and minimums (FR-011–FR-013, FR-022),
+Covers FR-010, FR-020 (every row of the spec's table), consensus, minimums and merchant families (FR-011–FR-013, FR-022, FR-024),
 pipeline order and abstention (FR-001, FR-012, FR-038), ML eligibility by direction (FR-006, FR-030,
 research R6), calibration (FR-033), retention (FR-036), age
 weight (FR-037), stage-3 timing (User Story 4 scenarios 3, 6, 7), and the reference-history replay
