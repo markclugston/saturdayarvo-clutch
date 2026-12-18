@@ -15,7 +15,7 @@
  *                                                   validation notes) are checked by the hook itself.
  *   node scripts/affected-tests.mjs --install-hook  Point git at .githooks (once per clone).
  *
- * Every step that runs is recorded by scripts/test-metrics.mjs: its time, outcome and test counts.
+ * Every test suite that runs is recorded by scripts/test-metrics.mjs: its time, outcome and test counts.
  *
  * A step that passed is not repeated: until the next commit it reruns only for what changed since
  * it passed, narrowed to that. --full ignores what has passed.
@@ -45,7 +45,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changedExports, importsAny, sameCode } from './code-shape.mjs'
-import { startRun } from './test-metrics.mjs'
+import { metricsFiles, startRun } from './test-metrics.mjs'
 
 export { sameCode }
 
@@ -702,16 +702,26 @@ async function run(steps, { waived, verbose, onResult, metrics }) {
     if (missing.length) console.log(`         these specs did not run: ${missing.join(', ')}`)
     const printed = failed || verbose ? output.split(/\r?\n/).slice(failed && !verbose ? -120 : 0).join('\n') : ''
     if (printed) console.log(printed)
-    metrics?.suite({ step, outcome: failed ? 'FAILED' : 'PASSED', startedAt, seconds: elapsed, output: allOutput, printed })
+    metrics?.suite({ step, outcome: failed ? 'FAILED' : 'PASSED', startedAt, seconds: elapsed, output: allOutput })
   }
   return results
 }
 
+/** Records the test suites a run executes; a problem finding the metrics file never stops the run. */
+function recorder() {
+  try {
+    return startRun(metricsFiles(ROOT))
+  } catch (error) {
+    console.error(`Test metrics are off for this run: ${error.message}`)
+    return null
+  }
+}
+
 /** The quick checks the pre-commit hook runs itself, recorded like any other run. */
 async function quickRun(steps, tree) {
-  const metrics = startRun({ root: ROOT, source: 'pre-commit', base: 'HEAD', head: head(), tree })
+  const metrics = recorder()
   const results = await run(steps, { waived: [], verbose: false, metrics })
-  metrics.finish({ results, outcome: results.every((result) => result.outcome === 'PASSED') ? 'PASSED' : 'FAILED' })
+  metrics?.finish()
   return results
 }
 
@@ -891,12 +901,12 @@ async function main() {
   const save = (result) => {
     if (options.base === 'HEAD' && workingTree() === before) writePassed([result], before)
   }
-  const metrics = startRun({ root: ROOT, source: 'run', base: options.base, head: head(), tree: before })
+  const metrics = recorder()
   const results = await run(planned.run, { ...options, onResult: save, metrics })
-  results.push(...planned.carried.map((step) => ({ step, outcome: 'PASSED', carried: true })))
+  results.push(...planned.carried.map((step) => ({ step, outcome: 'PASSED' })))
   const after = workingTree()
   const bad = results.filter((result) => result.outcome === 'FAILED' || result.outcome === 'BLOCKED')
-  metrics.finish({ results, outcome: bad.length ? 'FAILED' : after === before ? 'PASSED' : 'CHANGED' })
+  metrics?.finish()
   // Passes are kept even when another step fails, so fixing it does not repeat them.
   if (options.base === 'HEAD' && after === before) writePassed(results, after)
   console.log(`\n${results.map((result) => `${result.outcome.padEnd(8)} ${result.step.label}${result.detail ? ` (${result.detail})` : ''}`).join('\n')}`)
