@@ -307,6 +307,8 @@ export function computePlan(changed, repo) {
     nodeTests: new Set(),
     agentConfig: false,
     taskFiles: new Set(),
+    specDirs: new Set(),
+    codeIndex: false,
     npmAudit: false,
     dotnetAudit: false,
   }
@@ -456,11 +458,15 @@ export function computePlan(changed, repo) {
 
   // Scripts and agent configuration.
   for (const file of changed) {
-    if (/^(?:scripts|\.specify\/tools|\.github\/scripts)\/.*\.mjs$/.test(file) || /^scripts\/.*\.json$/.test(file) || file.startsWith('.github/scripts/fixtures/')) {
+    if (/^(?:scripts|\.specify\/tools|\.github\/scripts)\/.*\.mjs$/.test(file) || /^\.specify\/tools\/.*\.ps1$/.test(file) || /^scripts\/.*\.json$/.test(file) || file.startsWith('.github/scripts/fixtures/')) {
       const directory = path.posix.dirname(file.startsWith('.github/scripts/fixtures/') ? '.github/scripts/x' : file)
       for (const test of repo.nodeTestsIn(directory)) plan.nodeTests.add(test)
     }
     if (/^specs\/[^/]+\/tasks\.md$/.test(file)) plan.taskFiles.add(file)
+    const feature = /^(specs\/[^/]+)\/(?:spec|plan)\.md$/.exec(file)
+    if (feature) plan.specDirs.add(feature[1])
+    // Adding or removing a file (a rename is both) can break a pointer in the index or add an area it lacks.
+    if (file === '.specify/docs/code-index.md' || /^(?:src|tests|scripts|\.specify\/tools|\.github|\.githooks)\//.test(file) && repo.addedOrRemoved?.(file)) plan.codeIndex = true
     if (/^\.claude\/(?:skills\/clutch-|rules\/)|^\.github\/(?:skills\/clutch-|instructions\/)/.test(file)) plan.agentConfig = true
   }
   if (changed.some((file) => SELECTOR.test(file))) plan.verifyMap = true
@@ -470,7 +476,7 @@ export function computePlan(changed, repo) {
 }
 
 // Checks that take seconds and need no build, so the hook can run them itself.
-const QUICK_STEPS = ['verify-map', 'agent-config', 'task-evidence', 'script-tests']
+const QUICK_STEPS = ['verify-map', 'agent-config', 'code-index', 'spec-artifacts', 'task-evidence', 'script-tests']
 
 /** The steps if every one is quick, else null: the change needs a full --run. */
 export function quickSteps(steps) {
@@ -493,6 +499,16 @@ export function planSteps(plan, mocked, integration) {
       label: 'Claude and Copilot configuration in sync',
       command: process.platform === 'win32' ? 'powershell' : 'pwsh',
       args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.specify/tools/sync-agent-config.ps1', '-Check'],
+      cwd: '.',
+    })
+  }
+  if (plan.codeIndex) add({ id: 'code-index', label: 'Code index paths exist and cover every area', command: process.execPath, args: ['.specify/tools/check-code-index.mjs'], cwd: '.' })
+  if (plan.specDirs.size > 0) {
+    add({
+      id: 'spec-artifacts',
+      label: 'Spec and plan checks (affected code, Constitution Check)',
+      command: process.platform === 'win32' ? 'powershell' : 'pwsh',
+      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.specify/tools/check-spec-artifacts.ps1', '-Stage', 'auto', '-FeatureDir', [...plan.specDirs].join(',')],
       cwd: '.',
     })
   }
@@ -700,6 +716,7 @@ function repoFunctions(map, options) {
       return both && affectedImporters(file, both.before, both.after, importers[file], sources)
     },
     integrationSpecs,
+    addedOrRemoved: (file) => versions(file, options) === null,
     exists: (file) => existsSync(path.join(ROOT, file)),
     testsMentioning: (name) => unique(testFiles
       .filter((file) => path.posix.basename(file).endsWith('Tests.cs'))

@@ -136,8 +136,9 @@ test('a changed style-guide test runs by its title', () => {
   assert.deepEqual(step(plan, 'style-guide').args.slice(-3), ['-g', 'a changed test', '--reporter=line'])
 })
 
-test('docs-only changes need nothing', () => {
-  assert.deepEqual(steps(computePlan(['README.md', 'specs/070-x/spec.md'], repo())), [])
+test('docs-only changes need nothing, except the spec check for a spec or plan', () => {
+  assert.deepEqual(steps(computePlan(['README.md', 'specs/070-x/research.md'], repo())), [])
+  assert.deepEqual(steps(computePlan(['README.md', 'specs/070-x/spec.md'], repo())).map((each) => each.id), ['spec-artifacts'])
 })
 
 test('changed lines come from the new side of each hunk', () => {
@@ -184,6 +185,25 @@ test('ticks and validation notes made after a verified run need only quick check
   assert.deepEqual(later(['specs/001-x/tasks.md', 'specs/001-x/validation.md']), ['task-evidence'])
   assert.deepEqual(later(['specs/001-x/validation.md']), [])
   assert.deepEqual(later(['scripts/affected-tests.mjs']), ['verify-map', 'script-tests'])
+})
+
+test('the code index check runs when the index changes or a source file is added or removed, as a quick check', () => {
+  assert.deepEqual(later(['.specify/docs/code-index.md']), ['code-index'])
+  const card = [`${W}/features/dashboard/AssetCard.tsx`]
+  assert.ok(step(computePlan(card, repo({ addedOrRemoved: () => true })), 'code-index'))
+  assert.equal(step(computePlan(card, repo()), 'code-index'), undefined)
+  assert.equal(step(computePlan(['README.md'], repo({ addedOrRemoved: () => true })), 'code-index'), undefined)
+})
+
+test('a changed spec or plan runs the spec check on each feature, at the stage it has reached', () => {
+  const plan = computePlan(['specs/001-x/spec.md', 'specs/002-y/plan.md', 'specs/002-y/spec.md'], repo())
+  assert.deepEqual(step(plan, 'spec-artifacts').args.slice(-4), ['-Stage', 'auto', '-FeatureDir', 'specs/001-x,specs/002-y'])
+  assert.deepEqual(later(['specs/001-x/plan.md']), ['spec-artifacts'])
+})
+
+test('a change to a Spec Kit PowerShell tool runs the tests beside it', () => {
+  const plan = computePlan(['.specify/tools/check-spec-artifacts.ps1'], repo({ nodeTestsIn: (directory) => [`${directory}/check-spec-artifacts.test.mjs`] }))
+  assert.deepEqual([...plan.nodeTests], ['.specify/tools/check-spec-artifacts.test.mjs'])
 })
 
 test('a change to a Spec Kit tool under .specify/tools runs the tests beside it', () => {

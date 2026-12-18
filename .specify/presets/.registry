@@ -4,7 +4,7 @@
     "clutch": {
       "version": "1.0.0",
       "source": "local",
-      "manifest_hash": "sha256:ffeced83b4db484b5d5437b3d1436a304aee473c130230e6c2d693b306e38391",
+      "manifest_hash": "sha256:f17dd6b6ca52ea2273a4add5658e67b39f776c4bc80db0d743c826c426357484",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -27,7 +27,7 @@
           "speckit-implement"
         ]
       },
-      "installed_at": "2026-12-18T16:55:10.591247+00:00"
+      "installed_at": "2026-12-18T19:22:32.779702+00:00"
     }
   }
 }

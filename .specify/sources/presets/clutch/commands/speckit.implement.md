@@ -7,6 +7,7 @@ strategy: wrap
 
 These take precedence over any conflicting instruction below.
 
+- Find code through the spec's `## Affected Code`, the plan and `.specify/docs/code-index.md`. When a file you need is missing from both, add it to `## Affected Code` and add or fix the index row (full paths).
 - Tests first (ENG-001): for each task, write its tests and see them fail for the intended reason, then write the code and run the affected tests until they pass. Where a test task precedes a code task in tasks.md, do the test task first. Code written before its tests is a CRITICAL finding.
 - Tick `[X]` one task at a time, straight after that task's own check. Never tick in bulk, from memory or because the gates passed. A task is ticked only when its code and every test file or scenario it names exist and have run. A task that names a test file you did not write stays unticked.
 - If a test cannot be written, stop and say so. Leave the task unticked and name what is missing. Never tick it, shrink it or drop it quietly: reducing a task is the user's decision.

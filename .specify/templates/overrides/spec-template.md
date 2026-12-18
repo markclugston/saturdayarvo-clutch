@@ -71,3 +71,12 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 ## Assumptions
 
 - [Reasonable defaults chosen where the description was silent]
+
+## Affected Code
+
+<!-- Where the code this feature changes or builds on lives, found through .specify/docs/code-index.md.
+     Full paths from the repository root, one line each saying why. Plan, tasks and implement start
+     here instead of exploring; plan adds any file it finds missing. check-spec-artifacts.ps1 fails
+     a path that does not exist. -->
+
+- `[full/path/from/repo/root]`: [what this feature changes or reuses there]
