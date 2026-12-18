@@ -33,7 +33,7 @@
         "theme-selector.spec.ts",
         "navigation.spec.ts"
       ],
-      "styleGuide": "*"
+      "styleGuide": "theme|sign-in"
     },
     "auth": {
       "paths": [
@@ -49,14 +49,14 @@
       "styleGuide": "sign-in|sign-up|startup|session"
     },
     "api-security": {
-      "$comment": "Sign-in, session and CSRF on the server: every real-API journey signs in.",
+      "$comment": "Sign-in, session and CSRF on the server: its .NET tests, and one journey that signs in.",
       "paths": [
         "src/Clutch.API/Api/Security/",
         "src/Clutch.API/Application/Security/",
         "src/Clutch.API/Infrastructure/Identity/"
       ],
       "specs": [
-        "@integration"
+        "categories-groups.spec.ts"
       ],
       "dotnet": [
         "Security"
@@ -261,7 +261,7 @@
       ]
     },
     "api-core": {
-      "$comment": "Server wiring: every endpoint and journey depends on it.",
+      "$comment": "Server wiring: a startup check here; CI runs everything that depends on it.",
       "paths": [
         "src/Clutch.API/Program.cs",
         "src/Clutch.API/Clutch.API.csproj",
@@ -279,10 +279,10 @@
         "saturdayarvo-clutch.slnx"
       ],
       "specs": [
-        "@integration"
+        "categories-groups.spec.ts"
       ],
       "dotnet": [
-        "*"
+        "Security"
       ]
     },
     "api-persistence": {

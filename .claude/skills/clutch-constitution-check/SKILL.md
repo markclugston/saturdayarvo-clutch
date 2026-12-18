@@ -103,14 +103,13 @@ Reporting rules:
 - Validation must be agent-executable. Manual testing is not a required gate. Browser,
   accessibility, integration and other automated validation replace manual verification.
 - Participant usability studies are not acceptance criteria.
-- Gates hold only for the code they ran against (ENG-001). The final gate run starts after the last
-  change. If anything changes after a gate passed, rerun every completion gate on the final code:
-  a fix for a failing gate, and every change the user asks for after `/speckit-implement` (feedback
-  from their own testing), even a one-line style tweak. Run `node scripts/affected-tests.mjs --run`
-  on the final code: it plans every check the whole uncommitted feature diff needs and records the
-  tree it verified, which the pre-commit hook requires. Record the rerun in validation.md, replacing
-  the earlier results, and only then report the work complete or commit it. Follow the test cadence
-  in the domain skills.
+- Gates hold only for the code they ran against (ENG-001). After any change once a gate has passed
+  (a fix for a failing gate, or feedback from the user's own testing), run
+  `node scripts/affected-tests.mjs --run` on the final code. It runs only what covers the change since
+  each check passed, keeps the other passes and records the tree, which the pre-commit hook requires.
+  Don't run a gate it leaves out, and revisit a review or checklist item only where the change touches
+  what it assessed: a layout or comment edit needs the build and lint, nothing else. Add the new
+  results to validation.md, then report the work complete or commit it.
 - Never commit with `--no-verify` and never `--waive` a step without the user's explicit approval
   for that commit. Report every waived step by name.
 - Report every failed or blocked check. Never claim a check passed when it failed or could not run.

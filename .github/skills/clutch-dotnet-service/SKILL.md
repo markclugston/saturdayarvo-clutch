@@ -69,17 +69,17 @@ runs. They are marked with a `Trait`; read it from the integration tests rather 
 
 - The affected-tests selector (ENG-001, `.specify/docs/code-index.md`) picks the test classes: the test
   folders of each changed area in `scripts/affected-tests.json`, every test class that names a
-  changed type, and changed test classes themselves; server wiring (`Program.cs`, DI, shared
-  endpoint plumbing) selects the whole project. It also plans the real-API browser specs that use
-  the changed endpoints. Use its plan for per-task filters too; add classes, never drop them.
-- Never run the whole test project unless the selector plans it or the user asks.
+  changed type, and changed test classes themselves; server wiring (`Program.cs`, DI, shared endpoint
+  plumbing) gets a startup check, and CI runs the whole project. It also plans the real-API browser
+  specs that use the changed endpoints. Use its plan for per-task filters too; add classes, never drop them.
+- Never run the whole test project unless the user asks: CI runs it.
 - A new area (a folder under `Application/`, `Domain/`, an endpoint file) adds its entry to
   `scripts/affected-tests.json` in the same change, or the selector stops and CI fails.
 - Before completion, don't rerun a gate unless code it covers changed since it last passed. A fix
   reruns only the test classes covering the fixed code.
-- Once the completion gates have run, any change (a gate fix, or the user's feedback after
-  implementation) means every completion gate reruns on the final code (ENG-001,
-  `clutch-constitution-check` §4).
+- Once the completion gates have run, a change (a gate fix, or the user's feedback after
+  implementation) means running the selector again: it repeats only what covers the change
+  (ENG-001, `clutch-constitution-check` §4).
 - The affected Docker-backed tests and the dependency scan run at completion, not per task.
 
 ## Quality gates (completion)
@@ -90,6 +90,6 @@ Use quiet output and report failures only:
 2. The selector's `.NET tests` step (`node scripts/affected-tests.mjs --run` runs 1 and 2 with the rest of the plan; Docker-backed tests included)
 3. `dotnet list <solution> package --vulnerable --include-transitive`
 
-Never paste passing test lists or full logs into the chat. After any change once these gates have
-run, rerun all of them on the final code, then report every result. Never report a gate as passed when it failed or
+Never paste passing test lists or full logs into the chat. After a change once these gates have
+run, rerun the selector on the final code and the scan only if packages changed, then report the results. Never report a gate as passed when it failed or
 could not run.

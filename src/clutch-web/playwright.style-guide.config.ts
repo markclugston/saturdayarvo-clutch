@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const webPort = process.env.CLUTCH_E2E_WEB_PORT ?? '5173'
+const webPort = process.env.CLUTCH_E2E_WEB_PORT ?? '5174'
 
 export default defineConfig({
   testDir: './e2e',
@@ -31,8 +31,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run dev -- --host 127.0.0.1 --port ${webPort}`,
+    command: `npx vite build --logLevel error && npx vite preview --host 127.0.0.1 --port ${webPort} --strictPort`,
     url: `http://127.0.0.1:${webPort}`,
-    reuseExistingServer: !process.env.CI && !process.env.CLUTCH_E2E_WEB_PORT,
+    reuseExistingServer: false,
   },
 })

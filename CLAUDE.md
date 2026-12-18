@@ -23,5 +23,5 @@ Never edit `speckit-*` skills: they are generated. Change their Clutch rules in 
 
 ## Verifying a change
 
-- Before every commit, run `node scripts/affected-tests.mjs --run` after the last change. It works out the builds, lint, unit, .NET and browser tests the change needs and records what it verified; the pre-commit hook refuses anything else (ENG-001). Task ticks and validation notes made after a passing run do not need another: the hook checks them itself. Never commit with `--no-verify` or `--waive` a step without the user's explicit approval for that commit.
+- Before every commit, run `node scripts/affected-tests.mjs --run` after the last change. It works out the builds, lint, unit, .NET and browser tests the change needs and records what it verified; the pre-commit hook refuses anything else (ENG-001). A rerun repeats only what changes since each check passed can affect, so never run suites by hand after a small edit. It tests only the functionality changed; CI runs the full suites. Task ticks and validation notes made after a passing run do not need another: the hook checks them itself. Never commit with `--no-verify` or `--waive` a step without the user's explicit approval for that commit.
 - Install the hook once per clone: `node scripts/affected-tests.mjs --install-hook`.

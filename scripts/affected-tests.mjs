@@ -15,10 +15,18 @@
  *                                                   validation notes) are checked by the hook itself.
  *   node scripts/affected-tests.mjs --install-hook  Point git at .githooks (once per clone).
  *
+ * A step that passed is not repeated: until the next commit it reruns only for what changed since
+ * it passed, narrowed to that. --full ignores what has passed.
+ *
  * How tests are chosen
- * - Web source: the changed files plus everything that imports them, transitively. Shared code
- *   (components, lib) reaches every importer, App.tsx included; inside src/features the walk
- *   follows only feature files, so a feature change does not reach App.tsx and every journey.
+ * - A web file whose only changes are layout and comments needs the build and lint, no tests.
+ * - Local runs test the functionality that changed; CI runs every suite. Shared components,
+ *   configuration, dependencies, browser helpers and server wiring get a startup check instead of
+ *   everything that uses them.
+ * - A change in src/lib follows only the importers of the exports it can alter.
+ * - Web source: a feature file and the feature files that import it, transitively. A shared file
+ *   (components, styles) selects only the areas naming it; its unit tests still follow every
+ *   importer. A src/lib change that can be traced to what uses it follows those importers.
  *   The files reached select areas in scripts/affected-tests.json, and the areas give the
  *   browser specs and a style-guide filter. Vitest picks unit tests itself (`vitest related`).
  * - A changed spec runs itself; a changed style-guide test runs by its title; a changed e2e
@@ -34,6 +42,9 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { changedExports, importsAny, sameCode } from './code-shape.mjs'
+
+export { sameCode }
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const WEB = 'src/clutch-web'
@@ -46,7 +57,10 @@ const TEST_PROJECT = 'tests/Clutch.API.Tests'
 const SQL_TRAIT = 'Category=SqlServer'
 const STYLE_SPEC = 'style-guide.spec.ts'
 const INTEGRATION = '@integration'
+// One quick journey per suite, to show the app still starts and serves. CI runs the rest.
+const STARTUP_CHECK = { mocked: 'startup.spec.ts', integration: 'categories-groups.spec.ts', styleGuide: 'sign-in' }
 const ALL = '*'
+const SELECTOR = /^scripts\/(?:affected-tests|code-shape)\.(?:mjs|json)$/
 
 const posix = (file) => file.replaceAll('\\', '/')
 const unique = (items) => [...new Set(items)].sort()
@@ -76,8 +90,19 @@ export function changedFiles({ base = 'HEAD', staged = false } = {}) {
 }
 
 /** The diff of one file against `base`, without context, for finding the changed lines. */
-function fileDiff(file, { base = 'HEAD', staged = false } = {}) {
-  return git(['diff', '-U0', ...(staged ? ['--cached'] : []), base, '--', file])
+function fileDiff(file, { base = 'HEAD', staged = false, to } = {}) {
+  return git(['diff', '-U0', ...(staged ? ['--cached'] : []), base, ...(to ? [to] : []), '--', file])
+}
+
+/** A file as it was at `base` and as it is now, or null when it was added or removed. */
+function versions(file, { base = 'HEAD', staged = false, to } = {}) {
+  try {
+    const before = git(['show', `${base}:${file}`])
+    const after = to || staged ? git(['show', `${to ?? ''}:${file}`]) : readFileSync(path.join(ROOT, file), 'utf8')
+    return { before, after }
+  } catch {
+    return null
+  }
 }
 
 /** The tree the working tree would commit as, with every change and untracked file added. */
@@ -177,6 +202,18 @@ export function reach(changed, importers) {
   return [...seen]
 }
 
+/**
+ * The importers of a changed module that use something the change can alter, or null to follow
+ * them all. `sources` maps each file to its text.
+ */
+export function affectedImporters(file, before, after, importers = [], sources = {}) {
+  const names = changedExports(before, after, file)
+  if (!names) return null
+  const exists = (each) => each in sources
+  return importers.filter((importer) => importsAny(sources[importer], importer, names,
+    (specifier) => resolveImport(importer, specifier, exists) === file))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Style-guide test titles from changed lines
 
@@ -202,6 +239,7 @@ export function styleGuideFilter(text, lineNumbers) {
   const source = text.split(/\r?\n/)
   const titles = new Set()
   for (const lineNumber of lineNumbers) {
+    // Lines outside every test are shared setup: the changed tests are still the ones to run.
     let title = null
     for (let index = Math.min(lineNumber, source.length) - 1; index >= 0; index -= 1) {
       const line = source[index]
@@ -214,8 +252,7 @@ export function styleGuideFilter(text, lineNumbers) {
       // A helper or shared setup line: any test may depend on it.
       if (TOP_LEVEL.test(line)) break
     }
-    if (!title) return ALL
-    titles.add(title)
+    if (title) titles.add(title)
   }
   return [...titles].map((title) => title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || ALL
 }
@@ -289,9 +326,20 @@ export function computePlan(changed, repo) {
     reason(`${because} -> area ${name}`)
   }
 
+  const startupCheck = (suite, because) => {
+    if (suite === 'styleGuide') plan.styleGuide.add(STARTUP_CHECK.styleGuide)
+    else plan.specs.add(STARTUP_CHECK[suite])
+    reason(`${because} -> startup check`)
+  }
+
   const webChanged = changed.filter((file) => file.startsWith(`${WEB}/`))
   const webSource = webChanged.filter((file) => file.startsWith(WEB_SRC) && SOURCE.test(file))
   const e2eChanged = webChanged.filter((file) => file.startsWith(E2E))
+
+  // Layout and comments cannot fail a test: the build and lint are all they need.
+  const formatOnly = new Set(webChanged.filter((file) => /\.tsx?$/.test(file) && repo.sameCode?.(file)))
+  const tested = (file) => !formatOnly.has(file)
+  formatOnly.forEach((file) => reason(`${file}: only layout or comments changed -> build and lint`))
 
   // Web build, lint and unit tests.
   if (webChanged.some((file) => !file.endsWith('.md') && !file.includes('-snapshots/'))) {
@@ -300,28 +348,42 @@ export function computePlan(changed, repo) {
       if (/\.(?:[cm]?[jt]sx?)$/.test(file) && repo.exists(file)) plan.lintFiles.add(file)
     }
   }
-  const webConfig = webChanged.filter((file) =>
+  const webConfig = webChanged.filter(tested).filter((file) =>
     /^src\/clutch-web\/(?:package(?:-lock)?\.json|vite\.config\.ts|tsconfig[^/]*\.json|eslint\.config\.js)$/.test(file)
     || file.startsWith(`${WEB}/eslint-rules/`) || file === `${WEB_SRC}test/setup.ts`)
   if (webConfig.length > 0) {
     plan.lintAll = true
-    plan.vitestAll = true
-    reason(`web tooling changed (${webConfig.join(', ')}) -> whole lint and unit test run`)
+    startupCheck('mocked', `web tooling changed (${webConfig.join(', ')}): whole lint`)
   }
-  for (const file of webChanged) {
+  for (const file of webChanged.filter(tested)) {
+    // Every unit test loads the setup file, so relating to it would run them all.
+    if (file === `${WEB_SRC}test/setup.ts`) continue
     if (file.startsWith(WEB_SRC) || file.startsWith(`${WEB}/eslint-rules/`)) plan.vitestFiles.add(file)
   }
   if (webChanged.some((file) => /package(?:-lock)?\.json$/.test(file))) {
     plan.npmAudit = true
-    plan.mockedAll = true
-    plan.styleGuide.add(ALL)
-    reason('web dependencies changed -> every mocked journey and the whole style guide')
+    startupCheck('mocked', 'web dependencies changed')
+    startupCheck('styleGuide', 'web dependencies changed')
   }
 
   // Web source -> areas.
-  if (webSource.length > 0) {
-    const reached = reach(webSource, repo.importers)
-    for (const file of webSource) {
+  if (webSource.some(tested)) {
+    const sources = webSource.filter(tested)
+    // A shared module is followed only through the importers of what changed in it.
+    const importers = { ...repo.importers }
+    for (const file of sources.filter((each) => each.startsWith(`${WEB_SRC}lib/`) && each.endsWith('.ts'))) {
+      const narrowed = repo.narrowImporters?.(file)
+      if (narrowed) importers[file] = narrowed
+    }
+    // Features are followed to the features using them. A shared file is not followed to every
+    // screen, except a module whose change was traced to the importers it can alter.
+    const followed = new Set(sources.filter((file) => isFeature(file) || importers[file] !== repo.importers[file]))
+    const reached = unique([...reach([...followed], importers), ...sources])
+    for (const file of sources.filter((each) => !followed.has(each) && !isUnitTest(each))) {
+      startupCheck('mocked', `${file} is shared`)
+      startupCheck('styleGuide', `${file} is shared`)
+    }
+    for (const file of sources) {
       if (isUnitTest(file)) continue
       const own = reach([file], repo.importers).filter((each) => !isUnitTest(each))
       const hit = areas.filter(([, area]) => own.some((each) => areaMatches(area, each)))
@@ -336,17 +398,17 @@ export function computePlan(changed, repo) {
     }
     for (const entry of areas) {
       const via = reached.find((file) => !isUnitTest(file) && areaMatches(entry[1], file))
-      if (via) useArea(entry, `${via} (reached from ${webSource.length} changed web file(s))`, true)
+      if (via) useArea(entry, `${via} (reached from ${sources.length} changed web file(s))`, true)
     }
     // Parity samples are read by .NET tests too.
-    for (const file of webSource.filter((each) => each.startsWith(`${WEB_SRC}test/`) && each.endsWith('.json'))) {
+    for (const file of sources.filter((each) => each.startsWith(`${WEB_SRC}test/`) && each.endsWith('.json'))) {
       for (const test of repo.testsMentioning(path.posix.basename(file))) plan.dotnetClasses.add(test)
       plan.dotnetBuild = true
     }
   }
 
   // Browser specs and their helpers.
-  for (const file of e2eChanged) {
+  for (const file of e2eChanged.filter(tested)) {
     const name = path.posix.basename(file)
     if (name === STYLE_SPEC) {
       const filter = repo.styleGuideFilter(file)
@@ -357,19 +419,14 @@ export function computePlan(changed, repo) {
       reason(`${file} changed -> runs itself`)
     } else if (!file.includes('-snapshots/')) {
       const users = reach([file], repo.importers).filter((each) => each.endsWith('.spec.ts')).map((each) => path.posix.basename(each))
-      for (const spec of users) {
-        if (spec === STYLE_SPEC) plan.styleGuide.add(ALL)
-        else plan.specs.add(spec)
-      }
-      if (/integration|test-api/.test(name)) plan.integrationAll = true
-      reason(`${file} changed -> ${users.length ? users.join(', ') : 'no spec imports it'}${/integration|test-api/.test(name) ? ' and every real-API spec' : ''}`)
+      const integration = repo.integrationSpecs?.() ?? []
+      if (users.includes(STYLE_SPEC)) startupCheck('styleGuide', `${file} changed`)
+      if (/integration|test-api/.test(name) || users.some((spec) => integration.includes(spec))) startupCheck('integration', `${file} changed`)
+      if (users.some((spec) => spec !== STYLE_SPEC && !integration.includes(spec))) startupCheck('mocked', `${file} changed`)
     }
   }
-  for (const file of webChanged.filter((each) => /\/playwright(?:\.(\w[\w-]*))?\.config\.ts$/.test(each))) {
-    if (file.includes('integration')) plan.integrationAll = true
-    else if (file.includes('style-guide')) plan.styleGuide.add(ALL)
-    else plan.mockedAll = true
-    reason(`${file} changed -> its whole suite`)
+  for (const file of webChanged.filter(tested).filter((each) => /\/playwright(?:\.(\w[\w-]*))?\.config\.ts$/.test(each))) {
+    startupCheck(file.includes('integration') ? 'integration' : file.includes('style-guide') ? 'styleGuide' : 'mocked', `${file} changed`)
   }
 
   // API source and tests.
@@ -382,8 +439,8 @@ export function computePlan(changed, repo) {
       else {
         const users = repo.testsMentioning(name)
         if (users.length > 0) users.forEach((each) => plan.dotnetClasses.add(each))
-        else plan.dotnetAll = true
-        reason(`${file} changed -> ${users.length ? `tests using it: ${users.join(', ')}` : 'test project setup: every API test'}`)
+        else plan.dotnetFolders.add('Security')
+        reason(`${file} changed -> ${users.length ? `tests using it: ${users.join(', ')}` : 'test project setup: startup check'}`)
       }
       continue
     }
@@ -406,7 +463,7 @@ export function computePlan(changed, repo) {
     if (/^specs\/[^/]+\/tasks\.md$/.test(file)) plan.taskFiles.add(file)
     if (/^\.claude\/(?:skills\/clutch-|rules\/)|^\.github\/(?:skills\/clutch-|instructions\/)/.test(file)) plan.agentConfig = true
   }
-  if (changed.includes('scripts/affected-tests.json') || changed.includes('scripts/affected-tests.mjs')) plan.verifyMap = true
+  if (changed.some((file) => SELECTOR.test(file))) plan.verifyMap = true
 
   if (plan.dotnetFolders.size > 0 || plan.dotnetClasses.size > 0) plan.dotnetBuild = true
   return plan
@@ -496,6 +553,37 @@ export function planSteps(plan, mocked, integration) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Steps that already passed
+
+/**
+ * Splits the plan into what must run and what an earlier pass still covers. `passed` maps a step id
+ * to the tree it passed on; `stepsSince(tree)` plans what changed after that tree, or returns null
+ * when that cannot be worked out. A covered step runs again only as far as that later plan asks.
+ */
+export function resumeSteps(full, passed, stepsSince) {
+  const run = new Map()
+  for (const step of full) {
+    const since = passed[step.id] ? stepsSince(passed[step.id]) : null
+    if (!since) run.set(step.id, step)
+    else {
+      const narrowed = since.find((each) => each.id === step.id)
+      if (narrowed) run.set(step.id, step.needs ? { ...narrowed, needs: step.needs } : narrowed)
+    }
+  }
+  // A build another step needs is made again, not trusted to still be on disk.
+  for (const step of [...run.values()]) {
+    for (const need of step.needs ?? []) {
+      const built = full.find((each) => each.id === need)
+      if (built && !run.has(need)) run.set(need, built)
+    }
+  }
+  return {
+    run: full.flatMap((step) => run.get(step.id) ?? []),
+    carried: full.filter((step) => !run.has(step.id)),
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Map verification
 
 export function verifyMap(map, { specs, features, apiFiles }) {
@@ -551,7 +639,7 @@ function missingSpecs(step, output) {
   return (step.specs ?? []).filter((spec) => !output.includes(spec))
 }
 
-async function run(steps, { waived, verbose }) {
+async function run(steps, { waived, verbose, onResult }) {
   const results = []
   const status = {}
   for (const step of steps) {
@@ -584,6 +672,7 @@ async function run(steps, { waived, verbose }) {
     const seconds = Math.round((Date.now() - started) / 1000)
     status[step.id] = failed ? 'failed' : 'passed'
     results.push({ step, outcome: failed ? 'FAILED' : 'PASSED', seconds })
+    onResult?.(results.at(-1))
     console.log(`${failed ? 'FAILED ' : 'PASSED '}  ${step.label} (${seconds}s)`)
     if (missing.length) console.log(`         these specs did not run: ${missing.join(', ')}`)
     if (failed || verbose) console.log(output.split(/\r?\n/).slice(failed && !verbose ? -120 : 0).join('\n'))
@@ -596,11 +685,21 @@ async function run(steps, { waived, verbose }) {
 
 function repoFunctions(map, options) {
   const sources = webSources()
+  const importers = reverseGraph(sources)
   const testFiles = listFiles('tests/Clutch.API.Tests', (file) => file.endsWith('.cs'))
   const testTexts = Object.fromEntries(testFiles.map((file) => [file, readFileSync(path.join(ROOT, file), 'utf8')]))
   return {
     map,
-    importers: reverseGraph(sources),
+    importers,
+    sameCode: (file) => {
+      const both = versions(file, options)
+      return both !== null && sameCode(both.before, both.after, file)
+    },
+    narrowImporters: (file) => {
+      const both = versions(file, options)
+      return both && affectedImporters(file, both.before, both.after, importers[file], sources)
+    },
+    integrationSpecs,
     exists: (file) => existsSync(path.join(ROOT, file)),
     testsMentioning: (name) => unique(testFiles
       .filter((file) => path.posix.basename(file).endsWith('Tests.cs'))
@@ -611,6 +710,46 @@ function repoFunctions(map, options) {
       return styleGuideFilter(readFileSync(path.join(ROOT, file), 'utf8'), changedLines(fileDiff(file, options)))
     },
     nodeTestsIn: (directory) => listFiles(directory, (file) => file.endsWith('.test.mjs') && path.posix.dirname(file) === directory),
+  }
+}
+
+const passedPath = () => path.resolve(ROOT, git(['rev-parse', '--git-path', 'clutch-passed.json']).trim())
+
+/** Step id -> the tree it passed on, since the current commit. */
+function readPassed() {
+  if (!existsSync(passedPath())) return {}
+  const record = JSON.parse(readFileSync(passedPath(), 'utf8'))
+  return record.head === head() ? record.passed : {}
+}
+
+function writePassed(results, tree) {
+  const passed = readPassed()
+  for (const { step, outcome } of results) {
+    if (outcome === 'PASSED') passed[step.id] = tree
+    else delete passed[step.id]
+  }
+  writeFileSync(passedPath(), JSON.stringify({ head: head(), passed }, null, 2))
+}
+
+/** Plans what changed between an earlier tree and this one, once per tree. */
+function stepsSince(map, now) {
+  const known = new Map()
+  return (tree) => {
+    if (!known.has(tree)) {
+      let steps = null
+      try {
+        const since = lines(git(['diff', '--name-only', '--no-renames', tree, now]))
+        // A changed selector or map may cover more than it did: nothing earlier counts.
+        if (!since.some((file) => SELECTOR.test(file))) {
+          const plan = computePlan(since, repoFunctions(map, { base: tree, to: now }))
+          if (plan.unmapped.length === 0) steps = planSteps(plan, mockedSpecs(), integrationSpecs())
+        }
+      } catch {
+        // The earlier tree has been pruned: run in full.
+      }
+      known.set(tree, steps)
+    }
+    return known.get(tree)
   }
 }
 
@@ -701,17 +840,32 @@ async function main() {
     console.error(`\nNo area in scripts/affected-tests.json covers: ${plan.unmapped.join(', ')}\nAdd them to an area (and its specs), then rerun.`)
     return 2
   }
+  const before = workingTree()
+  const passed = options.base === 'HEAD' && !options.full ? readPassed() : {}
+  const planned = resumeSteps(steps, passed, stepsSince(map, before))
+  if (planned.carried.length) {
+    console.log(`Already passed, nothing they cover has changed: ${planned.carried.map((step) => step.id).join(', ')}`)
+  }
+  if (planned.run.length < steps.length || planned.run.some((step) => !steps.includes(step))) {
+    console.log(['To run now:', ...planned.run.map((step) => `  ${step.label}`)].join('\n'))
+  }
   if (!options.run) return 0
 
-  const before = workingTree()
-  const results = await run(steps, options)
+  // Saved as each step ends, so stopping a run keeps what had already passed.
+  const save = (result) => {
+    if (options.base === 'HEAD' && workingTree() === before) writePassed([result], before)
+  }
+  const results = await run(planned.run, { ...options, onResult: save })
+  results.push(...planned.carried.map((step) => ({ step, outcome: 'PASSED' })))
+  const after = workingTree()
+  // Passes are kept even when another step fails, so fixing it does not repeat them.
+  if (options.base === 'HEAD' && after === before) writePassed(results, after)
   const bad = results.filter((result) => result.outcome === 'FAILED' || result.outcome === 'BLOCKED')
   console.log(`\n${results.map((result) => `${result.outcome.padEnd(8)} ${result.step.label}${result.detail ? ` (${result.detail})` : ''}`).join('\n')}`)
   if (bad.length) {
     console.log('\nNot verified: fix the failures above, or ask the user before waiving a blocked step (--waive <id>).')
     return 1
   }
-  const after = workingTree()
   if (after !== before) {
     console.log('\nFiles changed while the checks ran, so this run verifies nothing. Rerun.')
     return 1

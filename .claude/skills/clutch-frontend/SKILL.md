@@ -64,14 +64,18 @@ assuming names. Add quiet reporter flags (`--reporter=dot` for Vitest, `--report
 | End of each phase | `node scripts/affected-tests.mjs` (from the repository root) to see the plan; run its typecheck, lint and unit steps |
 | Completion, and before every commit | `node scripts/affected-tests.mjs --run`, once, after the last change |
 
-- The selector (ENG-001, `.specify/docs/code-index.md`) decides which browser specs, style-guide tests and
-  configs a change needs: it follows the import graph from every changed file to the screens that
-  use it and reads `scripts/affected-tests.json` for the specs covering each screen. Don't pick
-  specs by hand, and never drop one it plans. Add specs it cannot see (below), never fewer.
+- The selector (ENG-001, `.specify/docs/code-index.md`) decides which browser specs and style-guide tests
+  cover the functionality you changed, from the import graph and `scripts/affected-tests.json`. Don't
+  pick specs by hand, and never drop one it plans. Add specs it cannot see (below), never fewer.
+- A shared component, style, config, dependency or test helper change plans a startup check, not every
+  screen using it: CI runs every suite on push. Don't widen it unless the user asks. After pushing such
+  a change, check the CI run and fix what it finds.
 - Read its "Why" lines. A plan that misses a screen your change affects means the map is wrong:
   fix `scripts/affected-tests.json` in the same change, don't just run the spec once.
 - Its run records the exact tree it verified; the pre-commit hook refuses a commit of anything
-  else. Any change after a run (a gate fix, the user's feedback) means running it again.
+  else. Any change after a run (a gate fix, the user's feedback) means running it again; it repeats
+  only what that change can affect. `--full` repeats everything, only when the user asks.
+- Change only layout or comments and it plans the build and lint alone. Don't add tests to that.
 - A BLOCKED step (Docker down, port 5173 or 7180 taken by a dev server) is not a pass. Ask the user
   to free it, or for their explicit approval to `--waive <step>` for this commit, and report it.
 - A new spec, feature folder or API area adds its entry to `scripts/affected-tests.json` in the
@@ -85,7 +89,7 @@ assuming names. Add quiet reporter flags (`--reporter=dot` for Vitest, `--report
 - After a browser test fails and you fix it, rerun the failed tests (`--last-failed`) to confirm
   the fix, then run the selector again.
 - Never run a whole browser suite (`test:e2e`, `test:e2e:integration`, `test:e2e:style-guide`)
-  unless the selector plans it (a config or dependency change) or the user asks.
+  unless the user asks: CI runs them.
 
 ## Quality gates (CI and completion)
 
@@ -97,8 +101,8 @@ Quiet output, failures only:
 4. Build script. If it already runs the TypeScript compiler, skip the separate typecheck.
 5. Dependency audit: `npm audit --omit=dev`
 
-Never paste passing test lists or full logs into the chat. After any change once these gates have
-run, rerun all of them on the final code, then report every result. Never report a gate as passed when it failed or
+Never paste passing test lists or full logs into the chat. After a change once these gates have
+run, rerun the selector on the final code and the audit only if packages changed, then report the results. Never report a gate as passed when it failed or
 could not run.
 
 A browser gate recorded as NOT RUN (for example an integration spec that needs Docker) blocks
