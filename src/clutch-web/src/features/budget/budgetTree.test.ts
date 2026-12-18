@@ -5,6 +5,7 @@ import {
   breakdownEntries,
   categoryPath,
   categoryTone,
+  filterPickerOptions,
   overviewRows,
   pickerOptions,
   sumAmounts,
@@ -86,6 +87,80 @@ describe('pickerOptions', () => {
       'Unallocated', 'Food', 'Groceries', 'Produce', 'Home',
     ])
     expect(pickerOptions(summary)[0]?.id).toBeNull()
+  })
+})
+
+describe('filterPickerOptions', () => {
+  const node = (id: string, parentId: string | null, name: string, depth: number): BudgetReview['categories'][number] => (
+    { id, parentId, name, depth, ownTotal: '0.00', ownCount: 0, total: '0.00', count: 0, budget: null }
+  )
+  // Two groups with same-named categories, a shared parent of two matches and a match with a child.
+  const groups: BudgetReview = {
+    ...summary,
+    categories: [
+      node('food', null, 'Food', 0),
+      node('groceries', 'food', 'Groceries', 1),
+      node('produce', 'groceries', 'Produce', 2),
+      node('proteins', 'groceries', 'Proteins', 2),
+      node('dining', 'food', 'Dining', 1),
+      node('home', null, 'Home', 0),
+      node('garden', 'home', 'Garden', 1),
+      node('garden-produce', 'garden', 'Produce', 2),
+      node('tools', 'garden-produce', 'Tools', 3),
+    ],
+  }
+  const listed = (filter: string) => filterPickerOptions(groups, filter)
+    .map(({ id, depth, match }) => [id, depth, match])
+
+  it('lists a nested match beneath its whole chain, in order and at each level (scenario 1)', () => {
+    expect(filterPickerOptions(summary, 'Produce')).toEqual([
+      { id: 'food', name: 'Food', depth: 0, match: false },
+      { id: 'groceries', name: 'Groceries', depth: 1, match: false },
+      { id: 'produce', name: 'Produce', depth: 2, match: true },
+    ])
+  })
+
+  it('lists shared parents once, above both matches (scenario 2)', () => {
+    expect(listed('pro')).toEqual([
+      ['food', 0, false], ['groceries', 1, false], ['produce', 2, true], ['proteins', 2, true],
+      ['home', 0, false], ['garden', 1, false], ['garden-produce', 2, true],
+    ])
+  })
+
+  it('lists each same-named match under its own group, in the usual order (scenario 3, SC-002)', () => {
+    expect(listed('produce')).toEqual([
+      ['food', 0, false], ['groceries', 1, false], ['produce', 2, true],
+      ['home', 0, false], ['garden', 1, false], ['garden-produce', 2, true],
+    ])
+  })
+
+  it('does not list subcategories only because their parent matches (scenario 4)', () => {
+    expect(listed('garden')).toEqual([['home', 0, false], ['garden', 1, true]])
+  })
+
+  it('lists a matching parent and its matching subcategory once each', () => {
+    expect(listed('oo')).toEqual([
+      ['food', 0, true], ['home', 0, false], ['garden', 1, false], ['garden-produce', 2, false], ['tools', 3, true],
+    ])
+  })
+
+  it('lists a matching Unallocated first, with no parent', () => {
+    expect(filterPickerOptions(groups, 'unalloc')).toEqual([{ id: null, name: 'Unallocated', depth: 0, match: true }])
+    expect(listed('o')[0]).toEqual([null, 0, true])
+  })
+
+  it('lists nothing when nothing matches', () => {
+    expect(filterPickerOptions(groups, 'zzz')).toEqual([])
+  })
+
+  it('ignores case and surrounding spaces', () => {
+    expect(listed('  PRODUCE ')).toEqual(listed('produce'))
+  })
+
+  it('lists every option as a match for an empty or blank filter', () => {
+    const all = pickerOptions(groups).map((option) => ({ ...option, match: true }))
+    expect(filterPickerOptions(groups, '')).toEqual(all)
+    expect(filterPickerOptions(groups, '   ')).toEqual(all)
   })
 })
 

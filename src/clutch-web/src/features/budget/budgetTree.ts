@@ -99,6 +99,27 @@ export function pickerOptions(summary: BudgetReview): { id: string | null, name:
   ]
 }
 
+export type PickerOption = {
+  /** null is Unallocated. */
+  id: string | null
+  name: string
+  depth: number
+  /** True when the option's own name matches the filter; false for a parent listed for context. */
+  match: boolean
+}
+
+/** The picker options whose name matches the filter, each beneath all of its parents (076 FR-001). */
+export function filterPickerOptions(summary: BudgetReview, filter: string): PickerOption[] {
+  const needle = filter.trim().toLowerCase()
+  const options = pickerOptions(summary).map((option) => (
+    { ...option, match: option.name.toLowerCase().includes(needle) }
+  ))
+  const listed = new Set(options.flatMap(({ id, match }) => (
+    match && id !== null ? categoryPath(summary, id)?.map((part) => part.id) ?? [] : []
+  )))
+  return options.filter(({ id, match }) => match || (id !== null && listed.has(id)))
+}
+
 export type CategoryTone = 'success' | 'info' | 'warning' | 'neutral'
 
 const CATEGORY_TONES: CategoryTone[] = ['success', 'info', 'warning']

@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api/client'
 import type { BudgetReview, BudgetTransaction } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import { useAllocateTransactions } from './api'
-import { pickerOptions } from './budgetTree'
+import { filterPickerOptions } from './budgetTree'
 
 type CategoryPickerProps = {
   summary: BudgetReview
@@ -26,7 +26,8 @@ type CategoryPickerProps = {
  */
 export function CategoryPicker({ summary, month, transactions, onDone, onPendingChange }: CategoryPickerProps) {
   const [filter, setFilter] = useState('')
-  const [active, setActive] = useState(0)
+  /** The option the arrow keys moved to; null until they are used after a filter change. */
+  const [active, setActive] = useState<number | null>(null)
   const listId = useId()
   const toast = useToast()
   const allocate = useAllocateTransactions(month, (result, { destination }) => {
@@ -34,15 +35,14 @@ export function CategoryPicker({ summary, month, transactions, onDone, onPending
     toast.show(`Moved ${moved} ${moved === 1 ? 'transaction' : 'transactions'} to ${destination}`)
     onDone()
   })
-  const options = useMemo(() => {
-    const needle = filter.trim().toLowerCase()
-    return pickerOptions(summary).filter((option) => option.name.toLowerCase().includes(needle))
-  }, [summary, filter])
+  const options = useMemo(() => filterPickerOptions(summary, filter), [summary, filter])
   // The current allocation is marked when every transaction shares it.
   const current = new Set(transactions.map((transaction) => transaction.categoryId)).size === 1
     ? transactions[0]?.categoryId ?? null
     : undefined
-  const activeIndex = Math.min(active, Math.max(options.length - 1, 0))
+  // The highlight starts on the first match, not on a parent listed above it (076 FR-005).
+  const start = active ?? options.findIndex((option) => option.match)
+  const activeIndex = Math.min(Math.max(start, 0), Math.max(options.length - 1, 0))
   const pending = allocate.isPending
 
   function choose(categoryId: string | null, name: string) {
@@ -88,7 +88,7 @@ export function CategoryPicker({ summary, month, transactions, onDone, onPending
           disabled={pending}
           onChange={(event) => {
             setFilter(event.currentTarget.value)
-            setActive(0)
+            setActive(null)
           }}
           onKeyDown={onKeyDown}
           placeholder="Search categories…"

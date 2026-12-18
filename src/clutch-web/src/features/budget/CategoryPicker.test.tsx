@@ -52,14 +52,72 @@ describe('CategoryPicker', () => {
     expect(screen.getAllByRole('option').every((option) => option.getAttribute('aria-selected') === 'false')).toBe(true)
   })
 
-  it('filters by name', async () => {
+  it('filters by name, keeping each match beneath its parents', async () => {
     renderPicker()
 
     await userEvent.type(filterBox(), 'prod')
-    expect(optionNames()).toEqual(['Produce'])
+    expect(optionNames()).toEqual(['Food', 'Groceries', 'Produce'])
+    expect(screen.getByRole('option', { name: 'Groceries' }).style.paddingLeft).toBe('2rem')
     await userEvent.type(filterBox(), 'zzz')
 
+    expect(screen.queryAllByRole('option')).toEqual([])
     expect(screen.getByText('No categories match.')).toBeInTheDocument()
+    expect(filterBox()).not.toHaveAttribute('aria-activedescendant')
+  })
+
+  const movedTo = (categoryId: string) => expect(apiRequest).toHaveBeenCalledWith(
+    '/api/budget-review/allocations',
+    expect.anything(),
+    { method: 'PUT', body: JSON.stringify({ transactionIds: ['t1'], categoryId }) },
+  )
+
+  it('highlights the match, not a parent, so Enter moves to it (scenario 5)', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ changed: 1, unchanged: 0 } as never)
+    renderPicker()
+
+    await userEvent.type(filterBox(), 'prod')
+    expect(filterBox()).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Produce' }).id)
+    await userEvent.type(filterBox(), '{Enter}')
+
+    movedTo('produce')
+  })
+
+  it('moves to a parent listed for context when it is clicked (scenario 6)', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ changed: 1, unchanged: 0 } as never)
+    renderPicker()
+
+    await userEvent.type(filterBox(), 'prod')
+    await userEvent.click(screen.getByRole('option', { name: 'Food' }))
+
+    movedTo('food')
+  })
+
+  it('moves to a parent listed for context with the arrow keys and Enter (scenario 6)', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ changed: 1, unchanged: 0 } as never)
+    renderPicker()
+
+    await userEvent.type(filterBox(), 'prod{ArrowUp}{Enter}')
+
+    movedTo('groceries')
+  })
+
+  it('lists every category and Unallocated again when the search is cleared (scenario 7)', async () => {
+    renderPicker()
+
+    await userEvent.type(filterBox(), 'prod')
+    await userEvent.clear(filterBox())
+
+    expect(optionNames()).toEqual(['Unallocated', 'Food', 'Groceries', 'Produce', 'Home'])
+    expect(filterBox()).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Unallocated' }).id)
+  })
+
+  it('still marks the current category when it is listed only as a parent', async () => {
+    renderPicker()
+
+    await userEvent.type(filterBox(), 'prod')
+
+    expect(screen.getByRole('option', { name: 'Groceries' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: 'Produce' })).toHaveAttribute('aria-selected', 'false')
   })
 
   it('moves with the arrow keys and applies with Enter', async () => {

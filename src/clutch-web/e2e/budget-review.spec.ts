@@ -322,6 +322,32 @@ test('moves several selected transactions at once and clears the selection with 
   await expect(overview(page).getByRole('row', { name: /Unallocated/ })).toContainText('$0.00')
 })
 
+// 076 FR-006: a search lists each match beneath its parents, wherever the picker opens.
+test('shows a searched category beneath its parents from a row and from the selection bar', async ({ page }) => {
+  await openBudget(page)
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+  const search = page.getByRole('combobox', { name: 'Filter Categories' })
+  const options = page.getByRole('listbox', { name: 'Categories' }).getByRole('option')
+  const indents = () => options.evaluateAll((all) => all.map((option) => getComputedStyle(option).paddingLeft))
+  const showsChain = async () => {
+    await search.fill('prod')
+    await expect(options).toHaveText(['Food', 'Groceries', 'Produce'])
+    expect(await indents()).toEqual(['12px', '32px', '52px'])
+    await expect(search).toHaveAttribute('aria-activedescendant', (await options.last().getAttribute('id'))!)
+  }
+
+  await page.getByRole('button', { name: /^Category For SERVO 4412/ }).click()
+  await showsChain()
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveCount(0)
+
+  await page.getByRole('checkbox', { name: 'Select All Transactions' }).check()
+  await page.getByRole('button', { name: 'Category For 2 Selected Transactions: Unallocated' }).click()
+  await showsChain()
+  await search.press('Enter')
+  await expect(page.getByText('Moved 2 transactions to Produce')).toBeVisible()
+})
+
 // 074 FR-070, FR-071: what the engine categorises appears while the page is open, with nothing new on it.
 test('shows automatic categorisations without a reload', async ({ page }) => {
   const identical: Tx[] = ['a1', 'a2', 'a3'].map((id, index) => (
