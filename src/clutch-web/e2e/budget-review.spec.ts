@@ -440,6 +440,8 @@ test('starts a relearn, follows its phases, and says when it ends', async ({ pag
 test('shows the same relearn in a second tab and says when it completes', async ({ page, context }) => {
   const model = await openBudget(page)
   await page.getByRole('button', { name: 'Relearn: retrain and reallocate all transactions' }).click()
+  // The start request sets the run to Waiting when it lands, so it must land before the run moves on.
+  await expect(page.getByText('Waiting To Start')).toBeVisible()
   model.relearn = {
     relearnId: 'r1', state: 'Running', phase: 'Reallocating', mlSkipped: false, done: 1000, total: 2000, skipped: 0, endedAtUtc: null,
   }
