@@ -8,7 +8,7 @@ Closes the three open items in `specs/vulnerability-roadmap.md`. Sign-in and reg
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - No new packages. Rate limiting is in the shared framework (`Microsoft.AspNetCore.RateLimiting`).

@@ -8,7 +8,7 @@ Replace each Dashboard asset card's four figure tiles (058) with the screenshot'
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`), including the 058 asset card, chart and data (`specs/058-asset-net-position-chart/`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`), including the 058 asset card, chart and data (`specs/058-asset-net-position-chart/`).
 
 **Feature-specific changes**:
 - UI only, in `src/clutch-web/src/features/dashboard/`: new `assetCardFigures.ts` (pure derivation, `data-model.md`), new `AssetCard.tsx` replacing `AssetFigures.tsx`, new `InfoTip.tsx` (information icon on the existing `Tooltip` primitive), `AssetNetPositionChart.tsx` restyled and reworded (`contracts/dashboard-ui.md`).
@@ -68,7 +68,7 @@ src/clutch-web/src/features/dashboard/
 ├── DashboardPage.tsx (+ .test.tsx)           # AssetRow renders AssetCard
 └── testSupport.ts                            # sample asset for the spec figures
 src/clutch-web/e2e/dashboard.spec.ts, style-guide.spec.ts
-docs/code-map.md                              # pointer for the asset card
+.specify/docs/code-index.md                              # pointer for the asset card
 ```
 
 **Structure Decision**: Existing layout, following sibling files: `assetCardFigures.ts` follows `netPositionChange.ts`, the badge follows `ChangeBadge.tsx` on `StatusChip`.

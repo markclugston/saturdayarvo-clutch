@@ -32,5 +32,5 @@
 ## Notes
 
 - Resolved 2026-11-29: a second available balance for the same date is rejected (FR-011).
-- Assumptions cite existing code files as settled decisions (`docs/code-map.md`); these are pointers, not implementation choices.
+- Assumptions cite existing code files as settled decisions (`.specify/docs/code-index.md`); these are pointers, not implementation choices.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

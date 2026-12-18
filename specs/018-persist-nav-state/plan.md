@@ -13,7 +13,7 @@ background; failures show a toast and never block.
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 Do not restate them.
 
 **Feature-specific changes**:

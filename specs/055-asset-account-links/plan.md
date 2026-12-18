@@ -8,7 +8,7 @@ Add Cash Flow Rules to an asset: an optional income account, an optional expense
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - Schema: `Assets.IncomeAccountId`, `Assets.ExpenseAccountId` (nullable FKs to `Accounts`); new table `AssetIncomeDescriptions` (`data-model.md`). One migration `AssetCashFlowRules`.

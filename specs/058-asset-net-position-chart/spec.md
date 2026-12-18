@@ -157,4 +157,4 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - Layout, 12-month window, scroll, axis and hover panel follow the Cash at Bank card (046; `src/clutch-web/src/features/dashboard/`); the new cards sit below the existing cards, ordered by asset name.
 - Valuations are the existing asset valuations (`src/Clutch.API/Domain/Assets/AssetValuation.cs`); the tiles are read-only and show the latest by valuation date, not any history. They sit above the chart inside the asset's one card. "Outlay" is the label for the chart's cumulative position (the API field stays `position`).
 - The Savings system asset follows the same test; with no linked accounts it has no card.
-- Existing sign-in, account ownership, error format and data fetching behaviour apply unchanged (`docs/code-map.md`).
+- Existing sign-in, account ownership, error format and data fetching behaviour apply unchanged (`.specify/docs/code-index.md`).

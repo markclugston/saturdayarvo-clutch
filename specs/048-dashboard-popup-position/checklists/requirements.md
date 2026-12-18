@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Passed on the first iteration. The only file path is in Assumptions, citing settled behaviour as the code map requires.
+- Passed on the first iteration. The only file path is in Assumptions, citing settled behaviour as the code index requires.
 - "Cover the point" is taken literally (the point is hidden under the popup); recorded as an assumption rather than a clarification.

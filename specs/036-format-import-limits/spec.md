@@ -126,10 +126,10 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - Constitution 1.10.0 (WEB-001, amended with this feature) governs whole-number entry controls.
 - "Formatted as the currencies" means the behaviour of the existing currency fields: formatted when idle, plain while editing, comma grouping (`src/clutch-web/src/features/mortgages/FormattedNumberField.tsx`).
 - The fields that change are the three import limits and Mortgage Duration.
-- Stored values, permissions, auditing and when Save Limits is enabled are unchanged (settled; see `docs/code-map.md`). Server validation of import limits changes only as FR-011 states; Mortgage Duration's server validation is unchanged.
+- Stored values, permissions, auditing and when Save Limits is enabled are unchanged (settled; see `.specify/docs/code-index.md`). Server validation of import limits changes only as FR-011 states; Mortgage Duration's server validation is unchanged.
 - FR-011 closes a gap the plan found: a value too large to store failed request reading with an error naming no field (SEC-004). Fixing it here was the user's decision on 2026-11-29.
 - FR-012 fixes the same fault in two other endpoints, found by this feature's security review. Adding it here was the user's decision on 2026-11-29 ("Do this task here").
 - FR-013 changes the shared currency field behaviour that FR-001 to FR-003 copy, so it applies to currency and percentage fields too. Fixing it here was the user's decision on 2026-11-29 ("Fix the Tab behaviour").
 - FR-014 and FR-015 close gaps raised while adding FR-012. Fixing them here was the user's decision on 2026-11-29 ("Fix both errors").
 - The 2,147,483,647 upper bound is the largest value the system can already store.
-- Frontend guidance, the code map, `assumptions.md` and the Copilot copies are updated with the code change.
+- Frontend guidance, the code index, `assumptions.md` and the Copilot copies are updated with the code change.

@@ -17,5 +17,5 @@ Resolved from the code; no external research.
 ## R3 Storage of the unique name rule
 
 - **Decision**: `Assets` gains `NameKey` (`NameKey.For(Name)`, BIN2 collation) under a unique index `IX_Assets_OwnerUserId_NameKey`, backfilled with `CategoryNameKey.BackfilledKey`, as `20261130095746_NameKeys.cs` did for mortgages. The service checks first and maps a unique-index violation to the same name error, as `MortgageService` does.
-- **Rationale**: same rule and enforcement as every other unique name in the app (`docs/code-map.md`).
+- **Rationale**: same rule and enforcement as every other unique name in the app (`.specify/docs/code-index.md`).
 - **Alternatives**: service check only — two concurrent saves could both pass.

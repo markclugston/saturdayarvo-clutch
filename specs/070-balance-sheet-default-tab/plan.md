@@ -8,7 +8,7 @@ Move Balance Sheet to the front of the Dashboard tab strip and make it the tab e
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`). Do not restate them.
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`). Do not restate them.
 
 **Feature-specific changes**: None beyond baseline. No packages, schema, endpoints or new UI areas. Shapes in [contracts/dashboard-ui.md](contracts/dashboard-ui.md).
 

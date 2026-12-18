@@ -8,7 +8,7 @@ Make the grid in `PayoffBoxes.tsx` left grouped with equal-width boxes and the g
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: None beyond baseline.
 

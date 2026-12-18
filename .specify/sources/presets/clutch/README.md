@@ -2,12 +2,12 @@
 
 Clutch rules for `speckit-specify`, `clarify`, `plan`, `tasks` and `analyze`. Each command file wraps the core Spec Kit command at `{CORE_TEMPLATE}`, with the Clutch rules first.
 
-Edit the files here. Never edit `.claude/skills/speckit-*` or `.github/skills/speckit-*`: both are generated. `.specify/presets/` is the installed copy.
+Edit the files here. Never edit `.claude/skills/speckit-*` or `.github/skills/speckit-*`: both are generated. `.specify/presets/` is the installed copy. Never move these sources there: installing deletes that folder before copying into it.
 
 ## After Editing This Preset
 
 ```powershell
-specify preset update clutch --dev presets/clutch
+specify preset update clutch --dev .specify/sources/presets/clutch
 ```
 
 Spec Kit now sees the regenerated skills as modified, and a plain upgrade would refuse to run. Record them (this overwrites any hand edits to Spec Kit's files):

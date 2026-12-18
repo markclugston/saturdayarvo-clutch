@@ -32,4 +32,4 @@
 ## Notes
 
 - The two open questions (what makes up Total Assets and Total Liabilities) were answered by the user during specify and recorded under Clarifications (FR-004 to FR-006), including the follow-up that positive account values count as assets.
-- Assumptions in the spec cite existing code files as settled behaviour, per `docs/code-map.md`; these are references, not implementation choices.
+- Assumptions in the spec cite existing code files as settled behaviour, per `.specify/docs/code-index.md`; these are references, not implementation choices.

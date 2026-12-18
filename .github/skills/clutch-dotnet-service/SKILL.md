@@ -14,7 +14,7 @@ of user data also load `clutch-security-review`.
 ## Source of truth
 
 The code defines the service conventions. Read it rather than restating it here; locations are in
-`docs/code-map.md`.
+`.specify/docs/code-index.md`.
 
 | Concern | Authoritative implementation |
 |---|---|
@@ -56,7 +56,7 @@ There is no `.editorconfig` with project naming or analyzer rules, so review the
 Test first (ENG-001): for each task, write its tests and see them fail before writing the code, then
 run the affected tests until they pass. A task is done only when the tests it names exist.
 
-Run from the repository root against the solution and test project (`docs/code-map.md`).
+Run from the repository root against the solution and test project (`.specify/docs/code-index.md`).
 Integration tests that use the Docker SQL Server fixture are slow, so keep them out of per-task
 runs. They are marked with a `Trait`; read it from the integration tests rather than assuming it.
 
@@ -67,7 +67,7 @@ runs. They are marked with a `Trait`; read it from the integration tests rather 
 | End of each phase | Build, then the affected test classes except the Docker trait, once |
 | Completion, and before every commit | `node scripts/affected-tests.mjs --run`, then the dependency scan below |
 
-- The affected-tests selector (ENG-001, `docs/code-map.md`) picks the test classes: the test
+- The affected-tests selector (ENG-001, `.specify/docs/code-index.md`) picks the test classes: the test
   folders of each changed area in `scripts/affected-tests.json`, every test class that names a
   changed type, and changed test classes themselves; server wiring (`Program.cs`, DI, shared
   endpoint plumbing) selects the whole project. It also plans the real-API browser specs that use

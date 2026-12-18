@@ -8,7 +8,7 @@ Add an owner-scoped Asset register: a list page with each asset's latest valuati
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - Schema: new tables `Assets` (with a supported-currency `CurrencyCode`, research R9), `AssetValuations` and `AssetEdits`, and `Audit.Description` widened from `nvarchar(500)` to `nvarchar(max)` (research R2), all in one migration.

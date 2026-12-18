@@ -8,7 +8,7 @@ Replace the fixed cap on the asset name with a cap that follows the list's width
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: Cell classes on the Assets list only; no packages, data or endpoint changes.
 

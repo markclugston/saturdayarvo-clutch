@@ -111,7 +111,7 @@ T002 are closed without being performed.
 ## Phase 4: Completion Gates
 
 - [X] T025 [P] Add the forecast series to §5 in `.claude/skills/clutch-ui-style/references/forms-components.md`, then run `.\scripts\sync-agent-config.ps1 -From claude` from the repository root
-- [X] T026 [P] Add a `forecastBalances.ts` pointer to `docs/code-map.md`
+- [X] T026 [P] Add a `forecastBalances.ts` pointer to `.specify/docs/code-index.md`
 - [X] T027 Generate forecast baselines for `src/clutch-web/e2e/style-guide.spec.ts` with `-g "forecast" --update-snapshots`, review the images, rerun without the flag
   - Use `playwright.style-guide.config.ts`; existing burndown baselines must pass unchanged
 - [X] T028 Independent security review of the full diff, mainly `src/clutch-web/` (SEC-001..003, `clutch-security-review`); fix and verify findings

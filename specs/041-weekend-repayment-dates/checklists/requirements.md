@@ -31,5 +31,5 @@
 
 ## Notes
 
-- File paths appear only in Assumptions, as the settled-decision citations `docs/code-map.md` requires.
+- File paths appear only in Assumptions, as the settled-decision citations `.specify/docs/code-index.md` requires.
 - Weekdays checked: 29 Nov 2026 is a Sunday, 29 Dec 2026 a Tuesday, 31 Dec 9999 a Friday.

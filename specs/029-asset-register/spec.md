@@ -180,7 +180,7 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 
 ## Assumptions
 
-- Sign-in, per-user ownership, error format, audit storage, validation and data fetching follow the existing implementation (see `docs/code-map.md`); mortgages (`src/Clutch.API/Application/Mortgages/MortgageService.cs`) are the nearest pattern.
+- Sign-in, per-user ownership, error format, audit storage, validation and data fetching follow the existing implementation (see `.specify/docs/code-index.md`); mortgages (`src/Clutch.API/Application/Mortgages/MortgageService.cs`) are the nearest pattern.
 - "Under the accounts button" means the next item below Accounts in the side navigation. The app has no last-visited page preference (navigation state stores only Pinned or Unpinned), so none is added; the `/assets`, `/assets/new` and `/assets/{id}` URLs reopen the same page on reload.
 - Description is optional; Name is the only required asset field.
 - Every saved asset has at least one valuation, so every list row has a Valuation.

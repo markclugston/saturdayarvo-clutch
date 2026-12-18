@@ -15,7 +15,7 @@ relative to `src/clutch-web/`.
 - [X] T004 [US1] Boundary component in `src/components/error-boundary/PageErrorBoundary.tsx`
 - [X] T005 [P] [US1] Caught and recoverable error handlers in `src/components/error-boundary/rootErrorOptions.ts`, passed to `createRoot` in `src/main.tsx`
 - [X] T006 [US1] Wrap page content (keyed by destination) and the add form in `src/App.tsx`
-- [X] T007 [P] [US1] Add the boundary pointer to `../../docs/code-map.md`
+- [X] T007 [P] [US1] Add the boundary pointer to `../../.specify/docs/code-index.md`
 
 **Checkpoint**: story tests, typecheck and lint pass.
 

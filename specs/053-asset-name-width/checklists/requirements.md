@@ -31,4 +31,4 @@
 
 ## Notes
 
-- File paths appear only in Assumptions, as `docs/code-map.md` "Settled decisions" requires.
+- File paths appear only in Assumptions, as `.specify/docs/code-index.md` "Settled decisions" requires.

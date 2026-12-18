@@ -8,7 +8,7 @@ The domain trend already holds each month's full `MonthEndNetPosition` (Total As
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: Two additive fields on each `GET /api/balance-sheet` trend item ([contracts/balance-sheet-api.md](contracts/balance-sheet-api.md)); hover and focus panel on the Net Position Trend chart ([contracts/balance-sheet-ui.md](contracts/balance-sheet-ui.md)). No new endpoint, package, query or schema change; no domain calculation change.
 

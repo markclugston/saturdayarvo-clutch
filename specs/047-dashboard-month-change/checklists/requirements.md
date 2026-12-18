@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Validated in one pass. The only code references are in Assumptions, citing settled behaviour as `docs/code-map.md` requires.
+- Validated in one pass. The only code references are in Assumptions, citing settled behaviour as `.specify/docs/code-index.md` requires.

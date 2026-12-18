@@ -8,7 +8,7 @@ Give each asset expense account its own ordered list of up to 5 descriptions, mi
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`), including 056's account lists, save-by-replacement, cascade on account delete and parity samples (`specs/056-asset-multiple-accounts/`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`), including 056's account lists, save-by-replacement, cascade on account delete and parity samples (`specs/056-asset-multiple-accounts/`).
 
 **Feature-specific changes**:
 - Schema: new table `AssetExpenseAccountDescriptions` (`data-model.md`); migration `AssetExpenseAccountDescriptions` creates it, with no carry-over (spec edge case "Existing assets").

@@ -8,7 +8,7 @@ Three front-end-only changes to the Budget page (feature 071). `MonthSelector` s
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: None beyond baseline. No API, schema, package or route change. UI changes only in `src/clutch-web/src/features/budget/`.
 

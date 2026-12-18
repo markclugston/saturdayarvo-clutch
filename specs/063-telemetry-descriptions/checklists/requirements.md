@@ -31,6 +31,6 @@
 
 ## Notes
 
-- File paths appear only in Assumptions, citing settled telemetry behaviour as `docs/code-map.md` requires.
+- File paths appear only in Assumptions, citing settled telemetry behaviour as `.specify/docs/code-index.md` requires.
 - Where descriptions live (with the code, not a catalogue) was decided from the constitution's Governance section, so no clarification was needed.
 - Revalidated 2026-12-09 after logs and traces were moved out of scope: all items still pass.

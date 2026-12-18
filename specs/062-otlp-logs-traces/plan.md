@@ -8,7 +8,7 @@ Add OpenTelemetry tracing (ASP.NET Core request spans) and logging to the existi
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`), including OTLP metrics and the destination and service name from `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_SERVICE_NAME` (`src/Clutch.API/Program.cs`, `Properties/launchSettings.json`, `.vscode/launch.json`), and log levels in `appsettings*.json` (`Microsoft.AspNetCore` at Warning).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`), including OTLP metrics and the destination and service name from `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_SERVICE_NAME` (`src/Clutch.API/Program.cs`, `Properties/launchSettings.json`, `.vscode/launch.json`), and log levels in `appsettings*.json` (`Microsoft.AspNetCore` at Warning).
 
 **Feature-specific changes**:
 - Packages: `OpenTelemetry.Instrumentation.AspNetCore` (API, current stable compatible with OpenTelemetry 1.20.1); `OpenTelemetry.Exporter.InMemory` (tests only, same version as the core packages).
@@ -79,7 +79,7 @@ tests/Clutch.API.Tests/
 ├── Unit/ApiExceptionHandlerTests.cs
 ├── Integration/Telemetry/TelemetryExportTests.cs              # NEW
 └── Integration/Preferences/*, Integration/Transactions/TransactionServiceDeleteTests.cs
-docs/code-map.md                                               # pointer for telemetry redaction
+.specify/docs/code-index.md                                               # pointer for telemetry redaction
 ```
 
 **Structure Decision**: Existing layout, following sibling files: the new folder sits beside `Infrastructure/Imports/`; integration tests use the shared `SqlServerFixture` and capture logs the way `Integration/Assets/AssetLoggingTests.cs` does.

@@ -13,7 +13,7 @@ This feature brings every clutch-web screen and dialog into line with the `clutc
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - **Tokens** (`index.css`): new token set, `@utility focus-ring` (a 2px `primary` outline with a 2px offset, D5), `@utility hairline-t` and `hairline-b`, the base `body` rule on `bg-canvas text-fg text-sm`, and a global reduced-motion rule. The shadcn variables are removed (R1–R5).

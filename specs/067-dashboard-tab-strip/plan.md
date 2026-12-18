@@ -8,7 +8,7 @@ Dashboard becomes a shell with no page heading (user decision, convergence): a `
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`). Do not restate them.
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`). Do not restate them.
 
 **Feature-specific changes**:
 - New UI: `DashboardTabs` tab strip and a `CashAtBankTab` body split out of `DashboardPage` (shapes in [contracts/dashboard-tabs.md](contracts/dashboard-tabs.md)).

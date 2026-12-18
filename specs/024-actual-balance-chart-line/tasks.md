@@ -69,7 +69,7 @@ None: no package, config or Playwright change.
 - [X] T021 Independent security review of the full diff: OWASP Top 10 review, dependency vulnerability review (`npm audit`; confirm no package change), owner-scoped balances only, no logging or error text of amounts (SEC-001, SEC-003, `clutch-security-review`)
 - [X] T022 Validate plan.md UI compliance checklist in both themes and tick it (WEB-001, `clutch-ui-style`)
 - [X] T023 Run quickstart.md §4 gates (`npm run lint`, `typecheck`, `test`, `test:e2e`, `test:e2e:style-guide`, `build`) and record results (ENG-001, `clutch-frontend`)
-- [X] T024 Add a row to `docs/code-map.md`: "Mortgage Actual Balance values shared by the schedule column and the Burndown chart" → `src/clutch-web/src/features/mortgages/actualBalances.ts`
+- [X] T024 Add a row to `.specify/docs/code-index.md`: "Mortgage Actual Balance values shared by the schedule column and the Burndown chart" → `src/clutch-web/src/features/mortgages/actualBalances.ts`
 - [X] T025 Run `/speckit-converge` and complete any tasks it appends before declaring the feature complete (Workflow and Delivery Gates)
 
 ---

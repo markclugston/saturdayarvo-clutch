@@ -115,4 +115,4 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - Apart from its title, FR-009 and the sizing for FR-011, the delta card is unchanged: its bars (its hover panel is removed, FR-012); the Last Month / Prior Month totals move to the line card (FR-001).
 - The hover shows only month and value, with no per-account breakdown.
 - On narrow screens fewer than 12 months may be in view.
-- Existing sign-in, account ownership, error format and data fetching behaviour apply unchanged (`docs/code-map.md`).
+- Existing sign-in, account ownership, error format and data fetching behaviour apply unchanged (`.specify/docs/code-index.md`).

@@ -8,7 +8,7 @@ Remove the currency from accounts and assets end to end. A migration drops `Curr
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 

@@ -12,7 +12,7 @@ Edit the files here. `.specify/extensions/clutch/` and the `speckit-clutch-*` sk
 ## After Editing This Extension
 
 ```powershell
-specify extension add extensions/clutch --dev --force
+specify extension add .specify/sources/extensions/clutch --dev --force
 ```
 
 ```powershell

@@ -31,5 +31,5 @@
 
 ## Notes
 
-- File paths appear only in Assumptions, to cite settled behaviour as `docs/code-map.md` requires.
+- File paths appear only in Assumptions, to cite settled behaviour as `.specify/docs/code-index.md` requires.
 - FR-003 (popup) is kept as the user asked, but neither edit screen is a popup today (see Assumptions).

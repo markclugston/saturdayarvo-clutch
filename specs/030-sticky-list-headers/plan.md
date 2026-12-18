@@ -8,7 +8,7 @@ On the account transactions list, the assets list and the mortgages amortization
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - UI: new hook `src/clutch-web/src/lib/usePinnedList.ts` (R3, R4), replacing `useHeldTableHeader.ts`; applied to `TransactionsTable.tsx` and `AssetsPage.tsx` with R5 and R6. See [contracts/pinned-list-ui.md](./contracts/pinned-list-ui.md).
@@ -79,7 +79,7 @@ src/clutch-web/src/features/mortgages/
 └── AmortizationSchedule.test.tsx
 src/clutch-web/e2e/
 └── style-guide.spec.ts              # pinned-list states, both themes (+ snapshots)
-docs/code-map.md                     # hook pointer
+.specify/docs/code-index.md                     # hook pointer
 ```
 
 **Structure Decision**: Existing layout. The hook sits beside `src/lib/useMediaQuery.ts`.

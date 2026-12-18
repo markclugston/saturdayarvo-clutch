@@ -11,7 +11,7 @@
       .claude/skills/speckit-*/SKILL.md -> .github/skills/speckit-*/SKILL.md
                                         (one way; Claude Code-only front matter removed)
 
-    Spec Kit generates the .claude speckit-* skills, including the rules in presets/clutch.
+    Spec Kit generates the .claude speckit-* skills, including the rules in .specify/sources/presets/clutch.
     -From copilot never changes them.
     CLAUDE.md and .github/copilot-instructions.md are maintained by hand.
 

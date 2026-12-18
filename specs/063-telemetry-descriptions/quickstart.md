@@ -1,6 +1,6 @@
 # Quickstart: Plain-English Metric Descriptions
 
-Run from the repository root. Solution and test project paths: `docs/code-map.md`.
+Run from the repository root. Solution and test project paths: `.specify/docs/code-index.md`.
 
 1. Build: `dotnet build -v q -clp:ErrorsOnly`
 2. Description coverage (FR-006, SC-001, SC-003) and unchanged names, units and tags (FR-005):

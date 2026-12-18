@@ -31,7 +31,7 @@
 
 ## Notes
 
-- File paths appear only in Assumptions, citing settled behaviour as `docs/code-map.md` requires; requirements and success criteria stay implementation-free.
+- File paths appear only in Assumptions, citing settled behaviour as `.specify/docs/code-index.md` requires; requirements and success criteria stay implementation-free.
 - "Property groups" interpreted as the per-asset cards on Cash at Bank (see Assumptions); correct with `/speckit-clarify` if a different grouping was meant.
 - Updated 2026-12-11 for the follow-ups: Net Position card removed from Cash at Bank, cleanup of the combined Cash at Bank response, and the no-scroll requirement (FR-011, SC-007).
 - Resolved 2026-12-11: FR-011 is checked at 1920×1080, browser zoom 100% (user decision).

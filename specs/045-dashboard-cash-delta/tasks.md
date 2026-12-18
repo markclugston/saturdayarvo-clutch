@@ -81,7 +81,7 @@ tests first and confirm they fail before implementing.
 - [X] T028 Browser test: Dashboard nav item above Accounts in `src/clutch-web/e2e/navigation.spec.ts` (FR-001, WEB-001)
 - [X] T029 Real-API journey: seeded balances and available amount, bars, hover and scroll, in `src/clutch-web/e2e/dashboard.spec.ts` (WEB-001, SC-002, SC-003)
 - [X] T030 Dashboard loading, error, empty, chart and hover states in both themes with axe checks in `src/clutch-web/e2e/style-guide.spec.ts` (WEB-001)
-- [X] T031 Update Dashboard pointers in `docs/code-map.md`
+- [X] T031 Update Dashboard pointers in `.specify/docs/code-index.md`
 - [X] T032 Independent query review of the new account, transaction and available-amount reads; record in `specs/045-dashboard-cash-delta/validation.md` (DOT-002, `clutch-data-access`)
 - [X] T033 Independent security review of the full diff; record in `specs/045-dashboard-cash-delta/validation.md` (SEC-001, SEC-003, SEC-004, OPS-001, `clutch-security-review`)
 - [X] T034 Validate every UI compliance checklist item in both themes; record in `specs/045-dashboard-cash-delta/validation.md` (WEB-001, `clutch-ui-style`)

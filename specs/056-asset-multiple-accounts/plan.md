@@ -8,7 +8,7 @@ Replace 055's single income account, single expense account and asset-wide descr
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`), including 055's rule storage, validation and account-delete unlinking (`specs/055-asset-account-links/`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`), including 055's rule storage, validation and account-delete unlinking (`specs/055-asset-account-links/`).
 
 **Feature-specific changes**:
 - Schema: drop `Assets.IncomeAccountId`, `Assets.ExpenseAccountId` and `AssetIncomeDescriptions`; add `AssetIncomeAccounts`, `AssetIncomeAccountDescriptions`, `AssetExpenseAccounts` (`data-model.md`). One migration `AssetMultipleAccounts` with carry-over (research R2).

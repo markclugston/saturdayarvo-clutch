@@ -2,13 +2,13 @@
 
 Spec Kit workflow is mandatory. Outside Spec Kit commands, read `.specify/memory/constitution.md` before planning or reviewing changes. Constitutional violations are CRITICAL. Each constitution heading names the `clutch-*` skill that holds its detail.
 
-The code is the source of truth. Use `docs/code-map.md` to find the file that answers a question instead of exploring the repository.
+The code is the source of truth. Use `.specify/docs/code-index.md` to find the file that answers a question instead of exploring the repository.
 
 Path-scoped rules live in `.claude/rules/`.
 
 The GitHub Copilot copies in `.github/` are kept in sync. After editing a `clutch-*` skill or a rule, run `.\scripts\sync-agent-config.ps1 -From claude`. Mirror any change to this file in `.github/copilot-instructions.md`.
 
-Never edit `speckit-*` skills: they are generated. Change their Clutch rules in `presets/clutch/` and follow its README.
+Never edit `speckit-*` skills: they are generated. Change their Clutch rules in `.specify/sources/presets/clutch/` and follow its README.
 
 ## Workspace operations
 

@@ -8,7 +8,7 @@ Registration says when an address already has an account; the category name rule
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - **Sign-up**: `POST /api/security/register` looks the address up once its format is valid, adds an `email` error beside any password errors, and answers a duplicate found at save the same way (`contracts/validation-errors.md`). The browser shows it through the existing server field errors.

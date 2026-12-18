@@ -10,7 +10,7 @@
 
 <!--
   Clutch override. Be concise: one line per requirement or scenario, no repetition across
-  sections. Behaviour already implemented in the code is settled (see docs/code-map.md):
+  sections. Behaviour already implemented in the code is settled (see .specify/docs/code-index.md):
   record it as an assumption, never as NEEDS CLARIFICATION.
 -->
 

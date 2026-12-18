@@ -14,7 +14,7 @@ pushed to every open Budget page over the existing event stream, and cancellable
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`), and the 074
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`), and the 074
 engine as built (`specs/074-categorisation-engine/plan.md` Execution model). Only changes are listed.
 
 **Feature-specific changes**:

@@ -46,7 +46,7 @@ tests first and confirm they fail before implementing.
 
 ## Phase 4: Completion Gates
 
-- [X] T008 [P] Add the table to the name-key row in `docs/code-map.md`
+- [X] T008 [P] Add the table to the name-key row in `.specify/docs/code-index.md`
 - [X] T009 Independent security review of the diff (SEC-004, `clutch-security-review`)
 - [X] T010 Run completion quality gates (build, affected .NET and web tests, web lint and type check) and record results in `specs/060-pin-name-key-casing/validation.md` (ENG-001, DOT-001, WEB-001)
 - [ ] T011 After 059's workflow is pushed, confirm the CI API tests pass on Linux and record the run in `specs/060-pin-name-key-casing/validation.md` (SC-004)

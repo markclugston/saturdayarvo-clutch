@@ -35,13 +35,13 @@ Use the question tool, a few related questions at a time, with a recommended ans
 | Ask about | Needed for |
 |---|---|
 | Project prefix, display name and author | File names, preset, skills |
-| What the project is, and its planned stack and layout if the folder is empty | Skills, path rules, code map |
+| What the project is, and its planned stack and layout if the folder is empty | Skills, path rules, code index |
 | Claude Code only, or GitHub Copilot as well | Sections 6 and 10 |
 | Binding requirements: architecture, data, security, sensitive data, accessibility, operations, performance | Constitution IDs and their rules |
 | Testing obligations and when tests run | ENG-001, area skills |
 | Areas that need their own process, and the reviews or checklists each requires | `<project>-<area>` skills, gate tasks |
 | Which folders and file patterns belong to each area | Path rules |
-| Defaults when a feature description is silent | Code map |
+| Defaults when a feature description is silent | Code index |
 | Workspace safety rules | `CLAUDE.md` |
 
 Do not invent obligations. Offer suggestions, and include only what the user accepts. Two requirements are always present because the preset refers to them:
@@ -59,7 +59,7 @@ Create them in this order. Where the appendix gives content, copy it exactly, th
 
 | Order | Create | Source |
 |---|---|---|
-| 1 | `docs/code-map.md` | Appendix A; section 2 |
+| 1 | `.specify/docs/code-index.md` | Appendix A; section 2 |
 | 2 | `.specify/templates/overrides/` (four templates) | Appendix B |
 | 3 | Constitution, by running the `speckit-constitution` skill with the agreed requirements | Section 3 |
 | 4 | `<project>-constitution-check` and area skills | Appendix C; section 4 |
@@ -67,7 +67,7 @@ Create them in this order. Where the appendix gives content, copy it exactly, th
 | 6 | `CLAUDE.md`, and `.github/copilot-instructions.md` if using Copilot | Appendix D; section 6 |
 | 7 | `scripts/check-spec-artifacts.ps1` | Appendix E, using the command below |
 | 8 | `scripts/sync-agent-config.ps1`, only if using Copilot | Appendix F, using the command below |
-| 9 | `presets/<project>/`, then the install commands in section 8 | Appendix G |
+| 9 | `.specify/sources/presets/<project>/`, then the install commands in section 8 | Appendix G |
 | 10 | `assumptions.md`, recording the choices made and why | Appendix D |
 
 **Create the scripts with this command, not by retyping them.** It copies each script exactly from this file and fills in the prefix. Run it in PowerShell from the project root. Set `$prefix` to the agreed prefix. If the project does not use Copilot, remove `'sync-agent-config'` from the list. If this file is saved elsewhere, change the path.
@@ -101,13 +101,13 @@ foreach ($name in $names) {
 ```text
 CLAUDE.md                              always loaded: Claude Code
 .github/copilot-instructions.md        always loaded: Copilot
-docs/code-map.md                       where to look
+.specify/docs/code-index.md                     where to look
 assumptions.md                         why the setup is the way it is
 .specify/
   memory/constitution.md               what must be true
   templates/overrides/                 shape of spec, plan, tasks, constitution
   presets/<project>/                   installed preset (generated)
-presets/<project>/                     your rules for Spec Kit commands
+  sources/presets/<project>/           your rules for Spec Kit commands
 .claude/
   skills/<project>-*/                  how to meet the rules, per area
   skills/speckit-*/                    Spec Kit commands (generated)
@@ -123,7 +123,7 @@ scripts/
 constitution heading  ->  names a skill  <-  path rule loads the same skill
         |                      |
         v                      v
-  templates carry the IDs      skill holds process and points to code (via the code map)
+  templates carry the IDs      skill holds process and points to code (via the code index)
 ```
 
 ## The Core Principle
@@ -139,7 +139,7 @@ constitution heading  ->  names a skill  <-  path rule loads the same skill
 | How to meet or review an obligation | A `<project>-<area>` skill | Loaded only when that area is in play |
 | "When touching these files, do this" | A path rule | Triggered by the work itself |
 | True for every session | `CLAUDE.md` and Copilot instructions | Worth paying for every time |
-| Where something is | Code map | A pointer does not go stale as content changes |
+| Where something is | Code index | A pointer does not go stale as content changes |
 | The shape of a spec, plan or task list | Template override | Applied when the document is written |
 | A change to how a Spec Kit command behaves | Preset | Survives upgrades |
 | Why a decision was made | `assumptions.md` | Kept for people, not loaded for agents |
@@ -156,13 +156,13 @@ constitution heading  ->  names a skill  <-  path rule loads the same skill
 - [ ] **Treat everything Spec Kit generated as read-only**: `speckit-*` skills, `.specify/scripts/` and the core templates.
   Why: upgrades refuse to run over hand edits, and forcing an upgrade discards them. Use overrides (section 7) and a preset (section 8).
 
-## 2. Code Map
+## 2. Code Index
 
 **Why use it:** without a map, an agent searches the repository to answer basic questions, in every session. A file of copied facts solves that but goes stale. Pointers solve both.
 
 - [ ] **State that the code is the source of truth for how things are built.**
   Why: one authority for implementation, and it cannot drift from itself.
-- [ ] **Create `docs/code-map.md` as a "to find X, read Y" table, with no facts in it.**
+- [ ] **Create `.specify/docs/code-index.md` as a "to find X, read Y" table, with no facts in it.**
   Why: it only changes when a file moves, and a broken pointer is easy to see.
 - [ ] **Add "convention by example": open the nearest similar file before adding one.**
   Why: it replaces pages of written conventions.
@@ -262,7 +262,7 @@ In an empty project, start with a few rows and add one as each pattern appears.
   | Spec Kit is mandatory | Stops work bypassing the process |
   | Where the constitution is, and read it before planning outside Spec Kit | Ordinary chat does not load it automatically |
   | Constitution headings name the skill with the detail | Explains how to follow the references |
-  | Code is the source of truth; use the code map | Prevents exploring and guessing |
+  | Code is the source of truth; use the code index | Prevents exploring and guessing |
   | Where path rules live | Makes the layout discoverable |
   | How to keep the two tools' files in step | Prevents drift at the moment of editing |
   | Never edit `speckit-*`; change the preset | Protects upgrades |
@@ -289,14 +289,14 @@ In an empty project, start with a few rows and add one as each pattern appears.
   Why: without a limit, tasks restate the spec and grow very large.
 - [ ] **`constitution-template.md`**: the rules from section 3.
   Why: it protects the small constitution over time.
-- [ ] **Point to the code map and skills from templates; do not copy project facts into them.**
+- [ ] **Point to the code index and skills from templates; do not copy project facts into them.**
   Why: templates then stay correct as the project changes.
 
 ## 8. Preset For Spec Kit Commands
 
 **Why use it:** you need to change how some commands behave, but editing generated skills breaks upgrades. A preset wraps the core command with your rules and Spec Kit rebuilds the skill.
 
-- [ ] **Create `presets/<project>/` with `preset.yml`, `commands/` and a README of upkeep steps.**
+- [ ] **Create `.specify/sources/presets/<project>/` with `preset.yml`, `commands/` and a README of upkeep steps.**
   Why: one reviewed source for all command changes.
 - [ ] **Declare each overridden command with `strategy: "wrap"`:**
 
@@ -353,7 +353,7 @@ In an empty project, start with a few rows and add one as each pattern appears.
 - [ ] **Install, record and check:**
 
   ```powershell
-  specify preset add --dev presets/<project>
+  specify preset add --dev .specify/sources/presets/<project>
   ```
 
   ```powershell
@@ -365,7 +365,7 @@ In an empty project, start with a few rows and add one as each pattern appears.
   ```
 
   Why: installing rewrites the skills; the forced upgrade records them as expected. It also discards hand edits, so make none.
-- [ ] **Keep `presets/<project>/` and `.specify/presets/` together.**
+- [ ] **Keep `.specify/sources/presets/<project>/` and `.specify/presets/` together.**
   Why: the first is the source you edit; the second is the installed copy.
 
 ## 9. Check Script
@@ -425,8 +425,8 @@ In an empty project, start with a few rows and add one as each pattern appears.
 |---|---|---|
 | Constitution | Kept | It is your document |
 | `.specify/templates/overrides/` | Kept | Spec Kit does not manage it |
-| `presets/<project>/` and `.specify/presets/` | Kept, and applied again | The preset wraps the new core commands |
-| `<project>-*` skills, path rules, instruction files, your scripts, code map | Kept | Spec Kit did not create them |
+| `.specify/sources/presets/<project>/` and `.specify/presets/` | Kept, and applied again | The preset wraps the new core commands |
+| `<project>-*` skills, path rules, instruction files, your scripts, code index | Kept | Spec Kit did not create them |
 | `speckit-*` skills | Regenerated with your preset rules | Any hand edit is lost |
 | Core templates and `.specify/scripts/` | Replaced when forced | They belong to Spec Kit |
 
@@ -452,7 +452,7 @@ This was tested by repeating the upgrade on version 1.3.2. Moving to a newer ver
   ```powershell
   $backup = "..\speckit-backup-$(Get-Date -Format yyyyMMdd-HHmm)"
   New-Item -ItemType Directory -Path $backup | Out-Null
-  Get-Item .specify, .claude, .github, presets, scripts -ErrorAction SilentlyContinue |
+  Get-Item .specify, .claude, .github, scripts -ErrorAction SilentlyContinue |
       Copy-Item -Destination $backup -Recurse
   ```
 
@@ -489,7 +489,7 @@ This was tested by repeating the upgrade on version 1.3.2. Moving to a newer ver
   Why: this rebuilds the skills from your source folder.
 
   ```powershell
-  specify preset update <project> --dev presets/<project>
+  specify preset update <project> --dev .specify/sources/presets/<project>
   ```
 
 - [ ] **Check that your preset rules still fit the new commands.** The sections they name must still exist: "Phase 0" and "Phase 1" in plan, and the detection passes and "Offer Remediation" in analyze.
@@ -547,20 +547,20 @@ This was tested by repeating the upgrade on version 1.3.2. Moving to a newer ver
 | A constitution ID | Repeat the ID check in section 12; add an `assumptions.md` entry | Keeps references complete |
 | A `<project>-*` skill or path rule | Run the sync script | Keeps Copilot current |
 | `CLAUDE.md` or Copilot instructions | Edit the other one | Not synced automatically |
-| The preset | `specify preset update <project> --dev presets/<project>`, then `specify integration upgrade claude --force`, then sync | Rebuilds and records the skills |
+| The preset | `specify preset update <project> --dev .specify/sources/presets/<project>`, then `specify integration upgrade claude --force`, then sync | Rebuilds and records the skills |
 | Spec Kit version | Follow section 13 | Keeps your customisations |
-| A folder name | Update the code map and path patterns | Pointers and triggers use real paths |
+| A folder name | Update the code index and path patterns | Pointers and triggers use real paths |
 
 ## Appendix: Files To Create
 
 Copy each block into the path in its heading, then replace the placeholders as step 4 describes.
 
-## Appendix A: Code Map
+## Appendix A: Code Index
 
-### `docs/code-map.md`
+### `.specify/docs/code-index.md`
 
 ````markdown
-# <Project> Code Map
+# <Project> Code Index
 
 The source code is the only source of truth. This file holds no facts, only where to look, so
 it doesn't need updating when code changes. If a pointer is missing, or the file no longer
@@ -599,7 +599,7 @@ CLARIFICATION. Only a feature that changes it should discuss it.
 
 <!--
   <Project> override. Be concise: one line per requirement or scenario, no repetition across
-  sections. Behaviour already implemented in the code is settled (see docs/code-map.md):
+  sections. Behaviour already implemented in the code is settled (see .specify/docs/code-index.md):
   record it as an assumption, never as NEEDS CLARIFICATION.
 -->
 
@@ -667,7 +667,7 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 
 <!--
   <Project> override. Be concise: bullets over prose, no restating the spec.
-  The code is the source of truth. Use docs/code-map.md to find the files that answer a
+  The code is the source of truth. Use .specify/docs/code-index.md to find the files that answer a
   question, and record only what this feature changes or adds.
   State each fact in one file; elsewhere cite the ID or file.
   research.md: only when NEEDS CLARIFICATION items exist; one short entry per decision.
@@ -680,7 +680,7 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 Do not restate them.
 
 **Feature-specific changes**: [New packages, data changes, new interfaces, or "None beyond baseline"]
@@ -758,7 +758,7 @@ tests first and confirm they fail before implementing.
 - **[P]**: parallel-safe (different files, no dependency). **[US#]**: user story label.
 - One line per task, at most about 200 characters. State the file and the outcome. Do not
   restate spec or plan text; reference it (e.g. `per data-model.md <Entity>`, `FR-004`).
-- Paths and patterns follow the nearest existing sibling file (`docs/code-map.md`).
+- Paths and patterns follow the nearest existing sibling file (`.specify/docs/code-index.md`).
 - Cite every FR, and every success criterion needing buildable work, by ID in at least one task.
 - Each gate task cites every PENDING Constitution Check ID it closes.
 
@@ -953,7 +953,7 @@ metadata:
 
 | Concern | Authoritative implementation | Enforced by |
 |---|---|---|
-| <concern> | <path, or "see docs/code-map.md"> | <check or Review> |
+| <concern> | <path, or "see .specify/docs/code-index.md"> | <check or Review> |
 
 Follow the nearest sibling's pattern. If the code and this skill disagree, raise it; do not pick a side.
 
@@ -989,13 +989,13 @@ If Claude Code only, remove the Copilot sentence from `CLAUDE.md`.
 
 Spec Kit workflow is mandatory. Outside Spec Kit commands, read `.specify/memory/constitution.md` before planning or reviewing changes. Constitutional violations are CRITICAL. Each constitution heading names the `<project>-*` skill that holds its detail.
 
-The code is the source of truth. Use `docs/code-map.md` to find the file that answers a question instead of exploring the repository.
+The code is the source of truth. Use `.specify/docs/code-index.md` to find the file that answers a question instead of exploring the repository.
 
 Path-scoped rules live in `.claude/rules/`.
 
 The GitHub Copilot copies in `.github/` are kept in sync. After editing a `<project>-*` skill or a rule, run `.\scripts\sync-agent-config.ps1 -From claude`. Mirror any change to this file in `.github/copilot-instructions.md`.
 
-Never edit `speckit-*` skills: they are generated. Change their <Project> rules in `presets/<project>/` and follow its README.
+Never edit `speckit-*` skills: they are generated. Change their <Project> rules in `.specify/sources/presets/<project>/` and follow its README.
 
 ## Workspace operations
 
@@ -1009,11 +1009,11 @@ Never edit `speckit-*` skills: they are generated. Change their <Project> rules 
 
 Spec Kit workflow is mandatory. Outside Spec Kit commands, read `.specify/memory/constitution.md` before planning or reviewing changes. Constitutional violations are CRITICAL. Each constitution heading names the `<project>-*` skill that holds its detail.
 
-The code is the source of truth. Use `docs/code-map.md` to find the file that answers a question instead of exploring the repository.
+The code is the source of truth. Use `.specify/docs/code-index.md` to find the file that answers a question instead of exploring the repository.
 
 The Claude Code copies in `.claude/` are kept in sync. After editing a `<project>-*` skill or an instructions file, run `.\scripts\sync-agent-config.ps1 -From copilot`. Mirror any change to this file in `CLAUDE.md`.
 
-Never edit `speckit-*` skills: they are generated. Change their <Project> rules in `presets/<project>/` and follow its README.
+Never edit `speckit-*` skills: they are generated. Change their <Project> rules in `.specify/sources/presets/<project>/` and follow its README.
 
 ## Workspace operations
 
@@ -1227,7 +1227,7 @@ Only if using Copilot. Replace `<project>` in `$SkillPrefix` and the comments.
       .claude/skills/speckit-*/SKILL.md -> .github/skills/speckit-*/SKILL.md
                                         (one way; Claude Code-only front matter removed)
 
-    Spec Kit generates the .claude speckit-* skills, including the rules in presets/<project>.
+    Spec Kit generates the .claude speckit-* skills, including the rules in .specify/sources/presets/<project>.
     -From copilot never changes them.
     CLAUDE.md and .github/copilot-instructions.md are maintained by hand.
 
@@ -1477,7 +1477,7 @@ if ($orphans.Count -gt 0) {
 
 ## Appendix G: Preset
 
-### `presets/<project>/preset.yml`
+### `.specify/sources/presets/<project>/preset.yml`
 
 ````yaml
 schema_version: "1.0"
@@ -1521,7 +1521,7 @@ provides:
       strategy: "wrap"
 ````
 
-### `presets/<project>/commands/speckit.specify.md`
+### `.specify/sources/presets/<project>/commands/speckit.specify.md`
 
 ````markdown
 ---
@@ -1535,12 +1535,12 @@ These take precedence over any conflicting instruction below.
 
 - An "Out of scope:" statement in the description is optional. Do not ask for one. If present, record it in the spec's Out Of Scope section; if absent, write "None" there. Never guess exclusions.
 - Specify nothing listed as out of scope, and no mechanism the description did not ask for (ARC-001).
-- Apply "Settled decisions" in `docs/code-map.md` as assumptions.
+- Apply "Settled decisions" in `.specify/docs/code-index.md` as assumptions.
 
 {CORE_TEMPLATE}
 ````
 
-### `presets/<project>/commands/speckit.clarify.md`
+### `.specify/sources/presets/<project>/commands/speckit.clarify.md`
 
 ````markdown
 ---
@@ -1552,7 +1552,7 @@ strategy: wrap
 
 These take precedence over any conflicting instruction below.
 
-- Before scanning, read "Settled decisions" in `docs/code-map.md`. Never ask about anything it settles.
+- Before scanning, read "Settled decisions" in `.specify/docs/code-index.md`. Never ask about anything it settles.
 - Never ask about anything in the spec's Out Of Scope section, or repeat a question answered under `## Clarifications`.
 - Ask only where the answer changes stored data, user-visible behaviour or security. Look first for scenarios the description missed within the requested scope: failure, empty, boundary and conflicting actions.
 - Recommend the option that adds the least scope. Start any option that adds a mechanism (table, endpoint, background job, protocol) with "Adds:" and name it. Offer "Out of scope" where possible, and record that choice under Out Of Scope.
@@ -1561,7 +1561,7 @@ These take precedence over any conflicting instruction below.
 {CORE_TEMPLATE}
 ````
 
-### `presets/<project>/commands/speckit.plan.md`
+### `.specify/sources/presets/<project>/commands/speckit.plan.md`
 
 ````markdown
 ---
@@ -1573,14 +1573,14 @@ strategy: wrap
 
 These take precedence over any conflicting instruction below.
 
-- Phase 0 replaces the version below: take only the NEEDS CLARIFICATION items in Technical Context. If there are none, skip the phase and write no `research.md`. Otherwise resolve each from the code (`docs/code-map.md`) and record it in a few lines. Do not research dependencies or technology choices, and do not dispatch research agents.
+- Phase 0 replaces the version below: take only the NEEDS CLARIFICATION items in Technical Context. If there are none, skip the phase and write no `research.md`. Otherwise resolve each from the code (`.specify/docs/code-index.md`) and record it in a few lines. Do not research dependencies or technology choices, and do not dispatch research agents.
 - Phase 1 needs no `research.md`, only that no NEEDS CLARIFICATION remains.
 - State each fact in one file only: behaviour and rules stay in `spec.md`, fields and constraints go in `data-model.md`, API and UI shapes in `contracts/`, decisions in `research.md`. Elsewhere cite the ID or file.
 
 {CORE_TEMPLATE}
 ````
 
-### `presets/<project>/commands/speckit.tasks.md`
+### `.specify/sources/presets/<project>/commands/speckit.tasks.md`
 
 ````markdown
 ---
@@ -1599,7 +1599,7 @@ These take precedence over any conflicting instruction below.
 {CORE_TEMPLATE}
 ````
 
-### `presets/<project>/commands/speckit.analyze.md`
+### `.specify/sources/presets/<project>/commands/speckit.analyze.md`
 
 ````markdown
 ---
@@ -1629,7 +1629,7 @@ Do not suggest another `/speckit-analyze` run unless a requirement changed.
 {CORE_TEMPLATE}
 ````
 
-### `presets/<project>/README.md`
+### `.specify/sources/presets/<project>/README.md`
 
 ````markdown
 # <Project> Spec Kit Preset
@@ -1641,7 +1641,7 @@ Edit the files here. Never edit `.claude/skills/speckit-*` or `.github/skills/sp
 ## After Editing This Preset
 
 ```powershell
-specify preset update <project> --dev presets/<project>
+specify preset update <project> --dev .specify/sources/presets/<project>
 ```
 
 Spec Kit now sees the regenerated skills as modified, and a plain upgrade would refuse to run. Record them (this overwrites any hand edits to Spec Kit's files):

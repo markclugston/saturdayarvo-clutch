@@ -8,7 +8,7 @@ Brings the five open items up to SEC-004. The browser gains a copy of the server
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - **One migration** (`data-model.md`): `CategoryNodes.NameKey` replaces `Name` in the unique index. No new audit events (the new header rejection reuses the review-rejection audit path).

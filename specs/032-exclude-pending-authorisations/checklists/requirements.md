@@ -31,5 +31,5 @@
 
 ## Notes
 
-- File paths appear only in Assumptions, citing settled behaviour as the code map requires.
+- File paths appear only in Assumptions, citing settled behaviour as the code index requires.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

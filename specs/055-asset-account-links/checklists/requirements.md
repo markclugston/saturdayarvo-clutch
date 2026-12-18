@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Account currency answered: all accounts are listed (FR-003). Code file pointers appear only under Assumptions, as `docs/code-map.md` "Settled decisions" requires.
+- Account currency answered: all accounts are listed (FR-003). Code file pointers appear only under Assumptions, as `.specify/docs/code-index.md` "Settled decisions" requires.

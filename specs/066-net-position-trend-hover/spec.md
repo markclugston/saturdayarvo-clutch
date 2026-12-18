@@ -79,4 +79,4 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - Month-end totals follow the settled Balance Sheet rules in `src/Clutch.API/Application/Dashboard/BalanceSheetService.cs` (064); only the trend's per-month content grows.
 - Amounts are formatted as elsewhere on the Balance Sheet (currency symbol, two decimals, minus sign for negatives).
 - The panel shows figures only; it does not show change against the prior month, and the total boxes, lists and Asset Allocation card are unchanged.
-- Auth, ownership, data fetching, performance and observability follow the settled defaults in `docs/code-map.md`.
+- Auth, ownership, data fetching, performance and observability follow the settled defaults in `.specify/docs/code-index.md`.

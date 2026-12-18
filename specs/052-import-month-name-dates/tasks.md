@@ -116,7 +116,7 @@ Supported date formats and the shared matcher on both sides (FR-001, FR-008, FR-
 
 - [X] T048 Browser tests for quickstart.md e2e scenarios 1–5 in `src/clutch-web/e2e/csv-file-configurations.spec.ts`, and drop `numberFormat` from `active-import.spec.ts`, `accounts-available-balance.spec.ts` (WEB-001, SC-001, SC-002, SC-003)
 - [X] T049 Update mapping panel steps in `src/clutch-web/e2e/style-guide.spec.ts` for the new Date Format and Number Format states (WEB-001, `clutch-ui-style`)
-- [X] T050 Add `ImportDateFormat.cs`, `importDateFormats.ts`, `importNumberFormat.ts`, `importDateSamples.json` to `docs/code-map.md`
+- [X] T050 Add `ImportDateFormat.cs`, `importDateFormats.ts`, `importNumberFormat.ts`, `importDateSamples.json` to `.specify/docs/code-index.md`
 - [X] T051 Independent query review of the migration SQL and changed parser reads (DOT-002, `clutch-data-access`)
 - [X] T052 Migration review with rollback plan (lossy Down per data-model.md) (OPS-001, `clutch-data-access`)
 - [X] T053 Independent security review of the full diff (SEC-001, SEC-003, SEC-004, `clutch-security-review`)

@@ -116,7 +116,7 @@ API paths are under `src/Clutch.API/`, API test paths under `tests/Clutch.API.Te
 - [X] T056 Rewrite `e2e/import-settings.spec.ts` for user stories 1–4 against the real API (WEB-001, SC-001, SC-002, SC-003, SC-005, SC-006)
 - [X] T057 Select or enter named settings in `e2e/accounts-import.spec.ts`, `e2e/accounts-transaction-delete.spec.ts`, `e2e/active-import.spec.ts`, `e2e/mortgages.spec.ts` and `e2e/navigation.spec.ts` (ENG-001)
 - [X] T058 Add saved setting, details, entry-error and delete dialog states to `e2e/style-guide.spec.ts`, both themes (WEB-001)
-- [X] T059 Update `docs/code-map.md` for `ImportSettingService` and the removed `AccountImportSettings`
+- [X] T059 Update `.specify/docs/code-index.md` for `ImportSettingService` and the removed `AccountImportSettings`
 - [X] T060 Independent query review of list, review, confirm and delete queries, incl. audit append-only (DOT-002, AUD-001, `clutch-data-access`)
 - [X] T061 Migration review with rollback and no-backfill plan (OPS-001, AUD-001, `clutch-data-access`)
 - [X] T062 Independent security review of the full diff (SEC-001, SEC-003, SEC-004, `clutch-security-review`)

@@ -32,5 +32,5 @@
 ## Notes
 
 - Resolved 2026-12-01: a forecast that does not reach $0 within the term shows a dash for Forecast Payoff (no extension).
-- File names in the spec's Assumptions cite settled behaviour, as `docs/code-map.md` requires; they are not design.
+- File names in the spec's Assumptions cite settled behaviour, as `.specify/docs/code-index.md` requires; they are not design.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

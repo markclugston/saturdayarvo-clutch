@@ -8,7 +8,7 @@ Every mortgage repayment date that falls on a Saturday or Sunday moves to the fo
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - **Date rule**: `Domain/Mortgages/RepaymentDates.cs` and `features/mortgages/repaymentDates.ts` add `RepaymentDate` / `repaymentDate`: the scheduled date (a monthly disbursal day missing from the month rolls to the 1st of the next month, FR-008), moved to Monday on a weekend (FR-001). `FinalRepaymentDate` / `finalRepaymentDate` stay as the calculated, month-end clamped date (FR-002), so the duration limit and the monthly fallback view are unchanged. The roll happens inside `RepaymentDate` only: it applies exactly when the clamped day differs from the disbursal day, and never passes 31 Dec 9999 (a rolled date is at most 1 Dec 9999).

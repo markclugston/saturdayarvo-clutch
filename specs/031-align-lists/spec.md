@@ -147,4 +147,4 @@ In the Interest Rates dialog the changes are a table styled like the Assets list
 - A transaction is identified to the user by its description and date.
 - "Not yet calculated" is schedule content, not a missing optional value.
 - Removing a rate change or valuation edits an unsaved form, so neither needs confirmation.
-- Server behaviour, data loading, formatting and theme tokens are settled in the code (`docs/code-map.md`).
+- Server behaviour, data loading, formatting and theme tokens are settled in the code (`.specify/docs/code-index.md`).

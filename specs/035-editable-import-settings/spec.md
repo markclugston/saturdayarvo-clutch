@@ -172,7 +172,7 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 
 ## Assumptions
 
-- Account ownership, sign-in, CSRF, error format, audit of configuration creation and deletion, and import concurrency follow the existing implementation (`docs/code-map.md`).
+- Account ownership, sign-in, CSRF, error format, audit of configuration creation and deletion, and import concurrency follow the existing implementation (`.specify/docs/code-index.md`).
 - Updating a user configuration is audited, as creating and deleting are.
 - Concurrent updates to the same user configuration use the existing version check (`src/Clutch.API/Application/Mortgages/MortgageService.cs`); no edit leases.
 - A configuration is saved in the same server operation that creates the review, so a rule failure saves nothing; once the review exists, the saved configuration stays even if the import is later cancelled, abandoned or fails. This replaces 033's rule that new settings are saved only on confirmation, as item 4.1 ("if clicked the new settings will be saved") asks.

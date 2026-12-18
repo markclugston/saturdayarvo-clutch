@@ -113,6 +113,6 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - "Source" is the client network address the server sees; no proxy forwarding is configured today (`src/Clutch.API/Program.cs`), so none is added.
 - Limit defaults are set in code and chosen in the plan. Server settings can raise them so automated test runs, which send every request from one address, are not refused. An administrator screen for them was not asked for (ARC-001).
 - The sign-in screen already shows a refused request's message (`src/clutch-web/src/features/auth/AuthPage.tsx`), so no UI change is needed.
-- Existing body limits for mortgages, assets and preferences, the per-account lockout, import attempt limits, audit events and error format are settled (`docs/code-map.md`).
+- Existing body limits for mortgages, assets and preferences, the per-account lockout, import attempt limits, audit events and error format are settled (`.specify/docs/code-index.md`).
 - Rate limiting is in memory per server instance, matching a single-instance deployment; shared limiting across instances was not asked for.
 - Adding the authenticated endpoints' body limits does not change any valid request: each endpoint's largest valid body is far below its limit.

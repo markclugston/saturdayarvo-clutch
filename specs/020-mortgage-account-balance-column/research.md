@@ -1,7 +1,7 @@
 # Research: Mortgage Account Balance Column
 
 Only decisions the spec left open. Settled behaviour (auth cookies, CSRF, ownership, ProblemDetails,
-OpenTelemetry) is reused from the code (`docs/code-map.md`).
+OpenTelemetry) is reused from the code (`.specify/docs/code-index.md`).
 
 ## R1: When does the "incomplete Details" fallback apply?
 

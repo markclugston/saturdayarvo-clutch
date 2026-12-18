@@ -13,7 +13,7 @@ tests first and confirm they fail before implementing.
 ## Format: `- [ ] T### [P?] [US#?] Description with exact file path`
 
 - **[P]**: parallel-safe (different files, no dependency). **[US#]**: user story label.
-- Paths and patterns follow the nearest existing sibling file (`docs/code-map.md`); plan.md
+- Paths and patterns follow the nearest existing sibling file (`.specify/docs/code-index.md`); plan.md
   Source Code lists every file this feature touches.
 - Order: the stored `CurrencyCode` columns stay until Phase 6, so each story ships on its own.
   Until then `Account` and `Asset` set the column to `AUD` internally and never expose it.

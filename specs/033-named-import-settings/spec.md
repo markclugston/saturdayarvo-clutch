@@ -175,7 +175,7 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 
 ## Assumptions
 
-- Account ownership, sign-in, CSRF and error format follow the existing implementation (`docs/code-map.md`).
+- Account ownership, sign-in, CSRF and error format follow the existing implementation (`.specify/docs/code-index.md`).
 - Creating and deleting user settings is audited, as other user data changes are today.
 - A successful import means confirmed and saved; as now, settings are saved in the same operation as the transactions, so both succeed or neither does.
 - Because a setting is required for every import and is remembered afterwards, new settings must be named; there is no unnamed one-off import.

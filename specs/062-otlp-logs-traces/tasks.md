@@ -67,7 +67,7 @@ tests first and confirm they fail before implementing.
 
 ## Phase 5: Polish
 
-- [X] T024 [P] Add a telemetry redaction pointer to `src/Clutch.API/Infrastructure/Telemetry/` in `docs/code-map.md`
+- [X] T024 [P] Add a telemetry redaction pointer to `src/Clutch.API/Infrastructure/Telemetry/` in `.specify/docs/code-index.md`
 
 ---
 

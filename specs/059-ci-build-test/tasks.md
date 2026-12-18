@@ -58,7 +58,7 @@ No Setup or Foundational phase: the workflow file is created in US1 and nothing 
 
 ## Phase 4: Completion Gates
 
-- [X] T013 [P] Add the workflow and summary script to `docs/code-map.md`
+- [X] T013 [P] Add the workflow and summary script to `.specify/docs/code-index.md`
 - [ ] T014 Green run per quickstart.md §2; record run ID, one-run-per-commit check, cleanup and zero artifacts in `specs/059-ci-build-test/validation.md` (FR-001, SC-001, SC-003)
 - [ ] T015 Failure runs per quickstart.md §3 on a throwaway branch; record results in `specs/059-ci-build-test/validation.md` (FR-004, FR-008, FR-010, SC-002, SC-004, SC-005)
 - [X] T016 Review the diff for scope: no deploy, release, caching or test change (ARC-001)

@@ -245,4 +245,4 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - The full relearn is not resumed after a restart (FR-049) because it is a user action: the user can press the button again. Its progress reaches open pages the same way automatic allocations do (`useCategorisationEvents.ts`).
 - The completion message follows the style guide's notification rules (`clutch-ui-style`).
 - A retained step 3 allocation (074 FR-036, kept at 0.70 or more) shows its current probability, which may be below the apply threshold.
-- Ownership, error format, validation, audit storage and telemetry follow the settled implementations in `docs/code-map.md`.
+- Ownership, error format, validation, audit storage and telemetry follow the settled implementations in `.specify/docs/code-index.md`.

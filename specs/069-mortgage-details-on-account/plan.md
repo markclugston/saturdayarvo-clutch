@@ -8,7 +8,7 @@ Mortgage details move from the `Mortgages` table onto `Accounts` (nullable colum
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 
@@ -98,7 +98,7 @@ src/clutch-web/src/
 ├── features/accounts/AccountDetails.tsx               # places the group
 └── e2e/mortgages.spec.ts, e2e/style-guide.spec.ts (+ snapshots)
 
-docs/code-map.md                                       # mortgage pointers (NameKey row, account delete)
+.specify/docs/code-index.md                                       # mortgage pointers (NameKey row, account delete)
 ```
 
 **Structure Decision**: Existing layout, following sibling files. The group's components stay in `features/mortgages/` and are placed by `features/accounts/AccountDetails.tsx`.

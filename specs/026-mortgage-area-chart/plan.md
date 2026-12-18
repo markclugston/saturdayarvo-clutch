@@ -8,7 +8,7 @@ Redraw the Mortgage Burndown (`BurnDownChart.tsx`) as an area chart: each series
 
 ## Technical Context
 
-**Baseline**: Existing stack and decisions (`docs/code-map.md`). The chart is hand-built SVG in `BurnDownChart.tsx`; no chart library.
+**Baseline**: Existing stack and decisions (`.specify/docs/code-index.md`). The chart is hand-built SVG in `BurnDownChart.tsx`; no chart library.
 
 **Feature-specific changes**:
 - Tokens (code first, `index.css`, both themes): `--chart-schedule-start`, `--chart-schedule-end`, `--chart-actual-start`, `--chart-actual-end`, exposed as `--color-chart-schedule-start` … and added to `TOKEN_COLOURS` in `eslint-rules/clutch-style.js` (+ rule test). Values: [research.md](research.md) R1.

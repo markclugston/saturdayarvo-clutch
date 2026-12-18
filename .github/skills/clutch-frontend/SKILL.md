@@ -13,7 +13,7 @@ For visual design (tokens, layout, forms, themes, UI checklist) also load `clutc
 ## Source of truth
 
 The code defines the frontend conventions. Read it rather than restating it here; locations are
-in `docs/code-map.md`.
+in `.specify/docs/code-index.md`.
 
 | Concern | Authoritative implementation | Enforced by |
 |---|---|---|
@@ -64,7 +64,7 @@ assuming names. Add quiet reporter flags (`--reporter=dot` for Vitest, `--report
 | End of each phase | `node scripts/affected-tests.mjs` (from the repository root) to see the plan; run its typecheck, lint and unit steps |
 | Completion, and before every commit | `node scripts/affected-tests.mjs --run`, once, after the last change |
 
-- The selector (ENG-001, `docs/code-map.md`) decides which browser specs, style-guide tests and
+- The selector (ENG-001, `.specify/docs/code-index.md`) decides which browser specs, style-guide tests and
   configs a change needs: it follows the import graph from every changed file to the screens that
   use it and reads `scripts/affected-tests.json` for the specs covering each screen. Don't pick
   specs by hand, and never drop one it plans. Add specs it cannot see (below), never fewer.

@@ -10,7 +10,7 @@
 
 <!--
   Clutch override. Be concise: one line per requirement or scenario, no repetition across
-  sections. Behaviour already implemented in the code is settled (see docs/code-map.md):
+  sections. Behaviour already implemented in the code is settled (see .specify/docs/code-index.md):
   record it as an assumption, never as NEEDS CLARIFICATION.
 -->
 
@@ -121,7 +121,7 @@ None apply. Applicable: DOT-001 (build and pass tests), ENG-001 (agent-executabl
 ## Assumptions
 
 - The repository is hosted on GitHub (`origin`), and the run uses GitHub-hosted runners, which provide the container support the provider-backed tests already use (`tests/Clutch.API.Tests/Integration/Accounts/SqlServerFixture.cs`).
-- Test suites and their commands are the existing ones (`saturdayarvo-clutch.slnx`, `src/clutch-web/package.json` scripts, the Playwright configs in `docs/code-map.md`); no test is added, changed or skipped.
+- Test suites and their commands are the existing ones (`saturdayarvo-clutch.slnx`, `src/clutch-web/package.json` scripts, the Playwright configs in `.specify/docs/code-index.md`); no test is added, changed or skipped.
 - The real-API browser integration tests start their own test API as they do locally (`src/clutch-web/e2e/start-test-api.mjs`).
 - Trigger: every push to any branch (see Clarifications); pull requests show the push run's result.
 - "Built artifacts" means everything the run produced or downloaded in its workspace (FR-006). The test results view on GitHub (FR-009) is not a built artifact: it is how the user sees what ran, so it is kept, and the result files it is made from are deleted afterwards.

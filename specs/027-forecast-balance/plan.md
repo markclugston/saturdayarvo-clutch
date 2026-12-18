@@ -8,7 +8,7 @@ A pure function projects the last Actual Balance forward by the median recent pe
 
 ## Technical Context
 
-**Baseline**: Existing stack and decisions (`docs/code-map.md`). The chart is hand-built SVG in `BurnDownChart.tsx`.
+**Baseline**: Existing stack and decisions (`.specify/docs/code-index.md`). The chart is hand-built SVG in `BurnDownChart.tsx`.
 
 **Feature-specific changes**:
 - New `forecastBalances.ts` ([data-model.md](data-model.md), research.md R1–R3).
@@ -115,7 +115,7 @@ src/clutch-web/eslint-rules/clutch-style.test.js
 src/clutch-web/e2e/style-guide.spec.ts                                     # forecast fixture, states, contrast tests, scroll test, screenshots
 src/clutch-web/e2e/mortgages.spec.ts                                       # linked-account journey: new column
 .claude/skills/clutch-ui-style/references/forms-components.md              # §5 forecast series (+ .github mirror via sync script)
-docs/code-map.md                                                           # pointer to forecastBalances.ts
+.specify/docs/code-index.md                                                           # pointer to forecastBalances.ts
 ```
 
 **Structure Decision**: Existing layout; pure helper beside the hook, following `chartGeometry.ts`.

@@ -10,7 +10,7 @@
 
 <!--
   Clutch override. Be concise: one line per requirement or scenario, no repetition across
-  sections. Behaviour already implemented in the code is settled (see docs/code-map.md):
+  sections. Behaviour already implemented in the code is settled (see .specify/docs/code-index.md):
   record it as an assumption, never as NEEDS CLARIFICATION.
 -->
 
@@ -85,7 +85,7 @@ Input handling: the unique-name rule applied to user-entered names changes only 
 
 ## Assumptions
 
-- The rule itself is settled (`NameKey.cs`, `nameKey.ts`, `docs/code-map.md`): two names clash exactly when they differ only by letter case, one character at a time, never one character becoming several; this feature only pins it.
+- The rule itself is settled (`NameKey.cs`, `nameKey.ts`, `.specify/docs/code-index.md`): two names clash exactly when they differ only by letter case, one character at a time, never one character becoming several; this feature only pins it.
 - Stored keys were produced by the API on Windows, whose casing does not know Unicode 16 capitals; that is the reference behaviour (FR-004).
 - Unicode never makes two existing characters a new case pair (its case-pair stability policy), so only characters assigned in Unicode 16 or later can change behaviour between hosts.
 - The browser's own `toUpperCase` may also learn new case pairs in future browser versions; FR-003 covers the browser too.

@@ -8,7 +8,7 @@ Add the 90 date formats of FR-001 and work out the date format in the browser fr
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 - `ImportMapping.NumberFormat` removed; mapping JSON no longer carries `numberFormat` (`contracts/import-mapping.md`). Old JSON with it still parses (unknown names are ignored by `ImportMappingValidator.ReadProperties`).

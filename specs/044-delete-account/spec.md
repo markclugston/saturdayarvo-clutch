@@ -93,7 +93,7 @@ A mortgage linked to the deleted account stays, with its account link cleared.
 
 ## Assumptions
 
-- Ownership, authentication, request protection, error format, audit storage, telemetry and data fetching follow the existing behaviour (see `docs/code-map.md`).
+- Ownership, authentication, request protection, error format, audit storage, telemetry and data fetching follow the existing behaviour (see `.specify/docs/code-index.md`).
 - The confirmation is the existing shared delete confirmation.
 - Deletion is permanent: no archive or restore.
 - Deleting available balances and import reviews is implied by deleting the account, as they have no meaning without it.

@@ -13,7 +13,7 @@ tests first and confirm they fail before implementing.
 ## Format: `- [ ] T### [P?] [US#?] Description with exact file path`
 
 - **[P]**: parallel-safe (different files, no dependency). **[US#]**: user story label.
-- Paths and patterns follow the nearest existing sibling (`docs/code-map.md`): the dialog follows
+- Paths and patterns follow the nearest existing sibling (`.specify/docs/code-index.md`): the dialog follows
   `DeleteMortgageDialog.tsx`; a trigger that owns its dialog state follows `DeleteMortgageControl.tsx`.
 - Abbreviations: `WEB` = `src/clutch-web`, `MTG` = `src/clutch-web/src/features/mortgages`.
 - UI text and accessible names come from `contracts/interest-rate-modal-ui.md`; validation messages

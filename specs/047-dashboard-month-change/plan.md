@@ -8,7 +8,7 @@ Add a month-change badge to the Latest Month and Prior Month boxes on the Cash a
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 

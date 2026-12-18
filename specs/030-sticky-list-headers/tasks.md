@@ -85,7 +85,7 @@ tests first and confirm they fail before implementing.
 
 - [X] T016 [P] [US2] Component tests: markup per contract "Markup", `tfoot` unchanged (FR-004, FR-005, FR-007) in `src/clutch-web/src/features/assets/AssetsPage.test.tsx`
 - [X] T017 [US2] Apply contracts/pinned-list-ui.md "Markup" in `src/clutch-web/src/features/assets/AssetsPage.tsx` (FR-001, FR-004, FR-005)
-- [X] T018 [US2] Remove `src/clutch-web/src/lib/useHeldTableHeader.ts`, its test and its snapshots; update the pointer in `docs/code-map.md`
+- [X] T018 [US2] Remove `src/clutch-web/src/lib/useHeldTableHeader.ts`, its test and its snapshots; update the pointer in `.specify/docs/code-index.md`
 
 **Checkpoint**: unit tests, lint and typecheck pass.
 

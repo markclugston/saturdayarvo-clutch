@@ -129,4 +129,4 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - Badge colours, arrows, signs and the amber no-change badge match the Cash at Bank month boxes (047); amounts are formatted as elsewhere on Dashboard.
 - The icons are a bank (Total Assets), a card (Total Liabilities) and a bar chart (Net Position), from the app's existing icon set.
 - The Cash at Bank cards and their charts are unchanged apart from giving up height (FR-016).
-- Existing sign-in, ownership, error format and data fetching behaviour apply unchanged (`docs/code-map.md`).
+- Existing sign-in, ownership, error format and data fetching behaviour apply unchanged (`.specify/docs/code-index.md`).

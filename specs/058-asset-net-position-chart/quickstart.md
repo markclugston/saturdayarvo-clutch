@@ -1,6 +1,6 @@
 # Quickstart: Validate Asset Net Position Chart
 
-Commands from `src/clutch-web/package.json` and the solution at the repository root. Integration tests need Docker (SQL Server fixture, `docs/code-map.md`).
+Commands from `src/clutch-web/package.json` and the solution at the repository root. Integration tests need Docker (SQL Server fixture, `.specify/docs/code-index.md`).
 
 ## Server
 

@@ -8,7 +8,7 @@ The server and the browser stop asking their platform how to raise a letter. Bot
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**:
 
@@ -62,7 +62,7 @@ src/clutch-web/src/lib/nameKey.test.ts        # table constraints, every-code-po
 src/Clutch.API/Clutch.API.csproj              # embed the table
 src/Clutch.API/Domain/Shared/NameKey.cs       # table lookup
 tests/Clutch.API.Tests/Unit/Shared/NameKeyTests.cs  # table constraints, every-code-point check
-docs/code-map.md                              # add the table to the name-key row
+.specify/docs/code-index.md                              # add the table to the name-key row
 ```
 
 **Structure Decision**: Existing layout. One deviation: the API build embeds a file from `src/clutch-web`, following the test project's existing link to the shared samples, so the rule has one copy.

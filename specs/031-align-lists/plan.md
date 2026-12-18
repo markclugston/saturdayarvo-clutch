@@ -10,7 +10,7 @@ Assets list unchanged, then rebuild the five lists in scope on them (UI shapes:
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: new primitives in `src/clutch-web/src/components/ui/`; the
 `clutch/numeric-align` lint rule covers their cells; no packages, API or schema changes.
@@ -67,7 +67,7 @@ src/clutch-web/src/features/mortgages/  AmortizationSchedule.tsx, actualBalances
 src/clutch-web/eslint-rules/            clutch-numeric-align.js and its test
 src/clutch-web/e2e/                     style-guide, accounts-transaction-delete, assets, mortgages specs
 .claude/skills/clutch-ui-style/         SKILL.md, references/lists.md (synced to .github/)
-docs/code-map.md
+.specify/docs/code-index.md
 ```
 
 **Structure Decision**: Existing layout, following sibling files.

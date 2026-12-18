@@ -13,7 +13,7 @@ tests first and confirm they fail before implementing.
 ## Format: `- [ ] T### [P?] [US#?] Description with exact file path`
 
 - **[P]**: parallel-safe (different files, no dependency). **[US#]**: user story label.
-- Paths are relative to `src/clutch-web/` and follow the nearest existing sibling file (`docs/code-map.md`).
+- Paths are relative to `src/clutch-web/` and follow the nearest existing sibling file (`.specify/docs/code-index.md`).
 - `M` = the `src/features/mortgages/` folder.
 
 No Setup phase: no new package, config, endpoint or schema (plan.md).

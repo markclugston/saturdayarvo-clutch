@@ -8,7 +8,7 @@ Add a Properties tab third in the Dashboard tab strip that shows the existing as
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`). Endpoint shape, auth, owner scoping, `asOf` rule, error format, logging and metrics follow `DashboardEndpoints.cs` and `Application/Dashboard/` (spec Assumptions).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`). Endpoint shape, auth, owner scoping, `asOf` rule, error format, logging and metrics follow `DashboardEndpoints.cs` and `Application/Dashboard/` (spec Assumptions).
 
 **Feature-specific changes**:
 - New endpoint `GET /api/dashboard/properties` (contracts/properties-api.md); Cash at Bank response narrowed (contracts/cash-at-bank-api.md).
@@ -105,7 +105,7 @@ src/clutch-web/
     ├── balance-sheet.spec.ts, navigation.spec.ts, style-guide.spec.ts  # mocks: narrowed cash response, + properties route, Properties tab states
     └── dashboard-fit.spec.ts                        # NEW: FR-011 and FR-012 no-scroll checks (mocked API)
 
-docs/code-map.md                                     # Net Position card row → Properties tab and endpoint
+.specify/docs/code-index.md                                     # Net Position card row → Properties tab and endpoint
 ```
 
 Kept unchanged (Balance Sheet uses them): `Domain/Dashboard/NetPosition.cs`, `MonthEndSeries.cs`, `MonthEndData.cs`, `AsOfDate.cs`, `NetPositionSchema`/`NetPosition` type, `netPositionChange.ts`, `ChangeBadge.tsx`. `NetPositionTests.cs` stays (Balance Sheet path).

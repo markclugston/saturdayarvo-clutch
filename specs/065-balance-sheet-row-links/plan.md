@@ -8,7 +8,7 @@ Each Balance Sheet line already knows its asset or account inside the domain (`B
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: An additive `id` field on each `GET /api/balance-sheet` line ([contracts/balance-sheet-api.md](contracts/balance-sheet-api.md)); clickable Balance Sheet rows and open callbacks ([contracts/balance-sheet-ui.md](contracts/balance-sheet-ui.md)). No new endpoint, package or schema change.
 

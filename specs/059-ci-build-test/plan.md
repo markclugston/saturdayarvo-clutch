@@ -8,7 +8,7 @@ A GitHub Actions workflow runs on every branch push: it builds the .NET solution
 
 ## Technical Context
 
-**Baseline**: Existing stack and test commands (`docs/code-map.md`; `src/clutch-web/package.json`, the three Playwright configs, `tests/Clutch.API.Tests`). No test, config or application code changes.
+**Baseline**: Existing stack and test commands (`.specify/docs/code-index.md`; `src/clutch-web/package.json`, the three Playwright configs, `tests/Clutch.API.Tests`). No test, config or application code changes.
 
 **Feature-specific changes**:
 
@@ -69,7 +69,7 @@ No `data-model.md`: no entities or schema.
 scripts/ci/test-summary.mjs              # new: result files → summary Markdown (contract)
 scripts/ci/test-summary.test.mjs         # new: node:test tests
 scripts/ci/fixtures/                     # new: sample TRX and JUnit files (pass, fail, skip, malformed)
-docs/code-map.md                         # pointer to the workflow and summary script
+.specify/docs/code-index.md                         # pointer to the workflow and summary script
 ```
 
 **Structure Decision**: Repository scripts live in `scripts/`; CI helpers go in `scripts/ci/` beside them. `.github/workflows/` is new and is not touched by `scripts/sync-agent-config.ps1`, which copies only skills, rules and instructions.

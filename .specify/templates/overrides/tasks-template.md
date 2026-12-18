@@ -15,7 +15,7 @@ tests first and confirm they fail before implementing.
 - **[P]**: parallel-safe (different files, no dependency). **[US#]**: user story label.
 - One line per task, at most about 200 characters. State the file and the outcome. Do not
   restate spec or plan text; reference it (e.g. `per data-model.md ImportReview`, `FR-004`).
-- Paths and patterns follow the nearest existing sibling file (`docs/code-map.md`).
+- Paths and patterns follow the nearest existing sibling file (`.specify/docs/code-index.md`).
 - Cite every FR, and every success criterion needing buildable work, by ID in at least one task.
 - Each gate task cites every PENDING Constitution Check ID it closes.
 

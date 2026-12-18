@@ -32,4 +32,4 @@
 ## Notes
 
 - Field keys (`description`, `valuations[1].value`) and HTTP 400 appear because they are the observable contract that SEC-004 requires, not implementation choices.
-- File paths appear only in Assumptions, citing settled behaviour as `docs/code-map.md` directs.
+- File paths appear only in Assumptions, citing settled behaviour as `.specify/docs/code-index.md` directs.

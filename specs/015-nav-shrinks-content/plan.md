@@ -8,7 +8,7 @@ At viewport widths of 768 CSS px and above, the expanded side navigation widens 
 
 ## Technical Context
 
-**Baseline**: Existing stack and settled decisions (see `docs/code-map.md`). Do not restate.
+**Baseline**: Existing stack and settled decisions (see `.specify/docs/code-index.md`). Do not restate.
 
 **Feature-specific changes**: None beyond baseline. Frontend-only; no packages, endpoints, schema or audit changes.
 

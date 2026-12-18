@@ -8,7 +8,7 @@ Add whole-number entry to the existing `FormattedNumberField` (a `formatWholeNum
 
 ## Technical Context
 
-**Baseline**: See `docs/code-map.md`. Server validation, storage, auth and audit are settled and unchanged.
+**Baseline**: See `.specify/docs/code-index.md`. Server validation, storage, auth and audit are settled and unchanged.
 
 **Feature-specific changes**:
 
@@ -21,7 +21,7 @@ Add whole-number entry to the existing `FormattedNumberField` (a `formatWholeNum
 - `NavigationPreferenceEndpoints.cs`, `LoanPayoffTimelinePreferenceEndpoints.cs` (FR-012): reading an undecodable name or string throws `InvalidOperationException`, not `JsonException`. Catch both around parsing only, with the body read moved outside the `try` so a fault in reading the request is not reported as invalid input. Responses and metrics are the existing ones. Shapes in [contracts/ui.md](contracts/ui.md#preference-save-errors).
 - `AvailableBalanceEndpoints.cs` (FR-014): reading `balanceDate` treats undecodable text as no date, so the unchanged validator reports it. Nothing else changes.
 - `LoanPayoffTimelinePreferenceEndpoints.cs` (FR-015): the body reader returns an `errors` entry for each failing field, added to the existing `400`. Undecodable text in one value fails that field; an unreadable body (including an undecodable name) fails all three. The client already ignores a failed save, so no UI change. Shapes in [contracts/ui.md](contracts/ui.md#view-save-field-errors).
-- Guidance: constitution 1.10.0 already holds the rule. Update `clutch-ui-style/references/forms-components.md` §4, `clutch-frontend/SKILL.md` (table row and test rule), `docs/code-map.md` row, `assumptions.md`, then `scripts/sync-agent-config.ps1 -From claude`.
+- Guidance: constitution 1.10.0 already holds the rule. Update `clutch-ui-style/references/forms-components.md` §4, `clutch-frontend/SKILL.md` (table row and test rule), `.specify/docs/code-index.md` row, `assumptions.md`, then `scripts/sync-agent-config.ps1 -From claude`.
 
 **Performance Goals**: Constitution defaults.
 
@@ -87,7 +87,7 @@ src/clutch-web/e2e/
 └── style-guide.spec.ts                 # import-limits states, field-error state
 .claude/skills/clutch-ui-style/references/forms-components.md
 .claude/skills/clutch-frontend/SKILL.md
-docs/code-map.md
+.specify/docs/code-index.md
 assumptions.md
 .github/ (synced copies)
 ```

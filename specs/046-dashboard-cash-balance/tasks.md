@@ -53,7 +53,7 @@ tests first and confirm they fail before implementing.
 
 - [X] T010 Real-API journey: retitled delta card, line card values against seeded totals, hover and scroll, in `src/clutch-web/e2e/dashboard.spec.ts` (WEB-001, SC-001, SC-002, SC-003)
 - [X] T011 Line card chart, hover, empty and large-amount states in both themes with axe checks in `src/clutch-web/e2e/style-guide.spec.ts` (WEB-001, SC-002)
-- [X] T012 Add `chartAxis.ts` and `CashAtBankBalanceChart.tsx` to the Dashboard pointers in `docs/code-map.md`
+- [X] T012 Add `chartAxis.ts` and `CashAtBankBalanceChart.tsx` to the Dashboard pointers in `.specify/docs/code-index.md`
 - [X] T013 Independent security review of the full diff; record in `specs/046-dashboard-cash-balance/validation.md` (SEC-003, `clutch-security-review`)
 - [X] T014 Validate every UI compliance checklist item in both themes; record in `specs/046-dashboard-cash-balance/validation.md` (WEB-001, `clutch-ui-style`)
 - [X] T015 Run `quickstart.md` and frontend quality gates; record in `specs/046-dashboard-cash-balance/validation.md` (ENG-001, Perf & Observability)
@@ -93,7 +93,7 @@ MVP = User Story 1. Deliver stories incrementally; each must pass its own tests 
 - [X] T021 CRITICAL: Run the real-API journeys (`playwright.integration.config.ts`, port 7180 free) and the style-guide states of the other screens whose route from the landing page changed, fix failures, and record them with a per-item UI checklist result in `specs/046-dashboard-cash-balance/validation.md`, completing T020 per Constitution ENG-001, WEB-001 (partial)
 - [X] T022 Mark the superseded "page after sign-in stays Accounts" rule in `specs/045-dashboard-cash-delta/contracts/dashboard-ui.md`, which `specs/046-dashboard-cash-balance/contracts/dashboard-ui.md` still cites as unchanged, and add the FR-009 to FR-011 behaviour to the 046 contract and `quickstart.md` per FR-009, FR-010, FR-011 (contradicts)
 - [X] T023 Confirm with the user that Back from an Assets page may return to Dashboard (`openAssets` and the popstate handler in `src/clutch-web/src/App.tsx`); record it in the spec with a Dashboard to Assets to Back test, or restore the earlier behaviour per FR-010 (unrequested)
-- [X] T024 Add `usePlotHeight.ts` to the Dashboard pointers in `docs/code-map.md` per plan: FR-011 sizing (partial)
+- [X] T024 Add `usePlotHeight.ts` to the Dashboard pointers in `.specify/docs/code-index.md` per plan: FR-011 sizing (partial)
 - [X] T025 Update the Constitution Check statuses still marked Pending in `specs/046-dashboard-cash-balance/plan.md` from the recorded evidence, after T021 per plan: Constitution Check (partial)
 
 ---

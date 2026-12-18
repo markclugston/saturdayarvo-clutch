@@ -52,7 +52,7 @@ pick a side.
 ## Use by phase
 
 - **Plan:** list the applicable sections (by §) and name the compliance checklist as a Constitution Check gate; do not copy it.
-- **Implement:** build from the primitives (`docs/code-map.md`); open the nearest sibling and follow its pattern (for a list, the reference in §12). Do not restyle primitives with ad-hoc classes.
+- **Implement:** build from the primitives (`.specify/docs/code-index.md`); open the nearest sibling and follow its pattern (for a list, the reference in §12). Do not restyle primitives with ad-hoc classes.
 - **Review / completion:** run lint and the style-guide browser tests, then review the checklist items marked *Review*. A deviation without explicit justification in the plan is rejected; a list deviation also needs the user's explicit approval (§12).
 
 ## Review failures (reject on sight)

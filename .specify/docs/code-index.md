@@ -1,4 +1,4 @@
-# Clutch Code Map
+# Clutch Code Index
 
 The source code is the only source of truth. This file holds no facts, only where to look, so
 it doesn't need updating when code changes. If a pointer is missing, or the file no longer

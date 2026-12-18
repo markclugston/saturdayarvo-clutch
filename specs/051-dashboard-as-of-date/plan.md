@@ -8,7 +8,7 @@ Retitle the two Cash at Bank cards without "(End of Month)" and give all three D
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: `CardDescription` primitive in `components/ui/card.tsx`; `asOfText(month)` beside `monthText` in `features/dashboard/monthText.ts`; Dashboard titles and subtitles. No server, API or schema change.
 
@@ -55,7 +55,7 @@ src/clutch-web/src/features/dashboard/NetPositionCard.tsx
 src/clutch-web/src/features/dashboard/NetPositionCard.test.tsx
 src/clutch-web/e2e/dashboard.spec.ts
 src/clutch-web/e2e/style-guide.spec.ts
-docs/code-map.md                                       # CardDescription, asOfText
+.specify/docs/code-index.md                                       # CardDescription, asOfText
 ```
 
 **Structure Decision**: Existing layout, following sibling files.

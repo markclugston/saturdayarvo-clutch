@@ -35,4 +35,4 @@
 - Revised by the user: no full option list; detect the format and ask only when ambiguous, offering only fitting formats. Re-validated: all items pass.
 - Extended by the user: number format (decimal and thousands separators) is detected the same way. Re-validated: all items pass.
 - Added rule: when every fitting format reads the values the same, the default is used without asking (assumption to confirm).
-- Assumptions cite settled code files per `docs/code-map.md`; the 2000–2099 two-digit-year window is an assumption to confirm.
+- Assumptions cite settled code files per `.specify/docs/code-index.md`; the 2000–2099 two-digit-year window is an assumption to confirm.

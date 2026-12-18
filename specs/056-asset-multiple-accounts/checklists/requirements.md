@@ -32,4 +32,4 @@
 ## Notes
 
 - Carry-over of existing rules resolved 2026-12-06 (option A): recorded in Clarifications, Edge Cases and FR-013.
-- File paths in Assumptions cite settled behaviour, as `docs/code-map.md` requires; they are not implementation choices.
+- File paths in Assumptions cite settled behaviour, as `.specify/docs/code-index.md` requires; they are not implementation choices.

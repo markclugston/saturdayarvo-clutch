@@ -82,7 +82,7 @@ The pure derivation every section reads, and the spec's sample asset.
 
 - [X] T018 Rewrite the asset card browser tests per quickstart.md "Expected" (spec figures, badge, narrow viewport stacking, info tooltip by keyboard, page text has no "Outlay") in `e2e/dashboard.spec.ts` (WEB-001, FR-001–FR-012, FR-015, SC-002, SC-004)
 - [X] T019 Update the asset card and open popup states (both themes, focus, axe) and replace "Outlay" in `e2e/style-guide.spec.ts`; `pinnedLists` unchanged per plan.md (WEB-001, FR-011, SC-005)
-- [X] T020 Point the asset card entry at `AssetCard.tsx` and `assetCardFigures.ts` in `docs/code-map.md` (ARC-001)
+- [X] T020 Point the asset card entry at `AssetCard.tsx` and `assetCardFigures.ts` in `.specify/docs/code-index.md` (ARC-001)
 - [X] T021 Review the diff stays within FR-001–FR-015, derivation stays in `assetCardFigures.ts`, no server change (ARC-001)
 - [X] T022 Independent security review of the full diff: amounts only displayed, nothing logged or sent (SEC-003, `clutch-security-review`)
 - [X] T023 Validate every UI compliance checklist item and the screenshot layout in both themes and narrow screens; record each in `specs/061-asset-card-redesign/validation.md` (WEB-001, SC-003, SC-005, `clutch-ui-style`)

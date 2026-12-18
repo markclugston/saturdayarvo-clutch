@@ -57,7 +57,7 @@ Paths without a prefix are under `src/clutch-web/src/`.
 
 ## Phase 8: Completion Gates
 
-- [X] T018 Point `.claude/skills/clutch-ui-style/references/lists.md`, `SKILL.md` and `docs/code-map.md` at the primitives; record differences from plan.md; run the sync script (FR-014, SC-001)
+- [X] T018 Point `.claude/skills/clutch-ui-style/references/lists.md`, `SKILL.md` and `.specify/docs/code-index.md` at the primitives; record differences from plan.md; run the sync script (FR-014, SC-001)
 - [ ] T019 Browser tests in `src/clutch-web/e2e/style-guide.spec.ts`: new lists in `pinnedLists` and states, schedule row pitch, both themes (SC-002, SC-004, WEB-001)
 - [ ] T020 Update affected journeys in `src/clutch-web/e2e/accounts-transaction-delete.spec.ts`, `assets.spec.ts`, `mortgages.spec.ts` and `accounts-import.spec.ts` (WEB-001)
 - [ ] T021 Independent security review of the full diff and `npm audit --omit=dev` (SEC-001, SEC-003, `clutch-security-review`)

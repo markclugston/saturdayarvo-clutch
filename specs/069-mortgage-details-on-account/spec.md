@@ -126,7 +126,7 @@ The mortgage data already saved (values and interest rate changes) moves onto th
 
 - Field validation, the Interest Rates dialog, the disbursal date lock and Current Interest Rate behave as in `src/clutch-web/src/features/mortgages/LoanDetailsForm.tsx` and `src/Clutch.API/Domain/Mortgages/MortgageValidator.cs`.
 - Concurrent edits use the version check in `src/Clutch.API/Application/Mortgages/MortgageService.cs` (settled default).
-- Ownership, error format and audit storage follow the existing code (settled decisions in `docs/code-map.md`).
+- Ownership, error format and audit storage follow the existing code (settled decisions in `.specify/docs/code-index.md`).
 - The Mortgage Details group keeps its "Details" heading style from the screenshot; the saved Burndown/Schedule view preference stays one setting for all cards.
 - "Account name" is the account's description, the only name an account has.
 - "Your current screen" is the user's primary display, 1920 × 1080 at 100% scaling, read from the machine on 2026-12-11.

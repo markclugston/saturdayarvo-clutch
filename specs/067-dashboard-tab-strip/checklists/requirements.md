@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Assumptions cite settled code (`App.tsx`, `MortgageTabs.tsx`, style-guide tab-strip rule) per `docs/code-map.md`; these are pointers, not design choices.
+- Assumptions cite settled code (`App.tsx`, `MortgageTabs.tsx`, style-guide tab-strip rule) per `.specify/docs/code-index.md`; these are pointers, not design choices.
 - No artefacts were supplied with the description, so there is no References section.

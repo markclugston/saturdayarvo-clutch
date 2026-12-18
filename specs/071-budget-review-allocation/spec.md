@@ -203,8 +203,8 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 
 - Transactions have no category today (`src/Clutch.API/Domain/Transactions/Transaction.cs`), despite the description's mention of categorising at import: every existing transaction starts Unallocated, and this feature introduces the allocation.
 - Categories are the existing per-user category tree (`src/Clutch.API/Domain/Categories/CategoryNode.cs`); categories are created, renamed and deleted on the existing Categories page, not here.
-- Ownership, sign-in, error format (ProblemDetails), validation, audit storage and telemetry follow the settled implementations listed in `docs/code-map.md`.
-- Concurrent reallocation of the same transaction: last change wins; no edit leases (code-map default). The version check pattern applies if plan finds it needed.
+- Ownership, sign-in, error format (ProblemDetails), validation, audit storage and telemetry follow the settled implementations listed in `.specify/docs/code-index.md`.
+- Concurrent reallocation of the same transaction: last change wins; no edit leases (code-index default). The version check pattern applies if plan finds it needed.
 - The transaction list follows the list standard (`clutch-ui-style` §12, reference `AssetsPage.tsx`) and cards follow the card standard; mockups illustrate content, not styling, which comes from the style guide.
 - The mockup's Categories list with totals in the left navigation is illustrative only: the category overview sits inside the Budget Review page, and the left navigation gains only the Budget button (FR-000).
 - Mockup elements the description does not ask for are not specified: merchant logos, the Edit Category and "…" buttons, search, filter and sort controls, Recent Categories in the picker, the category description text and icons. The picker must offer every category, subcategory and Unallocated; how is a plan decision.

@@ -120,7 +120,7 @@ None
 
 ## Assumptions
 
-- Ownership, sign-in, error format (ProblemDetails), validation, audit storage and telemetry follow the settled implementations listed in `docs/code-map.md`.
+- Ownership, sign-in, error format (ProblemDetails), validation, audit storage and telemetry follow the settled implementations listed in `.specify/docs/code-index.md`.
 - Amounts keep the existing grouping and decimal display (`src/clutch-web/src/lib/formatCurrencyAmount.ts`), with $ in place of the currency's symbol.
 - Stored amounts are taken as dollars as they stand; users with data in other currencies accept that it is now shown in $.
 - Budget Review (071) already assumes a single currency and does not depend on this feature.

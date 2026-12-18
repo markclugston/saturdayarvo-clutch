@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Passed on the first iteration. File paths appear only in Assumptions, citing settled behaviour as `docs/code-map.md` requires.
+- Passed on the first iteration. File paths appear only in Assumptions, citing settled behaviour as `.specify/docs/code-index.md` requires.
 - No artefacts were supplied with the description, so there is no References section.

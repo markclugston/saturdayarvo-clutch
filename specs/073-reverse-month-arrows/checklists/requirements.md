@@ -33,4 +33,4 @@
 
 - Revalidated after adding User Story 3 (breadcrumb placed like the Accounts screen description, FR-006, FR-007, SC-005): all items still pass.
 - Revalidated after adding User Story 2 (heading always "Budget", FR-005, SC-004): all items still pass.
-- All items pass on first validation. The source file path in Assumptions cites the settled behaviour, as `docs/code-map.md` requires; it is not a design choice.
+- All items pass on first validation. The source file path in Assumptions cites the settled behaviour, as `.specify/docs/code-index.md` requires; it is not a design choice.

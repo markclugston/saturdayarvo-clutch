@@ -8,7 +8,7 @@ The period balance read also returns each period's payment total: the sum of the
 
 ## Technical Context
 
-**Baseline**: Existing stack and decisions (`docs/code-map.md`). Ownership, validation, error format, logging and metrics of the read stay as in `PeriodBalanceService.cs`.
+**Baseline**: Existing stack and decisions (`.specify/docs/code-index.md`). Ownership, validation, error format, logging and metrics of the read stay as in `PeriodBalanceService.cs`.
 
 **Feature-specific changes**:
 - `GET /api/mortgages/period-balances` response gains `payments` ([contracts/period-balances-api.md](contracts/period-balances-api.md)). No new endpoint, query parameter or validation rule.
@@ -18,7 +18,7 @@ The period balance read also returns each period's payment total: the sum of the
 - `forecastBalances.ts`: new inputs and algorithm ([data-model.md](data-model.md)).
 - `actualBalances.ts`: `useActualBalances` takes `rateChanges` and passes payments and rates to `forecastBalances`. `LoanPayoffTimeline` passes `calculation?.rateChanges` to `BurnDownChart` (new prop). `AmortizationSchedule` (new prop) takes the form's rate changes from `rateChangeInputs` in `loanDraft.ts`, which does not need a valid Opening Balance (027 FR-007a), passed up by `LoanDetailsForm` through `MortgagesPage`. The chart's balance axis covers the forecast values.
 - `schemas.ts`: `PeriodBalancesSchema.payments`. Test mocks of the read (`testSupport.tsx`, e2e fixtures) add it.
-- `docs/code-map.md`: forecast pointer reworded (median payment and interest).
+- `.specify/docs/code-index.md`: forecast pointer reworded (median payment and interest).
 
 **Performance Goals**: SC-004 (027 SC-003): forecast within 500 ms of the balances at 1,560 periods; one memoised linear pass.
 
@@ -91,7 +91,7 @@ src/clutch-web/src/features/mortgages/MortgagesPage.tsx                 # holds 
 src/clutch-web/src/features/mortgages/testSupport.tsx                   # mock payments
 src/clutch-web/src/features/mortgages/*.test.tsx                        # expected forecast values
 src/clutch-web/e2e/style-guide.spec.ts, e2e/mortgages.spec.ts            # mocked responses and expected values
-docs/code-map.md
+.specify/docs/code-index.md
 ```
 
 **Structure Decision**: Existing layout, following sibling files.

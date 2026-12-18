@@ -164,4 +164,4 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - With no accounts, the single Savings line is in AUD, the first supported currency (`src/Clutch.API/Domain/Shared/Currency.cs`); it adds $0.00 to an AUD total.
 - No Edit control follows from the amount being calculated: there is nothing for a user to enter.
 - Existing assets already have unique names and none is named "Savings" (Q3), so no existing data needs changing to meet FR-007.
-- Existing sign-in, ownership, error format and data fetching behaviour apply unchanged (`docs/code-map.md`).
+- Existing sign-in, ownership, error format and data fetching behaviour apply unchanged (`.specify/docs/code-index.md`).

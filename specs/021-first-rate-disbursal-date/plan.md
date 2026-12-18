@@ -12,7 +12,7 @@ requires an opening rate dated on the Disbursal Date, so the server contract is 
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: None beyond baseline. Changes are confined to `src/clutch-web/src/features/mortgages/`.
 

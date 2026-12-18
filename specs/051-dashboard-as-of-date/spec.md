@@ -76,4 +76,4 @@ Tick each that applies, so plan can pick requirement IDs without rereading the s
 - The card's latest month is the month already shown in its latest totals (e.g. "Nov 2026" in the Latest Month and Net Position boxes); no new data is needed from the server, and the server is unchanged.
 - "As of" is the wording in the image, used as written.
 - Card order, boxes, badges, charts and empty states are unchanged apart from the title and subtitle.
-- Existing sign-in, data fetching and error behaviour apply unchanged (`docs/code-map.md`).
+- Existing sign-in, data fetching and error behaviour apply unchanged (`.specify/docs/code-index.md`).

@@ -62,7 +62,7 @@ Web paths below are under `src/clutch-web/`. No Setup phase: no new packages, ta
 
 - [X] T020 Browser test: delete an account linked to a mortgage, cancel then confirm, account gone, mortgage unlinked, in `e2e/accounts-delete.spec.ts` (WEB-001, SC-001)
 - [X] T021 Add Account Details with Delete Account, wrapped narrow line and open dialog states, both themes, to `e2e/style-guide.spec.ts` (WEB-001)
-- [X] T022 Update the account delete pointers in `docs/code-map.md`
+- [X] T022 Update the account delete pointers in `.specify/docs/code-index.md`
 - [X] T023 Independent query review of `DeleteAsync` queries and lock order; record in `specs/044-delete-account/validation.md` (DOT-002, AUD-001, `clutch-data-access`)
 - [X] T024 Independent security review of the full diff (OWASP, dependencies, logs); record in `specs/044-delete-account/validation.md` (SEC-001, SEC-003, SEC-004, OPS-001, `clutch-security-review`)
 - [X] T025 Validate every UI compliance checklist item in both themes; record in `specs/044-delete-account/validation.md` (WEB-001, ARC-001, `clutch-ui-style`)

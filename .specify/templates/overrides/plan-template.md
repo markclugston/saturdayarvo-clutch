@@ -4,7 +4,7 @@
 
 <!--
   Clutch override. Be concise: bullets over prose, no restating the spec.
-  The code is the source of truth. Use docs/code-map.md to find the files that answer a
+  The code is the source of truth. Use .specify/docs/code-index.md to find the files that answer a
   question, and record only what this feature changes or adds.
   State each fact in one file; elsewhere cite the ID or file.
   research.md: only when NEEDS CLARIFICATION items exist; one short entry per decision.
@@ -17,7 +17,7 @@
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 Do not restate them.
 
 **Feature-specific changes**: [New packages, schema changes, new endpoints, new UI areas, or "None beyond baseline"]

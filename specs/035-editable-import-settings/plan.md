@@ -8,7 +8,7 @@ The import concept 033 calls an "import setting" is renamed "CSV file configurat
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`), as extended by `specs/033-named-import-settings`.
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`), as extended by `specs/033-named-import-settings`.
 
 **Feature-specific changes**:
 
@@ -32,7 +32,7 @@ The import concept 033 calls an "import setting" is renamed "CSV file configurat
 - A review keeps its `MappingJson` snapshot, so updating a configuration never alters a staged review (FR-014b).
 - `CsvFileConfiguration` stops being immutable; system configurations still reject change in the domain.
 - `ImportMapping`, `ImportMappingForm` and `ImportMappingValidator` name the values, not the configuration, and keep their names.
-- `docs/code-map.md` is updated to the new file names in the same change.
+- `.specify/docs/code-index.md` is updated to the new file names in the same change.
 
 **Scale/Scope**: A cross-cutting rename of one entity and its service, endpoints, UI modules and tests, plus one domain change, two changed services, one migration and one reworked page.
 
@@ -115,7 +115,7 @@ src/clutch-web/
 ├── src/features/imports/ImportSettingDetails.tsx (+ test)              # deleted
 ├── src/App.test.tsx
 └── e2e/import-settings.spec.ts → csv-file-configurations.spec.ts; fixtures.ts, style-guide.spec.ts and every spec that drives the import card
-docs/code-map.md                                                        # new file names
+.specify/docs/code-index.md                                                        # new file names
 ```
 
 **Structure Decision**: Existing layout, following sibling files.

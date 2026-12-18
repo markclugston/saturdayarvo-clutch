@@ -13,7 +13,7 @@ tests first and confirm they fail before implementing.
 ## Format: `- [ ] T### [P?] [US#?] Description with exact file path`
 
 - **[P]**: parallel-safe (different files, no dependency). **[US#]**: user story label.
-- Paths and patterns follow the nearest existing sibling (`docs/code-map.md`): API siblings are
+- Paths and patterns follow the nearest existing sibling (`.specify/docs/code-index.md`): API siblings are
   `CategoryNode*`, web siblings are `features/categories/` and `AddCategoryForm.tsx`.
 - Abbreviations: `API` = `src/Clutch.API`, `TESTS` = `tests/Clutch.API.Tests`, `WEB` = `src/clutch-web`.
 - Task IDs are stable, not sequential: T073–T076 were added after the first draft and sit where they

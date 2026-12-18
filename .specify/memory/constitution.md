@@ -1,10 +1,10 @@
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.17.1 | **Last Amended**: 2026-12-19
+**Version**: 1.17.2 | **Last Amended**: 2026-12-19
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
-Precedence for obligations: 1. Constitution 2. `clutch-*` skills and path-scoped instructions 3. Reference documentation. Guidance documents must reference implementation in code, not restate it; `docs/code-map.md` locates it.
+Precedence for obligations: 1. Constitution 2. `clutch-*` skills and path-scoped instructions 3. Reference documentation. Guidance documents must reference implementation in code, not restate it; `.specify/docs/code-index.md` locates it.
 Conflicts between code and guidance, or between guidance documents, must be raised and must not be silently waived or resolved by picking a side. Constitutional violations are CRITICAL findings.
 Each heading names the skill holding the process for that requirement. The procedure for applying this constitution is in `clutch-constitution-check`.
 
@@ -37,7 +37,7 @@ Each heading names the skill holding the process for that requirement. The proce
 - Completion requires all applicable tests and checks to pass; blocking findings prevent completion.
 - Gate results hold only for the code they ran against. Any change after the gates ran, including changes the user requests from their own testing after implementation, requires every completion gate to rerun on the final code before the work is reported complete or committed.
 - Agent-executable validation is required; manual testing is not a required gate.
-- Which checks a change needs is computed, not judged: the affected-tests selector (`docs/code-map.md`) derives the builds, lint, unit, .NET and browser tests from the changed files, through the web import graph and a coverage map. An agent may add checks to its plan, never drop one. Whole suites run in CI, not locally, unless the selector or the user asks for them.
+- Which checks a change needs is computed, not judged: the affected-tests selector (`.specify/docs/code-index.md`) derives the builds, lint, unit, .NET and browser tests from the changed files, through the web import graph and a coverage map. An agent may add checks to its plan, never drop one. Whole suites run in CI, not locally, unless the selector or the user asks for them.
 - No commit without verification: the selector's whole plan must pass on exactly the content being committed, and the pre-commit hook refuses anything else. One exception: edits made after a passing run that need only quick checks (documents, validation notes, task ticks, checked scripts) are verified by the hook running those checks itself. A blocked check (Docker down, a port in use) is not a pass. Waiving a check or bypassing the hook requires the user's explicit approval for that commit, reported with the waived check's name.
 - The coverage map must cover every browser spec, web feature and API source file. A change that adds a spec, a feature or an API area adds its map entry in the same change; CI checks the map.
 - A test that fails and then passes on retry is a defect: fix its cause (usually a missing wait for the state it checks) in the change that saw it, never ship past it.
@@ -76,20 +76,20 @@ Each heading names the skill holding the process for that requirement. The proce
 - Frontend tests and quality gates required.
 - Third-party UI code requires independent security review.
 - Visible labels, headings and button text must use Title Case.
-- Percentage (%) and currency ($) entry controls must never display characters that cannot form a valid value, and must show the formatted value when focus leaves the field. They reuse the established implementation (`docs/code-map.md`).
+- Percentage (%) and currency ($) entry controls must never display characters that cannot form a valid value, and must show the formatted value when focus leaves the field. They reuse the established implementation (`.specify/docs/code-index.md`).
 - Whole-number entry controls must never display characters that cannot form a valid value, and when focus leaves the field must show the value formatted as currency amounts are, with no currency symbol and no decimal places. They reuse the same implementation.
-- Numeric and currency entry controls must be right aligned. Enforced by the `clutch/numeric-align` lint rule and the `FloatingField` primitive (`docs/code-map.md`).
+- Numeric and currency entry controls must be right aligned. Enforced by the `clutch/numeric-align` lint rule and the `FloatingField` primitive (`.specify/docs/code-index.md`).
 - Displayed numbers, currency amounts and rates may be left aligned.
 - UI work must apply the style guide: the design system implemented in code and its enforcing lint rule and browser tests. Plans must identify the applicable style guide sections and name its compliance checklist as a Constitution Check gate. The completion review must record a result for every checklist item.
 - Style-guide rule changes are made in code first (tokens, primitives, lint rule, browser tests); guidance that references them is updated in the same change.
-- Every list must follow the style guide's list standard: the headers, line styles, scrolling, general styling, behaviour, and edit and remove controls of the Assets list, the reference implementation (`docs/code-map.md`).
+- Every list must follow the style guide's list standard: the headers, line styles, scrolling, general styling, behaviour, and edit and remove controls of the Assets list, the reference implementation (`.specify/docs/code-index.md`).
 - A list may deviate from the list standard only with the user's explicit approval of that deviation, obtained before it is built and recorded in the plan. A written justification, a differing existing list or an agent's judgment is not approval. An unapproved deviation is a CRITICAL finding.
-- Every card (group of content) must follow the style guide's card standard: the shared card primitive with its padding, the shared header with the same title font, size and placement, and the same spacing, as the reference cards (`docs/code-map.md`). Enforced in part by the `clutch/style-tokens` lint rule. A card may deviate only under the same approval rule as a list.
+- Every card (group of content) must follow the style guide's card standard: the shared card primitive with its padding, the shared header with the same title font, size and placement, and the same spacing, as the reference cards (`.specify/docs/code-index.md`). Enforced in part by the `clutch/style-tokens` lint rule. A card may deviate only under the same approval rule as a list.
 
 ## Performance & Observability · `clutch-dotnet-service`
 - User-initiated actions must provide visible feedback within 500ms or show progress.
 - OpenTelemetry metrics required.
-- Every metric carries a description, exported with it, that says in plain English what it records, what its unit and any split represent, and why it matters. Descriptions are written for a reader who does not know the code and never contain credentials, tokens, personal or financial data. Enforced by an automated test (`docs/code-map.md`).
+- Every metric carries a description, exported with it, that says in plain English what it records, what its unit and any split represent, and why it matters. Descriptions are written for a reader who does not know the code and never contain credentials, tokens, personal or financial data. Enforced by an automated test (`.specify/docs/code-index.md`).
 
 ## Workflow and Delivery Gates
 - Spec Kit is mandatory: /speckit-specify, /speckit-plan, /speckit-tasks, /speckit-implement (following this constitution), and /speckit-converge before completion.

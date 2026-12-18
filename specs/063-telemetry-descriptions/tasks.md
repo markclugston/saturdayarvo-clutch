@@ -44,7 +44,7 @@ No Setup or Foundational phase: no packages, config, schema or shared types are 
 
 - [X] T013 [P] [US1] Amend `.specify/memory/constitution.md` per research.md R3 (version, text, Sync Impact Report) and R4 (heading names `clutch-dotnet-service`) (FR-007, SC-004)
 - [X] T014 [P] [US1] Add the metric description rule line per R4 to `.claude/skills/clutch-dotnet-service/SKILL.md` (FR-007)
-- [X] T015 [P] [US1] Add a row for `MetricDescriptionTests` to `docs/code-map.md` (FR-006, FR-007)
+- [X] T015 [P] [US1] Add a row for `MetricDescriptionTests` to `.specify/docs/code-index.md` (FR-006, FR-007)
 - [X] T016 [US1] Run `.\scripts\sync-agent-config.ps1 -From claude`; if `.github/instructions/dotnet.instructions.md` does not follow, edit it to match T014 (FR-007, quickstart step 5)
 
 **Checkpoint**: quickstart steps 1–3 and 5 pass.

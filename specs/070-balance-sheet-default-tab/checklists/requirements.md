@@ -31,5 +31,5 @@
 
 ## Notes
 
-- All items pass on the first iteration. File paths appear only in Assumptions, citing settled behaviour as `docs/code-map.md` requires.
+- All items pass on the first iteration. File paths appear only in Assumptions, citing settled behaviour as `.specify/docs/code-index.md` requires.
 - FR-003 extends "default tab" to the navigation and sign-out resets; see Assumptions. Confirmed by the user on 2026-12-11.

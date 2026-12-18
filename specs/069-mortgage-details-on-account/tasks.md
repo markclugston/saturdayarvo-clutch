@@ -13,7 +13,7 @@ tests first and confirm they fail before implementing.
 ## Format: `- [ ] T### [P?] [US#?] Description with exact file path`
 
 - **[P]**: parallel-safe (different files, no dependency). **[US#]**: user story label.
-- Paths and patterns follow the nearest existing sibling file (`docs/code-map.md`).
+- Paths and patterns follow the nearest existing sibling file (`.specify/docs/code-index.md`).
 
 ## Phase 2: Foundational (blocks all stories)
 
@@ -105,7 +105,7 @@ Schema, domain and API shape shared by every story. US3 (data move) lives in the
 
 ## Phase 7: Completion Gates
 
-- [X] T044 Update mortgage pointers (NameKey row, account delete, new routes) in `docs/code-map.md`
+- [X] T044 Update mortgage pointers (NameKey row, account delete, new routes) in `.specify/docs/code-index.md`
 - [X] T045 Browser tests: group on account, save and reload, remove, two titled cards, Schedule pushes cards down (SC-002, SC-004, FR-002b) in `src/clutch-web/e2e/mortgages.spec.ts` (WEB-001)
 - [X] T046 Add the per-card Amortization Schedule list to `pinnedLists`, plus the group and empty state, and refresh snapshots in `src/clutch-web/e2e/style-guide.spec.ts` (WEB-001, `clutch-ui-style` §12)
 - [X] T047 Independent query review of save, remove, list and the migration SQL (DOT-002, `clutch-data-access`)

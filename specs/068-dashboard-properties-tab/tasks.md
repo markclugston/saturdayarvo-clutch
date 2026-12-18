@@ -89,7 +89,7 @@ The Properties endpoint and client schema feed US1; the narrowed Cash at Bank re
 - [X] T031 [P] Update mocks to the narrowed cash response plus a properties route, and reach Properties through the strip, in `src/clutch-web/e2e/navigation.spec.ts` and `src/clutch-web/e2e/balance-sheet.spec.ts` (WEB-001, FR-001, FR-007, FR-010)
 - [X] T032 [P] Move the Net Position and asset assertions in `src/clutch-web/e2e/dashboard.spec.ts`: asset cards checked on Properties, Cash at Bank shows only its two cards (WEB-001, FR-002, FR-003, SC-002)
 - [X] T033 Add Properties tab states (loading, error, empty, data, tab current) in both themes at 320 px and desktop and narrow mocks in `src/clutch-web/e2e/style-guide.spec.ts`; update snapshots (WEB-001, SC-006, `clutch-ui-style` §9)
-- [X] T034 Update the Net Position card row to the Properties tab and endpoint in `docs/code-map.md` (FR-009)
+- [X] T034 Update the Net Position card row to the Properties tab and endpoint in `.specify/docs/code-index.md` (FR-009)
 - [X] T035 Independent query review of the moved and removed reads in `PropertiesService.cs` and `CashAtBankDeltaService.cs` (DOT-002, `clutch-data-access`); record in `specs/068-dashboard-properties-tab/validation.md`
 - [X] T036 Independent OWASP review of the full diff by a separate reviewer (SEC-001, SEC-003, SEC-004, `clutch-security-review`); record in `specs/068-dashboard-properties-tab/validation.md`
 - [X] T037 Validate every UI compliance checklist item in both themes; record each result in `specs/068-dashboard-properties-tab/validation.md` (WEB-001, SC-006, `clutch-ui-style`)

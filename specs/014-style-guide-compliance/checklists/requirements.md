@@ -31,6 +31,6 @@
 
 ## Notes
 
-- File paths appear only in Assumptions, to cite settled behaviour as the code map requires.
+- File paths appear only in Assumptions, to cite settled behaviour as the code index requires.
 - "Lint gate" (US5, FR-013) names the style guide's own enforcement requirement (§10.3), not a tool choice.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

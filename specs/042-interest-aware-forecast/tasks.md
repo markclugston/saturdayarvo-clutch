@@ -56,7 +56,7 @@ tests first and confirm they fail before implementing.
 ## Phase 3: Completion Gates
 
 - [X] T021 Add `payments` to mocks and update forecast values in `src/clutch-web/e2e/style-guide.spec.ts`, `e2e/mortgages.spec.ts`; note snapshot changes in `validation.md` (WEB-001)
-- [X] T022 Reword the forecast pointer (median payment and interest) in `docs/code-map.md`
+- [X] T022 Reword the forecast pointer (median payment and interest) in `.specify/docs/code-index.md`
 - [X] T023 Independent query review of the changed Transactions read in `PeriodBalanceService.cs`; record in `specs/042-interest-aware-forecast/validation.md` (DOT-002, `clutch-data-access`)
 - [X] T024 Independent security and dependency review of the full diff; record in `specs/042-interest-aware-forecast/validation.md` (SEC-001, SEC-003, SEC-004, `clutch-security-review`)
 - [X] T025 Validate every UI compliance checklist item in both themes (expected unchanged from 027); record in `specs/042-interest-aware-forecast/validation.md` (WEB-001, `clutch-ui-style`)

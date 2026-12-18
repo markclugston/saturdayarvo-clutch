@@ -8,7 +8,7 @@ Add, per qualifying asset, a Dashboard card with a running net position line (in
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`), including the dashboard read and Cash at Bank line chart (045, 046, 048, 049, 051) and asset cash flow rules (055–057).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`), including the dashboard read and Cash at Bank line chart (045, 046, 048, 049, 051) and asset cash flow rules (055–057).
 
 **Feature-specific changes**:
 - API: `GET /api/dashboard/cash-at-bank-delta` response gains `assetNetPositions` (`contracts/dashboard-api.md`). No new endpoint.

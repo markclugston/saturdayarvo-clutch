@@ -108,7 +108,7 @@ API paths are under `src/Clutch.API/`, API test paths under `tests/Clutch.API.Te
 - [X] T048 Rename `e2e/import-settings.spec.ts` → `e2e/csv-file-configurations.spec.ts` covering user stories 1–4 against the real API (WEB-001, SC-001, SC-002, SC-003, SC-004, SC-005)
 - [X] T049 Drive the new import card in `e2e/fixtures.ts` and the accounts-import, accounts-transaction-delete, active-import, mortgages and navigation specs (ENG-001, FR-019)
 - [X] T050 Add the disabled, filled, changed and field-error panel states and delete dialog to `e2e/style-guide.spec.ts`, both themes (WEB-001)
-- [X] T051 Update `docs/code-map.md` to the new file names
+- [X] T051 Update `.specify/docs/code-index.md` to the new file names
 - [X] T052 Run the rename `git grep` from quickstart.md and fix every hit (FR-019, SC-006)
 - [X] T053 Independent query review of list, review, update, confirm and delete queries, incl. audit append-only (DOT-002, AUD-001, `clutch-data-access`)
 - [X] T054 Migration review with rollback and no-backfill plan (OPS-001, AUD-001, `clutch-data-access`)

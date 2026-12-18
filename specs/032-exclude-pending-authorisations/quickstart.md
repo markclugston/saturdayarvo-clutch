@@ -1,6 +1,6 @@
 # Quickstart: Exclude Pending Authorisations From Imports
 
-Run from the repository root. Integration tests need Docker (SQL Server fixture, `docs/code-map.md`).
+Run from the repository root. Integration tests need Docker (SQL Server fixture, `.specify/docs/code-index.md`).
 
 ```powershell
 dotnet build

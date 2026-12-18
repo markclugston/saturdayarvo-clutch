@@ -167,7 +167,7 @@ An "Asset Allocation" card shows a ring split by asset with Total Assets in the 
 - The "As of" date, month-end figures and prior-month comparison follow the Dashboard Net Position card (`src/Clutch.API/Domain/Dashboard/`, `monthText.ts`).
 - Icons, colours and share-bar colours follow the style guide and the image's intent; the image's sample names and amounts are illustrative.
 - Percentages are of the card's own total, rounded to whole numbers.
-- Sign-in, ownership, error format and the other settled behaviours in `docs/code-map.md` apply unchanged.
+- Sign-in, ownership, error format and the other settled behaviours in `.specify/docs/code-index.md` apply unchanged.
 
 ## References
 

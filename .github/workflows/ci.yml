@@ -1,9 +1,11 @@
 name: CI
 
-# One run per pushed commit, on any branch. No pull_request trigger and no concurrency cancel.
+# One run per pushed commit, on any branch, unless the push changes only files under .specify/.
+# No pull_request trigger and no concurrency cancel.
 on:
   push:
     branches: ['**']
+    paths-ignore: ['.specify/**']
 
 permissions:
   contents: read

@@ -31,5 +31,5 @@
 
 ## Notes
 
-- File paths in Assumptions and FR-023 cite settled code, as `docs/code-map.md` requires; they are not design choices.
+- File paths in Assumptions and FR-023 cite settled code, as `.specify/docs/code-index.md` requires; they are not design choices.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

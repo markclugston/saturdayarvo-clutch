@@ -37,7 +37,7 @@ description: "Tasks for 051 Dashboard As Of Dates"
 ## Phase N: Completion Gates
 
 - [X] T009 [US1] Update titles and assert subtitles in `src/clutch-web/e2e/dashboard.spec.ts` and `src/clutch-web/e2e/style-guide.spec.ts` (WEB-001, SC-003)
-- [X] T010 Add `CardDescription` and `asOfText` to `docs/code-map.md`
+- [X] T010 Add `CardDescription` and `asOfText` to `.specify/docs/code-index.md`
 - [X] T011 Validate every UI compliance checklist item in both themes; record each result in `specs/051-dashboard-as-of-date/validation.md` (WEB-001, `clutch-ui-style`)
 - [X] T012 Run completion quality gates per quickstart.md and record results in `specs/051-dashboard-as-of-date/validation.md` (ENG-001, ARC-001)
 

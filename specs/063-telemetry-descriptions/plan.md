@@ -8,9 +8,9 @@ Give each of the API's 46 metrics a plain-English description by passing it to `
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
-**Feature-specific changes**: Description argument on every instrument in the 9 `Application/<Area>/*Metrics.cs` files; a `TelemetryMeters` list that `Program.cs` registers (R2); one new unit test; constitution amendment; skill, code map and `.github/` sync. No packages, schema, endpoints or UI.
+**Feature-specific changes**: Description argument on every instrument in the 9 `Application/<Area>/*Metrics.cs` files; a `TelemetryMeters` list that `Program.cs` registers (R2); one new unit test; constitution amendment; skill, code index and `.github/` sync. No packages, schema, endpoints or UI.
 
 **Resolved unknowns** (were NEEDS CLARIFICATION): where descriptions live (R1), how the test finds every metric (R2), amendment text and version (R3), which skill the Performance & Observability heading names (R4) — `research.md`.
 
@@ -68,7 +68,7 @@ src/Clutch.API/Program.cs                        # AddMeter(TelemetryMeters.Name
 tests/Clutch.API.Tests/Unit/Telemetry/MetricDescriptionTests.cs   # new
 .specify/memory/constitution.md                  # 1.13.0
 .claude/skills/clutch-dotnet-service/SKILL.md    # description rule line
-docs/code-map.md                                 # row for the check
+.specify/docs/code-index.md                                 # row for the check
 .github/…                                        # via sync-agent-config.ps1
 ```
 

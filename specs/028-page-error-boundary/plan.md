@@ -13,7 +13,7 @@ the console (FR-008).
 
 ## Technical Context
 
-**Baseline**: The existing stack and settled decisions in the code (see `docs/code-map.md`).
+**Baseline**: The existing stack and settled decisions in the code (see `.specify/docs/code-index.md`).
 
 **Feature-specific changes**: One new component folder; no packages, endpoints or schema changes.
 
@@ -75,7 +75,7 @@ src/clutch-web/src/App.tsx                  wrap app, page content and add form;
 src/clutch-web/src/App.errorBoundary.test.tsx                            new
 src/clutch-web/src/main.tsx                 pass root error options
 src/clutch-web/e2e/error-boundary.spec.ts   new (playwright.config.ts)
-docs/code-map.md                            pointer
+.specify/docs/code-index.md                            pointer
 ```
 
 **Structure Decision**: Cross-cutting component folder, like `components/unsaved-changes/`. New test

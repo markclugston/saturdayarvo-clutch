@@ -70,7 +70,7 @@ A developer looking at a metric in the telemetry dashboard reads, next to its na
 
 ## Assumptions
 
-- Telemetry is settled behaviour (`docs/code-map.md`): metrics are defined per area in `src/Clutch.API/Application/<Area>/*Metrics.cs` and registered in `src/Clutch.API/Program.cs`. This feature changes only their descriptions.
+- Telemetry is settled behaviour (`.specify/docs/code-index.md`): metrics are defined per area in `src/Clutch.API/Application/<Area>/*Metrics.cs` and registered in `src/Clutch.API/Program.cs`. This feature changes only their descriptions.
 - Each description travels with its metric to the dashboard, so it lives where the metric is defined, not in a separate catalogue document, which the constitution's Governance section forbids as a restatement of code.
 - Scope is the API (`src/Clutch.API`); the web app exports no telemetry.
 - The amendment adds an obligation without loosening any, so it is a MINOR version change, and it belongs under the constitution's Performance & Observability heading beside "OpenTelemetry metrics required." Guidance that the amendment affects (the skill its heading names, and the `.github/` copies) is updated in the same change, as the constitution's Governance and `CLAUDE.md` require.

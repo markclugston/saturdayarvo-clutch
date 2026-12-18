@@ -16,7 +16,7 @@ Revised after discussion: clarify may be run again, because finding a missed sce
 
 ### Upgrading Spec Kit
 
-No core Spec Kit file is edited by hand. The rules for `specify`, `clarify`, `plan`, `tasks` and `analyze` are a local preset in `presets/clutch/`, which wraps the core commands. Its [README](../presets/clutch/README.md) gives the steps after an upgrade or a preset change. Tested with Spec Kit 1.3.2 only.
+No core Spec Kit file is edited by hand. The rules for `specify`, `clarify`, `plan`, `tasks` and `analyze` are a local preset in `.specify/sources/presets/clutch/`, which wraps the core commands. Its [README](../sources/presets/clutch/README.md) gives the steps after an upgrade or a preset change. Tested with Spec Kit 1.3.2 only.
 
 ## Measured Use
 
@@ -66,7 +66,7 @@ Clarify scans ten categories and asks up to five questions, so some category is 
 
 029 shows the effect. Your description asked for asset create, edit and delete. A clarify answer ("follow the account import rules") added edit leases: FR-020, many edge cases, a third table, extra endpoints and status polling. By a rough keyword match, about 23% of the spec and 44% of the tasks concern it. Data is private to each user, so this protects a user from their own second tab. Mortgages already use a much smaller version check (029 research R3).
 
-Clarify also loads only the spec and constitution, so it does not reliably see the "Settled decisions" rule in `docs/code-map.md`.
+Clarify also loads only the spec and constitution, so it does not reliably see the "Settled decisions" rule in `.specify/docs/code-index.md`.
 
 ### 4. Your configuration disagrees with itself
 
@@ -102,7 +102,7 @@ Features written before this rule report uncited requirements. That is expected.
 ### 3. Keep clarify on material questions
 
 - Put an "Out of scope:" sentence in the `/speckit-specify` description. It is optional; without it the spec records "None".
-- `docs/code-map.md` now holds defaults for concurrency, performance, scale and observability.
+- `.specify/docs/code-index.md` now holds defaults for concurrency, performance, scale and observability.
 - Clarify now asks only where the answer changes stored data, visible behaviour or security, and marks options that add a mechanism with "Adds:".
 - Run it again while it still asks material questions. Stop when it says none remain.
 - When an "Adds:" option is worth having, consider making it a separate feature.
