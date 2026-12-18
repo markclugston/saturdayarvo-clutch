@@ -15,6 +15,8 @@
  *                                                   validation notes) are checked by the hook itself.
  *   node scripts/affected-tests.mjs --install-hook  Point git at .githooks (once per clone).
  *
+ * Every step that runs is recorded by scripts/test-metrics.mjs: its time, outcome and test counts.
+ *
  * A step that passed is not repeated: until the next commit it reruns only for what changed since
  * it passed, narrowed to that. --full ignores what has passed.
  *
@@ -43,6 +45,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changedExports, importsAny, sameCode } from './code-shape.mjs'
+import { startRun } from './test-metrics.mjs'
 
 export { sameCode }
 
@@ -655,11 +658,10 @@ function missingSpecs(step, output) {
   return (step.specs ?? []).filter((spec) => !output.includes(spec))
 }
 
-async function run(steps, { waived, verbose, onResult }) {
+async function run(steps, { waived, verbose, onResult, metrics }) {
   const results = []
   const status = {}
   for (const step of steps) {
-    const started = Date.now()
     if (waived.includes(step.id)) {
       status[step.id] = 'waived'
       results.push({ step, outcome: 'WAIVED' })
@@ -681,18 +683,35 @@ async function run(steps, { waived, verbose, onResult }) {
       continue
     }
     process.stdout.write(`RUNNING  ${step.label}\n`)
+    const startedAt = new Date().toISOString()
+    const clock = performance.now()
     let { failed, output } = runCommand(step)
-    if (!failed && step.then) ({ failed, output } = runCommand({ ...step, ...step.then }))
+    let allOutput = output
+    if (!failed && step.then) {
+      ({ failed, output } = runCommand({ ...step, ...step.then }))
+      allOutput += output
+    }
     const missing = failed ? [] : missingSpecs(step, output)
     if (missing.length) failed = true
-    const seconds = Math.round((Date.now() - started) / 1000)
+    const elapsed = (performance.now() - clock) / 1000
+    const seconds = Math.round(elapsed)
     status[step.id] = failed ? 'failed' : 'passed'
     results.push({ step, outcome: failed ? 'FAILED' : 'PASSED', seconds })
     onResult?.(results.at(-1))
     console.log(`${failed ? 'FAILED ' : 'PASSED '}  ${step.label} (${seconds}s)`)
     if (missing.length) console.log(`         these specs did not run: ${missing.join(', ')}`)
-    if (failed || verbose) console.log(output.split(/\r?\n/).slice(failed && !verbose ? -120 : 0).join('\n'))
+    const printed = failed || verbose ? output.split(/\r?\n/).slice(failed && !verbose ? -120 : 0).join('\n') : ''
+    if (printed) console.log(printed)
+    metrics?.suite({ step, outcome: failed ? 'FAILED' : 'PASSED', startedAt, seconds: elapsed, output: allOutput, printed })
   }
+  return results
+}
+
+/** The quick checks the pre-commit hook runs itself, recorded like any other run. */
+async function quickRun(steps, tree) {
+  const metrics = startRun({ root: ROOT, source: 'pre-commit', base: 'HEAD', head: head(), tree })
+  const results = await run(steps, { waived: [], verbose: false, metrics })
+  metrics.finish({ results, outcome: results.every((result) => result.outcome === 'PASSED') ? 'PASSED' : 'FAILED' })
   return results
 }
 
@@ -833,7 +852,7 @@ async function main() {
     // The quick checks read the working tree, so it must match what is staged.
     const laterPasses = later !== null
       && (later.length === 0 || (git(['diff', '--name-only', '--', ...since]).trim() === ''
-        && (await run(later, { waived: [], verbose: false })).every((result) => result.outcome === 'PASSED')))
+        && (await quickRun(later, tree)).every((result) => result.outcome === 'PASSED')))
     if (stamp && stamp.head === head() && (stamp.tree === tree || laterPasses)) {
       if (stamp.waived?.length) console.log(`Verified, with waived steps: ${stamp.waived.join(', ')}`)
       return 0
@@ -872,12 +891,14 @@ async function main() {
   const save = (result) => {
     if (options.base === 'HEAD' && workingTree() === before) writePassed([result], before)
   }
-  const results = await run(planned.run, { ...options, onResult: save })
-  results.push(...planned.carried.map((step) => ({ step, outcome: 'PASSED' })))
+  const metrics = startRun({ root: ROOT, source: 'run', base: options.base, head: head(), tree: before })
+  const results = await run(planned.run, { ...options, onResult: save, metrics })
+  results.push(...planned.carried.map((step) => ({ step, outcome: 'PASSED', carried: true })))
   const after = workingTree()
+  const bad = results.filter((result) => result.outcome === 'FAILED' || result.outcome === 'BLOCKED')
+  metrics.finish({ results, outcome: bad.length ? 'FAILED' : after === before ? 'PASSED' : 'CHANGED' })
   // Passes are kept even when another step fails, so fixing it does not repeat them.
   if (options.base === 'HEAD' && after === before) writePassed(results, after)
-  const bad = results.filter((result) => result.outcome === 'FAILED' || result.outcome === 'BLOCKED')
   console.log(`\n${results.map((result) => `${result.outcome.padEnd(8)} ${result.step.label}${result.detail ? ` (${result.detail})` : ''}`).join('\n')}`)
   if (bad.length) {
     console.log('\nNot verified: fix the failures above, or ask the user before waiving a blocked step (--waive <id>).')

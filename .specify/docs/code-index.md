@@ -71,6 +71,7 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Browser test setup: mocked-API config, real-API config and its user provisioning | `src/clutch-web/playwright.config.ts`, `playwright.integration.config.ts`, `src/clutch-web/e2e/integration-setup.ts`, `src/clutch-web/e2e/fixtures.ts` |
 | CI build and test workflow; the script that writes its per-test run summary | `.github/workflows/ci.yml`; `.github/scripts/test-summary.mjs` |
 | Which checks a change needs (affected-tests selector), the specs and test folders covering each area, the pre-commit hook that requires a verified run | `scripts/affected-tests.mjs`; `scripts/affected-tests.json`; `.githooks/pre-commit` |
+| Time, test counts and token cost of every test run, per suite and per prompt (append-only, hash-chained); the Claude Code hooks that tag runs with their prompt | `scripts/test-metrics.mjs`; `.claude/settings.json` |
 | Whether a task ticked `[X]` in a feature's tasks.md has the test files it names (run by the selector when a tasks.md changes) | `.specify/tools/check-task-evidence.mjs` |
 | Whether this index's paths exist and every area has an entry (run by the selector when the index changes or a file is added or removed) | `.specify/tools/check-code-index.mjs` |
 | Mechanical checks of spec, plan and tasks: affected code paths, Constitution Check IDs, requirement coverage, task format (run by the selector, `-Stage auto`, when a spec or plan changes) | `.specify/tools/check-spec-artifacts.ps1` |
