@@ -1,6 +1,6 @@
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.16.0 | **Last Amended**: 2026-12-12
+**Version**: 1.17.0 | **Last Amended**: 2026-12-18
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
@@ -31,6 +31,9 @@ Each heading names the skill holding the process for that requirement. The proce
 ## ENG-001 Testing And Quality Gates · `clutch-constitution-check`
 - Behaviour changes require automated tests.
 - Every feature explicitly requests tests: tasks.md must include test tasks for every behaviour change.
+- Tests come first. During implementation each test task runs before the code task it covers: the tests are written and seen to fail for the intended reason, then the code makes them pass. Code written first is a CRITICAL finding, whatever its tests later show.
+- A task is ticked `[X]` only when everything it names exists and has run: its code, and every test file or scenario it names. Ticking is done one task at a time, after that task's own check. A task is never ticked in bulk, from memory or because the gates passed. A test task that names a file is not complete until that file exists (`scripts/check-task-evidence.mjs` enforces this).
+- Passing gates prove only the tests that exist. Before reporting completion, compare every test named in tasks.md and in the spec's scenarios with the tests written. A promised test that was not written is reported by name as not done, the task stays unticked, and completion is not claimed. Reducing a task's scope is the user's decision, never silent.
 - Completion requires all applicable tests and checks to pass; blocking findings prevent completion.
 - Gate results hold only for the code they ran against. Any change after the gates ran, including changes the user requests from their own testing after implementation, requires every completion gate to rerun on the final code before the work is reported complete or committed.
 - Agent-executable validation is required; manual testing is not a required gate.

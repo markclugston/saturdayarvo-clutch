@@ -53,6 +53,9 @@ There is no `.editorconfig` with project naming or analyzer rules, so review the
 
 ## Test cadence
 
+Test first (ENG-001): for each task, write its tests and see them fail before writing the code, then
+run the affected tests until they pass. A task is done only when the tests it names exist.
+
 Run from the repository root against the solution and test project (`docs/code-map.md`).
 Integration tests that use the Docker SQL Server fixture are slow, so keep them out of per-task
 runs. They are marked with a `Trait`; read it from the integration tests rather than assuming it.

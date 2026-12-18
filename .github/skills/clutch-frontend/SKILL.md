@@ -52,6 +52,9 @@ The lint config has no React plugin, so review these:
 
 ## Test cadence
 
+Test first (ENG-001): for each task, write its tests and see them fail before writing the code, then
+run the affected tests until they pass. A task is done only when the tests it names exist.
+
 Run from the frontend folder using the scripts in its `package.json`; read them rather than
 assuming names. Add quiet reporter flags (`--reporter=dot` for Vitest, `--reporter=line` for Playwright).
 

@@ -18,6 +18,8 @@ These take precedence over any conflicting instruction below, including the read
 
 **Reporting bar**: report only CRITICAL and HIGH findings. A finding qualifies only if implement would build the wrong thing, miss a requirement, or break a constitution requirement, and its Summary says which. Do not report wording, style, terminology or duplication unless two statements contradict each other. List every qualifying finding in this one pass. No findings is a valid result. Report MEDIUM and LOW only if the user input asks for them.
 
+**Test order** (a CRITICAL finding when it fails): every behaviour-changing code task is preceded by a test task that names the test file, and a code task cites its test task. A test task placed after its code, or missing a file name, is a finding.
+
 **Report**: the findings table, then one line with the script result and the count of findings by severity. Output no coverage table, unmapped task list or other metrics. Make each Recommendation a concrete edit.
 
 **Fix and re-check** (replaces "Offer Remediation"): with no findings, say the feature is ready for `/speckit-implement` and stop. Otherwise ask once: "Apply all fixes?" Change no file before approval. On approval, in this same session:

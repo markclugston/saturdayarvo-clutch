@@ -15,6 +15,12 @@ Never edit `speckit-*` skills: they are generated. Change their Clutch rules in 
 - Create, read, update and delete files inside this workspace without asking. Ask before touching anything outside it.
 - Use the provided file tools. Use a script only when no tool can do the job, and say why before running it.
 
+## Implementing a feature
+
+- Tests first: for each task, write its tests and see them fail, then write the code (ENG-001).
+- Tick a task `[X]` only when its code and every test file or scenario it names exist and have run, one task at a time, never in bulk. `scripts/check-task-evidence.mjs` fails a ticked task whose named test file does not exist.
+- Before reporting completion, compare every test named in `tasks.md` and the spec against the tests written, and report any missing one by name. Passing gates prove only the tests that exist.
+
 ## Verifying a change
 
 - Before every commit, run `node scripts/affected-tests.mjs --run` after the last change. It works out the builds, lint, unit, .NET and browser tests the change needs and records what it verified; the pre-commit hook refuses anything else (ENG-001). Never commit with `--no-verify` or `--waive` a step without the user's explicit approval for that commit.

@@ -62,6 +62,24 @@ Add them when tasks.md is generated, not later. Missing gate tasks make `/specki
 fix-up tasks, which means another implement and converge run.
 
 - Every user story phase includes its test tasks (ENG-001 counts as an explicit request for tests).
+- Each test task precedes the code task it covers, and the code task names the test task it satisfies
+  (for example "T013 passes"). Do not put a story's tests after its code or in a final phase.
+
+## 3a. Implementing tasks (ENG-001)
+
+Work one task at a time, in tasks.md order:
+
+1. Write the task's tests first, run them, and see them fail for the intended reason.
+2. Write the code. Run the affected tests until they pass.
+3. Tick the task `[X]` now, never later and never in bulk. A task is ticked only when its code and
+   every test file or scenario it names exist and have run. A task that names a file you did not
+   write stays unticked.
+4. If a test cannot be written (no seam, not testable agent-side), stop and say so. Leave the task
+   unticked and name what is missing. Do not tick it and do not drop it quietly.
+
+Before reporting completion, list every test named in tasks.md and in the spec's scenarios and
+check each against the tests written. Report a missing one by name as not done. Never report
+completion because the gates passed: they prove only the tests that exist.
 - The independent query, migration and security reviews run once per feature over the full diff,
   in the final phase, not after each task.
 
@@ -71,6 +89,7 @@ Work is complete only when all of these hold. Record each with evidence:
 
 - [ ] Applicable requirement IDs identified
 - [ ] Constitution Check completed, with no unjustified deviations
+- [ ] Every test named in tasks.md and the spec's scenarios exists, and every task is ticked only for work that exists (`scripts/check-task-evidence.mjs`)
 - [ ] All applicable automated tests and quality gates pass (see the domain skills for the commands)
 - [ ] Required database reviews completed (`clutch-data-access`)
 - [ ] Independent security review completed and all findings remediated and verified (`clutch-security-review`). Vulnerabilities outside the diff go to `specs/vulnerability-roadmap.md` and do not block

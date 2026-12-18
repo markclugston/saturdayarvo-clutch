@@ -267,6 +267,7 @@ export function computePlan(changed, repo) {
     styleGuide: new Set(),
     nodeTests: new Set(),
     agentConfig: false,
+    taskFiles: new Set(),
     npmAudit: false,
     dotnetAudit: false,
   }
@@ -400,6 +401,7 @@ export function computePlan(changed, repo) {
       const directory = path.posix.dirname(file.startsWith('scripts/ci/fixtures/') ? 'scripts/ci/x' : file)
       for (const test of repo.nodeTestsIn(directory)) plan.nodeTests.add(test)
     }
+    if (/^specs\/[^/]+\/tasks\.md$/.test(file)) plan.taskFiles.add(file)
     if (/^\.claude\/(?:skills\/clutch-|rules\/)|^\.github\/(?:skills\/clutch-|instructions\/)/.test(file)) plan.agentConfig = true
   }
   if (changed.includes('scripts/affected-tests.json') || changed.includes('scripts/affected-tests.mjs')) plan.verifyMap = true
@@ -427,6 +429,7 @@ export function planSteps(plan, mocked, integration) {
       cwd: '.',
     })
   }
+  if (plan.taskFiles.size > 0) add({ id: 'task-evidence', label: 'Ticked tasks have their test files', command: process.execPath, args: ['scripts/check-task-evidence.mjs', ...plan.taskFiles], cwd: '.' })
   if (plan.nodeTests.size > 0) add({ id: 'script-tests', label: 'Script tests', command: process.execPath, args: ['--test', ...plan.nodeTests], cwd: '.' })
   if (plan.dotnetBuild) add({ id: 'dotnet-build', label: '.NET build', command: 'dotnet', args: ['build', SOLUTION, '-v', 'q', '-clp:ErrorsOnly', '-nologo'], cwd: '.' })
   if (plan.webBuild) {

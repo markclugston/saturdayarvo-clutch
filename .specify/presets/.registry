@@ -4,7 +4,7 @@
     "clutch": {
       "version": "1.0.0",
       "source": "local",
-      "manifest_hash": "sha256:e38b557c0d53b8500ea0561f9d75bf898af7923e18cf2d0e848fbbee20a6bf70",
+      "manifest_hash": "sha256:ffeced83b4db484b5d5437b3d1436a304aee473c130230e6c2d693b306e38391",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -13,7 +13,8 @@
           "speckit.clarify",
           "speckit.plan",
           "speckit.tasks",
-          "speckit.analyze"
+          "speckit.analyze",
+          "speckit.implement"
         ]
       },
       "registered_skills": {
@@ -22,10 +23,11 @@
           "speckit-clarify",
           "speckit-plan",
           "speckit-tasks",
-          "speckit-analyze"
+          "speckit-analyze",
+          "speckit-implement"
         ]
       },
-      "installed_at": "2026-12-08T18:27:37.235217+00:00"
+      "installed_at": "2026-12-18T05:13:24.960668+00:00"
     }
   }
 }

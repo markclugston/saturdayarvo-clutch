@@ -37,3 +37,8 @@ provides:
       file: "commands/speckit.analyze.md"
       description: "Reporting bar, one batch of fixes and a bounded re-check"
       strategy: "wrap"
+    - type: "command"
+      name: "speckit.implement"
+      file: "commands/speckit.implement.md"
+      description: "Tests first, honest ticking and a completion check against the named tests"
+      strategy: "wrap"
