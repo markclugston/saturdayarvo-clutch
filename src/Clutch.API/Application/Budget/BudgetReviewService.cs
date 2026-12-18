@@ -1,6 +1,7 @@
 using System.Globalization;
 using Clutch.API.Api.ProblemDetails;
 using Clutch.API.Application.Categories;
+using Clutch.API.Domain.Categorisation;
 using Clutch.API.Domain.Budget;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Persistence;
@@ -32,7 +33,9 @@ public sealed record BudgetTransactionItem(
     string Description,
     string Amount,
     string AccountDescription,
-    Guid? CategoryId);
+    Guid? CategoryId,
+    string? Allocation,
+    int? ConfidencePercent);
 
 public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeService categories)
 {
@@ -150,6 +153,9 @@ public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeServ
                 row.Amount,
                 row.AccountDescription,
                 row.CategoryNodeId,
+                row.AllocationSource,
+                row.AutomaticStage,
+                row.AutomaticConfidence,
             })
             .ToListAsync(cancellationToken);
 
@@ -159,7 +165,23 @@ public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeServ
             row.Description,
             FormatAmount(row.Amount),
             row.AccountDescription,
-            row.CategoryNodeId)).ToList();
+            row.CategoryNodeId,
+            row.AllocationSource?.ToString(),
+            ConfidencePercent(row.AllocationSource, row.AutomaticStage, row.AutomaticConfidence))).ToList();
+    }
+
+    // Automatic only: 100 for steps 1 and 2, the rounded-down step 3 confidence, nothing before a
+    // step 3 allocation has been rescored (FR-021).
+    private static int? ConfidencePercent(AllocationSource? source, AutomaticStage? stage, decimal? confidence)
+    {
+        if (source != AllocationSource.Automatic || stage is null)
+        {
+            return null;
+        }
+
+        return stage == AutomaticStage.Ml
+            ? confidence is { } value ? Confidence.Percent(value, AutomaticStage.Ml) : null
+            : Confidence.Percent(1m, stage.Value);
     }
 
     // The owner's outgoing transactions in the month, with their account's description, from one join.
@@ -174,8 +196,8 @@ public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeServ
                 && transaction.Direction == TransactionDirection.Outgoing
                 && transaction.TransactionDate >= first
                 && transaction.TransactionDate <= last
-            select new OutgoingRow { Id = transaction.Id, CategoryNodeId = transaction.CategoryNodeId, Amount = transaction.Amount, TransactionDate = transaction.TransactionDate, Sequence = transaction.Sequence, Description = transaction.Description, AccountDescription = account.Description };
+            select new OutgoingRow { Id = transaction.Id, CategoryNodeId = transaction.CategoryNodeId, AllocationSource = transaction.AllocationSource, AutomaticStage = transaction.AutomaticStage, AutomaticConfidence = transaction.AutomaticConfidence, Amount = transaction.Amount, TransactionDate = transaction.TransactionDate, Sequence = transaction.Sequence, Description = transaction.Description, AccountDescription = account.Description };
     }
 
-    private sealed class OutgoingRow { public Guid Id { get; init; } public Guid? CategoryNodeId { get; init; } public decimal Amount { get; init; } public DateOnly TransactionDate { get; init; } public int Sequence { get; init; } public string Description { get; init; } = ""; public string AccountDescription { get; init; } = ""; }
+    private sealed class OutgoingRow { public Guid Id { get; init; } public Guid? CategoryNodeId { get; init; } public AllocationSource? AllocationSource { get; init; } public AutomaticStage? AutomaticStage { get; init; } public decimal? AutomaticConfidence { get; init; } public decimal Amount { get; init; } public DateOnly TransactionDate { get; init; } public int Sequence { get; init; } public string Description { get; init; } = ""; public string AccountDescription { get; init; } = ""; }
 }

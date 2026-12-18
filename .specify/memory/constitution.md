@@ -1,6 +1,6 @@
 # SaturdayArvo Clutch Constitution
 
-**Version**: 1.17.0 | **Last Amended**: 2026-12-18
+**Version**: 1.17.1 | **Last Amended**: 2026-12-19
 
 ## Governance
 Source of truth: the running code, its lint rules and its automated tests define implementation (design tokens, components, patterns, conventions). This constitution defines obligations, governance and process. Specifications define intent.
@@ -38,7 +38,7 @@ Each heading names the skill holding the process for that requirement. The proce
 - Gate results hold only for the code they ran against. Any change after the gates ran, including changes the user requests from their own testing after implementation, requires every completion gate to rerun on the final code before the work is reported complete or committed.
 - Agent-executable validation is required; manual testing is not a required gate.
 - Which checks a change needs is computed, not judged: the affected-tests selector (`docs/code-map.md`) derives the builds, lint, unit, .NET and browser tests from the changed files, through the web import graph and a coverage map. An agent may add checks to its plan, never drop one. Whole suites run in CI, not locally, unless the selector or the user asks for them.
-- No commit without verification: the selector's whole plan must pass on exactly the content being committed, and the pre-commit hook refuses anything else. A blocked check (Docker down, a port in use) is not a pass. Waiving a check or bypassing the hook requires the user's explicit approval for that commit, reported with the waived check's name.
+- No commit without verification: the selector's whole plan must pass on exactly the content being committed, and the pre-commit hook refuses anything else. One exception: edits made after a passing run that need only quick checks (documents, validation notes, task ticks, checked scripts) are verified by the hook running those checks itself. A blocked check (Docker down, a port in use) is not a pass. Waiving a check or bypassing the hook requires the user's explicit approval for that commit, reported with the waived check's name.
 - The coverage map must cover every browser spec, web feature and API source file. A change that adds a spec, a feature or an API area adds its map entry in the same change; CI checks the map.
 - A test that fails and then passes on retry is a defect: fix its cause (usually a missing wait for the state it checks) in the change that saw it, never ship past it.
 - Failed or blocked checks must be reported.

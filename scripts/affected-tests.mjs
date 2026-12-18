@@ -10,7 +10,9 @@
  *                                                   Skip named steps. Only with the user's approval.
  *   node scripts/affected-tests.mjs --verify-map    Check that scripts/affected-tests.json covers every
  *                                                   spec, web feature and API source file.
- *   node scripts/affected-tests.mjs --verify-commit Used by .githooks/pre-commit.
+ *   node scripts/affected-tests.mjs --verify-commit Used by .githooks/pre-commit. After a verified run,
+ *                                                   later edits needing only quick checks (task ticks,
+ *                                                   validation notes) are checked by the hook itself.
  *   node scripts/affected-tests.mjs --install-hook  Point git at .githooks (once per clone).
  *
  * How tests are chosen
@@ -410,6 +412,14 @@ export function computePlan(changed, repo) {
   return plan
 }
 
+// Checks that take seconds and need no build, so the hook can run them itself.
+const QUICK_STEPS = ['verify-map', 'agent-config', 'task-evidence', 'script-tests']
+
+/** The steps if every one is quick, else null: the change needs a full --run. */
+export function quickSteps(steps) {
+  return steps.every((step) => QUICK_STEPS.includes(step.id)) ? steps : null
+}
+
 /** The plan as the commands to run, in order. */
 export function planSteps(plan, mocked, integration) {
   const steps = []
@@ -656,13 +666,19 @@ async function main() {
     if (steps.length === 0 && plan.unmapped.length === 0) return 0
     const tree = git(['write-tree']).trim()
     const stamp = existsSync(stampPath()) ? JSON.parse(readFileSync(stampPath(), 'utf8')) : null
-    // Edits since the verified run pass only when they need no checks of their own (docs, say).
+    // Edits since the verified run pass when all they need are quick checks, run here: docs,
+    // validation notes and task ticks do not send the whole change back through --run.
     const since = stamp && stamp.head === head() && stamp.tree !== tree
       ? unique(lines(git(['diff', '--name-only', '--no-renames', stamp.tree, tree])))
       : []
-    const sinceNeedsNothing = since.length > 0
-      && planSteps(computePlan(since, repoFunctions(map, { base: stamp.tree, staged: true })), mockedSpecs(), integrationSpecs()).length === 0
-    if (stamp && stamp.head === head() && (stamp.tree === tree || sinceNeedsNothing)) {
+    const later = since.length > 0
+      ? quickSteps(planSteps(computePlan(since, repoFunctions(map, { base: stamp.tree, staged: true })), mockedSpecs(), integrationSpecs()))
+      : null
+    // The quick checks read the working tree, so it must match what is staged.
+    const laterPasses = later !== null
+      && (later.length === 0 || (git(['diff', '--name-only', '--', ...since]).trim() === ''
+        && (await run(later, { waived: [], verbose: false })).every((result) => result.outcome === 'PASSED')))
+    if (stamp && stamp.head === head() && (stamp.tree === tree || laterPasses)) {
       if (stamp.waived?.length) console.log(`Verified, with waived steps: ${stamp.waived.join(', ')}`)
       return 0
     }

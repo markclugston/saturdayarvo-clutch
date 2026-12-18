@@ -30,8 +30,12 @@ export function transaction(
   amount: string,
   categoryId: string | null,
   date = '2026-11-14',
+  allocation: BudgetTransaction['allocation'] = null,
+  confidencePercent: number | null = null,
 ): BudgetTransaction {
-  return { id, transactionDate: date, description, amount, accountDescription: 'Everyday', categoryId }
+  return {
+    id, transactionDate: date, description, amount, accountDescription: 'Everyday', categoryId, allocation, confidencePercent,
+  }
 }
 
 export const sampleTransactions: BudgetTransaction[] = [

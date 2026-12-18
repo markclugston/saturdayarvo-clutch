@@ -315,6 +315,8 @@ function budgetTransactionsFixture(category: string, long: boolean) {
       amount: `${(index + 1) * 3}.50`,
       accountDescription: 'Everyday',
       categoryId: category === 'unallocated' ? null : category,
+      allocation: category === 'unallocated' ? null : index % 2 === 0 ? 'Automatic' : 'Manual',
+      confidencePercent: category === 'unallocated' || index % 2 !== 0 ? null : 87,
     })),
   }
 }
@@ -325,6 +327,8 @@ type Mock = {
   balanceSheet: 'ok' | 'empty' | 'error' | 'hang'
   /** What reading the Budget month finds (071). */
   budget: 'ok' | 'error' | 'hang'
+  /** The Budget's relearn (075): none, or the state it is in. */
+  relearn: 'none' | 'Waiting' | 'Running' | 'Cancelling'
   theme: Theme | 'System'
   session: Session
   themeLoadFails: boolean
@@ -363,6 +367,7 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
     properties: 'empty',
     balanceSheet: 'ok',
     budget: 'ok',
+    relearn: 'none',
     theme: 'Light',
     session: 'ok',
     themeLoadFails: false,
@@ -570,6 +575,14 @@ async function mockApi(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
       if (mock.budget === 'hang') return new Promise<void>(() => {})
       if (mock.budget === 'error') return route.fulfill({ status: 500, json: { title: 'Server error' } })
       return route.fulfill({ json: budgetSummaryFixture(search.get('month') ?? '2026-11', mock.longLists) })
+    }
+    if (path === '/api/budget-review/relearn') {
+      if (mock.relearn === 'none') return route.fulfill({ status: 204 })
+      const running = mock.relearn !== 'Waiting'
+      return route.fulfill({ json: {
+        relearnId: 'relearn-1', state: mock.relearn, phase: running ? 'Reallocating' : null, mlSkipped: false,
+        done: running ? 500 : 0, total: running ? 2000 : 0, skipped: 0, endedAtUtc: null,
+      } })
     }
     if (path === '/api/budget-review/transactions') {
       return route.fulfill({ json: budgetTransactionsFixture(search.get('category') ?? 'food', mock.longLists) })
@@ -1839,6 +1852,14 @@ const states: StateDef[] = [
       await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
     },
   },
+  ...(['Waiting', 'Running', 'Cancelling'] as const).map((relearn): StateDef => ({
+    name: `budget-relearn-${relearn.toLowerCase()}`, mock: { ...signedIn, relearn },
+    reach: async (page) => {
+      await openBudget(page)
+      await expect(page.getByTestId('relearn-control')).toBeVisible()
+      await page.mouse.move(600, 400)
+    },
+  })),
   {
     name: 'budget-loading', mock: { ...signedIn, budget: 'hang' },
     reach: async (page) => {

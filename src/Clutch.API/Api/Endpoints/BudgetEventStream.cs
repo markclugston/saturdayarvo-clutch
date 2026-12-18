@@ -49,7 +49,7 @@ internal static class BudgetEventStream
         try
         {
             // Subscribed first, so a change between this read and the wait is not missed.
-            var current = await hub.CurrentAsync(ownerUserId, ended.Token);
+            var (current, currentRelearn) = await hub.CurrentAsync(ownerUserId, ended.Token);
             var response = context.Response;
             response.ContentType = "text/event-stream";
             response.Headers.CacheControl = "no-cache";
@@ -60,6 +60,14 @@ internal static class BudgetEventStream
                 lastSent = current;
             }
 
+            // A reconnect always hears the current relearn revision (contracts/api.md).
+            long lastRelearn = 0;
+            if (currentRelearn > 0)
+            {
+                await SendRelearnAsync(response, currentRelearn, ended.Token);
+                lastRelearn = currentRelearn;
+            }
+
             await response.Body.FlushAsync(ended.Token);
             while (true)
             {
@@ -67,14 +75,19 @@ internal static class BudgetEventStream
                 quiet.CancelAfter(KeepAlive);
                 try
                 {
-                    var revision = await subscription.Revisions.ReadAsync(quiet.Token);
-                    if (revision <= lastSent)
+                    await subscription.WaitAsync(quiet.Token);
+                    var (revision, relearn) = subscription.Latest();
+                    if (revision > lastSent)
                     {
-                        continue;
+                        await SendAsync(response, revision, ended.Token);
+                        lastSent = revision;
                     }
 
-                    await SendAsync(response, revision, ended.Token);
-                    lastSent = revision;
+                    if (relearn > lastRelearn)
+                    {
+                        await SendRelearnAsync(response, relearn, ended.Token);
+                        lastRelearn = relearn;
+                    }
                 }
                 catch (OperationCanceledException) when (!ended.IsCancellationRequested)
                 {
@@ -96,6 +109,12 @@ internal static class BudgetEventStream
         && long.TryParse(header, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
             ? id
             : null;
+
+    // The relearn event carries its revision only, with no id: Last-Event-ID stays the categorised revision.
+    private static Task SendRelearnAsync(HttpResponse response, long revision, CancellationToken cancellationToken) =>
+        response.WriteAsync(
+            string.Create(CultureInfo.InvariantCulture, $"event: relearn\ndata: {revision}\n\n"),
+            cancellationToken);
 
     private static Task SendAsync(HttpResponse response, long revision, CancellationToken cancellationToken) =>
         response.WriteAsync(

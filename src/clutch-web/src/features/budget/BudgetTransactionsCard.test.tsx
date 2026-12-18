@@ -1,7 +1,9 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ThemeProvider } from '@/components/theme/ThemeProvider'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiRequest } from '@/lib/api/client'
 import type { BudgetTransaction } from '@/lib/api/schemas'
@@ -44,7 +46,7 @@ describe('BudgetTransactionsCard', () => {
 
     const table = screen.getByRole('table', { name: 'Transactions' })
     expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      '', 'Date', 'Description', 'Category', 'Amount',
+      '', 'Date', 'Description', 'Category', 'Confidence', 'Amount',
     ])
     const first = within(table).getAllByRole('row')[1]!
     expect(first).toHaveTextContent('14 Nov 2026')
@@ -55,6 +57,52 @@ describe('BudgetTransactionsCard', () => {
     expect(first).toHaveTextContent('$56.40')
     expect(screen.getByTitle('WOOLWORTHS 1234')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Category For SERVO 4412/ })).toBeInTheDocument()
+  })
+
+  const allocated = [
+    transaction('a1', 'EXACT', '1.00', 'groceries', '2026-11-14', 'Automatic', 100),
+    transaction('a2', 'MODEL', '2.00', 'groceries', '2026-11-13', 'Automatic', 93),
+    transaction('a3', 'MINE', '3.00', 'groceries', '2026-11-12', 'Manual'),
+    transaction('a4', 'LOOSE', '4.00', null, '2026-11-11'),
+  ]
+  const confidenceCells = () => within(screen.getByRole('table', { name: 'Transactions' }))
+    .getAllByRole('row').slice(1, 5).map((row) => within(row).getAllByRole('cell')[4]!)
+
+  it('shows each kind of allocation in the Confidence column, never as the word Manual', async () => {
+    renderWithQueryClient(<Harness items={allocated} />)
+
+    const cells = confidenceCells()
+    expect(cells.map((cell) => cell.textContent)).toEqual(['100%', '93%', 'You allocated this transaction yourself.', ''])
+    const mark = within(cells[2]!).getByRole('img', { name: 'Allocated by you' })
+    expect(within(cells[3]!).queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByText('Manual')).not.toBeInTheDocument()
+
+    await userEvent.tab()
+    mark.focus()
+    expect((await screen.findAllByText('You allocated this transaction yourself.')).length).toBeGreaterThan(0)
+  })
+
+  it('right aligns the Confidence column with its header, as list numbers are', () => {
+    renderWithQueryClient(<Harness items={allocated} />)
+
+    expect(screen.getByRole('columnheader', { name: 'Confidence' })).toHaveClass('text-right')
+    confidenceCells().forEach((cell) => expect(cell).toHaveClass('text-right', 'tabular-nums'))
+  })
+
+  it('updates the confidence when the list is read again', () => {
+    const view = renderWithQueryClient(<Harness items={[allocated[1]!]} />)
+    expect(screen.getByText('93%')).toBeInTheDocument()
+
+    view.rerender(
+      <ThemeProvider>
+        <QueryClientProvider client={view.queryClient}>
+          <Harness items={[{ ...allocated[1]!, confidencePercent: 81 }]} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    )
+
+    expect(screen.getByText('81%')).toBeInTheDocument()
+    expect(screen.queryByText('93%')).not.toBeInTheDocument()
   })
 
   it('reads an unallocated transaction as Unallocated', () => {

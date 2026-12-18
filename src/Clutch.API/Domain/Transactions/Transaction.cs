@@ -85,6 +85,12 @@ public sealed class Transaction
     /// <summary>The stage that made an automatic allocation.</summary>
     public AutomaticStage? AutomaticStage { get; private set; }
 
+    /// <summary>
+    /// How sure the engine was (0 to 1): 1 for stages 1 and 2, the weighted probability for stage 3.
+    /// Null unless the allocation is automatic; null on a stage 3 row not yet rescored (FR-021).
+    /// </summary>
+    public decimal? AutomaticConfidence { get; private set; }
+
     /// <summary>When the current allocation was made: the order learning signals are read in.</summary>
     public DateTimeOffset? AllocationDecidedAtUtc { get; private set; }
 
@@ -110,7 +116,7 @@ public sealed class Transaction
             return false;
         }
 
-        Apply(categoryNodeId, source, null, now);
+        Apply(categoryNodeId, source, null, null, now);
         return true;
     }
 
@@ -118,7 +124,11 @@ public sealed class Transaction
     /// Applies the engine's result and says whether anything changed; a null category returns the
     /// transaction to Unallocated. A manual allocation is never changed.
     /// </summary>
-    public bool TryAllocateAutomatically(Guid? categoryNodeId, AutomaticStage stage, DateTimeOffset now)
+    public bool TryAllocateAutomatically(
+        Guid? categoryNodeId,
+        AutomaticStage stage,
+        decimal confidence,
+        DateTimeOffset now)
     {
         if (AllocationSource == Transactions.AllocationSource.Manual)
         {
@@ -132,7 +142,23 @@ public sealed class Transaction
             return false;
         }
 
-        Apply(categoryNodeId, source, applied, now);
+        Apply(categoryNodeId, source, applied, categoryNodeId is null ? null : confidence, now);
+        return true;
+    }
+
+    /// <summary>
+    /// Stores a new confidence for the current automatic allocation without changing it (FR-023).
+    /// The version rises so a stale write is refused; no decision time or audit entry changes.
+    /// </summary>
+    public bool TryUpdateAutomaticConfidence(decimal confidence)
+    {
+        if (AllocationSource != Transactions.AllocationSource.Automatic || AutomaticConfidence == confidence)
+        {
+            return false;
+        }
+
+        AutomaticConfidence = confidence;
+        AllocationVersion++;
         return true;
     }
 
@@ -146,11 +172,17 @@ public sealed class Transaction
         MerchantRulesVersion = rulesVersion;
     }
 
-    private void Apply(Guid? categoryNodeId, AllocationSource? source, AutomaticStage? stage, DateTimeOffset now)
+    private void Apply(
+        Guid? categoryNodeId,
+        AllocationSource? source,
+        AutomaticStage? stage,
+        decimal? confidence,
+        DateTimeOffset now)
     {
         CategoryNodeId = categoryNodeId;
         AllocationSource = source;
         AutomaticStage = stage;
+        AutomaticConfidence = confidence;
         AllocationDecidedAtUtc = now;
         AllocationVersion++;
     }

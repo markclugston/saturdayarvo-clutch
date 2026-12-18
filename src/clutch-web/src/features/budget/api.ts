@@ -6,6 +6,8 @@ import {
   BudgetReviewSchema,
   BudgetTransactionsSchema,
   CategoryBudgetSchema,
+  RelearnStatusSchema,
+  type RelearnStatus,
   type AllocationResult,
 } from '@/lib/api/schemas'
 
@@ -91,5 +93,33 @@ export function useClearCategoryBudget(categoryId: string) {
       { method: 'DELETE' },
     ),
     onSuccess: () => invalidate(),
+  })
+}
+
+export const relearnQueryKey = ['relearn'] as const
+
+/** The caller's latest full relearn, or null when they have never run one (204). */
+export function useRelearnStatus() {
+  return useQuery<RelearnStatus | null>({
+    queryKey: relearnQueryKey,
+    queryFn: async () => (await apiRequest('/api/budget-review/relearn', RelearnStatusSchema.optional())) ?? null,
+    refetchOnMount: 'always',
+  })
+}
+
+export function useStartRelearn() {
+  const queryClient = useQueryClient()
+  return useMutation<RelearnStatus, Error, void>({
+    mutationFn: () => apiRequest('/api/budget-review/relearn', RelearnStatusSchema, { method: 'POST' }),
+    // The 202 body is the new status, shown at once (500 ms rule) before any event.
+    onSuccess: (status) => { queryClient.setQueryData(relearnQueryKey, status) },
+  })
+}
+
+export function useCancelRelearn() {
+  const queryClient = useQueryClient()
+  return useMutation<RelearnStatus, Error, void>({
+    mutationFn: () => apiRequest('/api/budget-review/relearn/cancel', RelearnStatusSchema, { method: 'POST' }),
+    onSuccess: (status) => { queryClient.setQueryData(relearnQueryKey, status) },
   })
 }

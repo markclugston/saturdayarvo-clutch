@@ -55,6 +55,33 @@ public sealed class BudgetEventsTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
+    public async Task A_relearn_is_announced_on_connect_and_on_each_rise_to_its_owner_only()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        using var other = await EngineUser.CreateAsync(fixture);
+        using var stream = await Events.OpenAsync(user.Client, null);
+        Assert.Equal(("categorised", "0"), await stream.NextEventAsync());
+
+        await RelearnApi.StartAsync(other);
+        await RelearnApi.StartAsync(user);
+        var (name, revision) = await stream.NextEventAsync();
+        Assert.Equal("relearn", name);
+        Assert.True(long.Parse(revision, System.Globalization.CultureInfo.InvariantCulture) > 0);
+
+        await RelearnApi.CancelAsync(user);
+        var (nextName, next) = await stream.NextEventAsync();
+        Assert.Equal("relearn", nextName);
+        Assert.True(long.Parse(next, System.Globalization.CultureInfo.InvariantCulture)
+            > long.Parse(revision, System.Globalization.CultureInfo.InvariantCulture));
+
+        // A connection made later hears the current revision at once.
+        using var reconnect = await Events.OpenAsync(user.Client, null);
+        Assert.Equal(("categorised", "0"), await reconnect.NextEventAsync());
+        Assert.Equal(("relearn", next), await reconnect.NextEventAsync());
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
     public async Task A_change_saved_by_another_instance_is_sent()
     {
         using var user = await EngineUser.CreateAsync(fixture);
@@ -208,6 +235,26 @@ public sealed class BudgetEventsTests(SqlServerFixture fixture)
                 if (line.StartsWith("data: ", StringComparison.Ordinal))
                 {
                     return line["data: ".Length..];
+                }
+            }
+
+            throw new InvalidOperationException("The stream ended.");
+        }
+
+        // The name and data of the next event, skipping keep-alive comments.
+        public async Task<(string Name, string Data)> NextEventAsync()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var name = "message";
+            while (await reader.ReadLineAsync(timeout.Token) is { } line)
+            {
+                if (line.StartsWith("event: ", StringComparison.Ordinal))
+                {
+                    name = line["event: ".Length..];
+                }
+                else if (line.StartsWith("data: ", StringComparison.Ordinal))
+                {
+                    return (name, line["data: ".Length..]);
                 }
             }
 

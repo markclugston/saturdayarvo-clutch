@@ -8,7 +8,7 @@ namespace Clutch.API.Tests.Unit.Telemetry;
 public sealed class MetricDescriptionTests
 {
     // The metrics that existed when descriptions became required, so broken discovery cannot pass.
-    private const int MinimumInstrumentCount = 57;
+    private const int MinimumInstrumentCount = 58;
 
     private static readonly IReadOnlyList<Instrument> Instruments = DiscoverInstruments();
 
@@ -37,6 +37,23 @@ public sealed class MetricDescriptionTests
         Assert.True(
             Instruments.Count >= MinimumInstrumentCount,
             $"Found {Instruments.Count} metrics; expected at least {MinimumInstrumentCount}.");
+
+    [Fact]
+    public void The_categorisation_meter_describes_relearns_and_the_reasons_of_075()
+    {
+        var categorisation = Instruments.Where(instrument => instrument.Meter.Name == "Clutch.API.Categorisation").ToList();
+
+        Assert.Equal("1.1.0", categorisation[0].Meter.Version);
+        var relearns = Assert.Single(categorisation, instrument => instrument.Name == "clutch.categorisation.relearns");
+        Assert.Contains("outcome", relearns.Description);
+        var started = Assert.Single(categorisation, instrument => instrument.Name == "clutch.categorisation.runs.started");
+        Assert.Contains("relearn", started.Description);
+        Assert.Contains("daily check", started.Description);
+        var abstentions = Assert.Single(categorisation, instrument => instrument.Name == "clutch.categorisation.abstentions");
+        Assert.Contains("more than one option", abstentions.Description);
+        var changes = Assert.Single(categorisation, instrument => instrument.Name == "clutch.categorisation.changes");
+        Assert.Contains("confidence", changes.Description);
+    }
 
     private static List<Instrument> DiscoverInstruments()
     {

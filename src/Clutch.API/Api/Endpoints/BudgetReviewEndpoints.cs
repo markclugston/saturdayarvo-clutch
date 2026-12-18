@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Clutch.API.Application.Budget;
+using Clutch.API.Application.Categorisation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 
@@ -67,6 +68,53 @@ public static class BudgetReviewEndpoints
                 hub,
                 timeProvider,
                 lifetime.ApplicationStopping);
+        });
+
+        // The caller's own full relearn: status, start and cancel (075 contracts/api.md). No body or query.
+        group.MapGet("/relearn", async (
+            ClaimsPrincipal principal,
+            RelearnService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            return await service.GetAsync(ownerUserId, cancellationToken) is { } status
+                ? Results.Ok(status)
+                : Results.NoContent();
+        });
+
+        group.MapPost("/relearn", async (
+            ClaimsPrincipal principal,
+            RelearnService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            return Results.Json(await service.StartAsync(ownerUserId, cancellationToken), statusCode: StatusCodes.Status202Accepted);
+        });
+
+        group.MapPost("/relearn/cancel", async (
+            ClaimsPrincipal principal,
+            RelearnService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            return await service.CancelAsync(ownerUserId, cancellationToken) is { } status
+                ? Results.Json(status, statusCode: StatusCodes.Status202Accepted)
+                : throw new Api.ProblemDetails.ApiProblemException(
+                    StatusCodes.Status409Conflict,
+                    "No Relearn In Progress",
+                    "There is no relearn to cancel.");
         });
 
         group.MapPut("/allocations", async (

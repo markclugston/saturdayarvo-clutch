@@ -35,7 +35,9 @@ internal static class BudgetTestSupport
         string Description,
         string Amount,
         string AccountDescription,
-        Guid? CategoryId);
+        Guid? CategoryId,
+        string? Allocation = null,
+        int? ConfidencePercent = null);
 
     public sealed record TransactionsDto(List<TransactionDto> Items);
 

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
-import { budgetReviewQueryKey } from './api'
+import { budgetReviewQueryKey, relearnQueryKey } from './api'
 
 const RevisionSchema = z.coerce.number().int().nonnegative()
 const FIRST_REOPEN_DELAY_MS = 5_000
@@ -34,6 +34,11 @@ export function useCategorisationEvents(month: string, selected: string[]) {
           setRevision((current) => Math.max(current ?? next.data, next.data))
         }
       })
+      // A relearn's progress moved: the status is read again (FR-044).
+      source.addEventListener('relearn', () => {
+        delay = FIRST_REOPEN_DELAY_MS
+        void queryClient.invalidateQueries({ queryKey: relearnQueryKey })
+      })
       source.addEventListener('error', () => {
         if (source.readyState !== EventSource.CLOSED) {
           return
@@ -48,7 +53,7 @@ export function useCategorisationEvents(month: string, selected: string[]) {
       clearTimeout(reopening)
       source.close()
     }
-  }, [])
+  }, [queryClient])
 
   useEffect(() => {
     if (revision === null || (refetched.current !== null && revision <= refetched.current)) {

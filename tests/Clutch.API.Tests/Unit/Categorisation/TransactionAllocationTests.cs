@@ -26,8 +26,8 @@ public sealed class TransactionAllocationTests
         var category = Guid.NewGuid();
         row.AllocateManually(category, Now);
 
-        Assert.False(row.TryAllocateAutomatically(Guid.NewGuid(), AutomaticStage.Exact, Now));
-        Assert.False(row.TryAllocateAutomatically(null, AutomaticStage.Ml, Now));
+        Assert.False(row.TryAllocateAutomatically(Guid.NewGuid(), AutomaticStage.Exact, 1m, Now));
+        Assert.False(row.TryAllocateAutomatically(null, AutomaticStage.Ml, 1m, Now));
         Assert.Equal(category, row.CategoryNodeId);
         Assert.Equal(1, row.AllocationVersion);
     }
@@ -36,7 +36,7 @@ public sealed class TransactionAllocationTests
     public void Unallocated_clears_source_and_stage()
     {
         var row = Create();
-        row.TryAllocateAutomatically(Guid.NewGuid(), AutomaticStage.Merchant, Now);
+        row.TryAllocateAutomatically(Guid.NewGuid(), AutomaticStage.Merchant, 1m, Now);
 
         Assert.True(row.AllocateManually(null, Now));
 
@@ -51,7 +51,7 @@ public sealed class TransactionAllocationTests
     {
         var row = Create();
         var category = Guid.NewGuid();
-        row.TryAllocateAutomatically(category, AutomaticStage.Exact, Now);
+        row.TryAllocateAutomatically(category, AutomaticStage.Exact, 1m, Now);
 
         Assert.True(row.AllocateManually(category, Now));
 
@@ -66,9 +66,61 @@ public sealed class TransactionAllocationTests
 
         Assert.False(row.AllocateManually(null, Now));
         var category = Guid.NewGuid();
-        row.TryAllocateAutomatically(category, AutomaticStage.Exact, Now);
-        Assert.False(row.TryAllocateAutomatically(category, AutomaticStage.Exact, Now));
+        row.TryAllocateAutomatically(category, AutomaticStage.Exact, 1m, Now);
+        Assert.False(row.TryAllocateAutomatically(category, AutomaticStage.Exact, 1m, Now));
         Assert.Equal(1, row.AllocationVersion);
+    }
+
+    [Fact]
+    public void An_automatic_allocation_stores_its_confidence()
+    {
+        var row = Create();
+
+        row.TryAllocateAutomatically(Guid.NewGuid(), AutomaticStage.Ml, 0.9345m, Now);
+
+        Assert.Equal(0.9345m, row.AutomaticConfidence);
+    }
+
+    [Fact]
+    public void A_manual_allocation_and_unallocated_clear_the_confidence()
+    {
+        var row = Create();
+        var category = Guid.NewGuid();
+        row.TryAllocateAutomatically(category, AutomaticStage.Ml, 0.95m, Now);
+        row.AllocateManually(category, Now);
+        Assert.Null(row.AutomaticConfidence);
+
+        var other = Create();
+        other.TryAllocateAutomatically(category, AutomaticStage.Ml, 0.95m, Now);
+        other.TryAllocateAutomatically(null, AutomaticStage.Ml, 1m, Now);
+        Assert.Null(other.AutomaticConfidence);
+    }
+
+    [Fact]
+    public void A_confidence_only_update_raises_the_version_and_keeps_the_allocation()
+    {
+        var row = Create();
+        var category = Guid.NewGuid();
+        row.TryAllocateAutomatically(category, AutomaticStage.Ml, 0.95m, Now);
+
+        Assert.True(row.TryUpdateAutomaticConfidence(0.96m));
+
+        Assert.Equal(0.96m, row.AutomaticConfidence);
+        Assert.Equal(category, row.CategoryNodeId);
+        Assert.Equal(Now, row.AllocationDecidedAtUtc);
+        Assert.Equal(2, row.AllocationVersion);
+        Assert.False(row.TryUpdateAutomaticConfidence(0.96m));
+        Assert.Equal(2, row.AllocationVersion);
+    }
+
+    [Fact]
+    public void A_confidence_only_update_never_touches_a_manual_allocation()
+    {
+        var row = Create();
+        row.AllocateManually(Guid.NewGuid(), Now);
+
+        Assert.False(row.TryUpdateAutomaticConfidence(0.96m));
+        Assert.Null(row.AutomaticConfidence);
     }
 
     [Fact]

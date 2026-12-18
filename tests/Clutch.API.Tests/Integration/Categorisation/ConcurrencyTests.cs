@@ -373,7 +373,7 @@ public sealed class ConcurrencyTests(SqlServerFixture fixture)
     internal sealed class HeldClassifier : ICategoryClassifier
     {
         private readonly MlNetCategoryClassifier _inner = new();
-        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly ManualResetEventSlim _gate = new();
 
         public bool Broken { get; init; }
@@ -383,6 +383,13 @@ public sealed class ConcurrencyTests(SqlServerFixture fixture)
         public int FormatVersion => _inner.FormatVersion;
 
         public void Release() => _gate.Set();
+
+        /// <summary>Holds the next training again, and re-arms <see cref="Started"/>.</summary>
+        public void Hold()
+        {
+            _started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _gate.Reset();
+        }
 
         public byte[] Train(IReadOnlyList<TrainingExample> examples, CancellationToken cancellationToken)
         {

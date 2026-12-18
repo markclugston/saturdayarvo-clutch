@@ -4,6 +4,7 @@ import {
   changedLines,
   computePlan,
   planSteps,
+  quickSteps,
   reach,
   resolveImport,
   reverseGraph,
@@ -171,4 +172,17 @@ test('the map must name every spec, feature and API file, and only specs that ex
     `web feature ${W}/features/reports is in no area`,
     'API file src/Clutch.API/Application/Reports/X.cs is in no area',
   ])
+})
+
+const later = (changed) => quickSteps(steps(computePlan(changed, repo({ nodeTestsIn: () => ['scripts/affected-tests.test.mjs'] }))))?.map((each) => each.id)
+
+test('ticks and validation notes made after a verified run need only quick checks', () => {
+  assert.deepEqual(later(['specs/001-x/tasks.md', 'specs/001-x/validation.md']), ['task-evidence'])
+  assert.deepEqual(later(['specs/001-x/validation.md']), [])
+  assert.deepEqual(later(['scripts/affected-tests.mjs']), ['verify-map', 'script-tests'])
+})
+
+test('a code change made after a verified run still needs a new run', () => {
+  assert.equal(later(['specs/001-x/tasks.md', `${W}/features/mortgages/MortgagesPage.tsx`]), undefined)
+  assert.equal(later(['src/Clutch.API/Program.cs']), undefined)
 })

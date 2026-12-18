@@ -236,7 +236,7 @@ public sealed class ScenarioTests(SqlServerFixture fixture)
     }
 
     // Predicts by the last word of the description, with the confidence the test sets for new names.
-    private sealed class ScriptedClassifier : ICategoryClassifier
+    internal sealed class ScriptedClassifier : ICategoryClassifier
     {
         private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly ManualResetEventSlim _gate = new(initialState: true);

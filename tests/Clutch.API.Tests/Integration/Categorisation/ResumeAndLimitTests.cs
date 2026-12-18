@@ -541,6 +541,8 @@ public sealed class ResumeAndLimitTests(SqlServerFixture fixture)
         await user.AllocateRowsAsync(other, await user.SeedRowAsync("Secret Payee"));
         await user.AllocateRowsAsync(history.Gym, await user.SeedRowAsync("Secret Payee"));
         await user.SeedRowAsync("Secret Payee");
+        // Nothing like it in the history, so step 3 is not confident enough and abstains.
+        await user.SeedRowAsync("Qqqq Wwww Eeee");
         var names = new HashSet<string>(StringComparer.Ordinal);
         using var listener = new MeterListener
         {
@@ -571,7 +573,9 @@ public sealed class ResumeAndLimitTests(SqlServerFixture fixture)
 
         foreach (var name in new[] { "abstentions", "training.duration", "batches.failed", "runs.failed", "pending_users" })
         {
-            Assert.Contains(names, item => item.EndsWith(name, StringComparison.Ordinal));
+            Assert.True(
+                names.Any(item => item.EndsWith(name, StringComparison.Ordinal)),
+                $"{name} was not recorded; saw {string.Join(", ", names)}.");
         }
 
         Assert.Contains(log.Messages, message => message.Contains("Categorisation run", StringComparison.Ordinal));

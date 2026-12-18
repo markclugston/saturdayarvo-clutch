@@ -116,3 +116,94 @@ public sealed class TrainingWeightTests
     [Fact]
     public void A_future_date_weighs_one() => Assert.Equal(1f, TrainingWeight.For(Today.AddDays(3), Today));
 }
+
+public sealed class MlHistoryRuleTests
+{
+    private static readonly Guid Gym = Guid.NewGuid();
+    private static readonly Guid Fuel = Guid.NewGuid();
+
+    [Fact]
+    public void The_activation_minimums_are_the_074_values()
+    {
+        Assert.Equal(20, CategorisationSettings.MlMinimumSignals);
+        Assert.Equal(2, CategorisationSettings.MlMinimumCategories);
+        Assert.Equal(5, CategorisationSettings.MlCategoryMinimumSignals);
+        Assert.Equal(20, CategorisationSettings.MlMinimumPredictions);
+    }
+
+    [Fact]
+    public void An_example_names_the_categories_of_its_own_history()
+    {
+        var features = new Clutch.API.Application.Categorisation.CategoryFeatures(
+            "SHOP", null, TransactionDirection.Outgoing, Guid.NewGuid(), 10m, new DateOnly(2026, 3, 1),
+            [
+                new LearningSignal(Guid.NewGuid(), Gym, DateTimeOffset.UtcNow, new DateOnly(2026, 1, 1), "SHOP", 10m),
+                new LearningSignal(Guid.NewGuid(), Gym, DateTimeOffset.UtcNow, new DateOnly(2026, 2, 1), "SHOP", 10m),
+            ]);
+
+        var categories = Clutch.API.Application.Categorisation.ModelTrainer.MatchCategories(
+            new Clutch.API.Application.Categorisation.TrainingExample(features, Fuel, 1f));
+
+        Assert.Equal([Gym], categories.ToArray());
+    }
+
+    // FR-012: calibration weights a held-out prediction as scoring weights it.
+    [Fact]
+    public void Calibration_applies_the_match_weighting()
+    {
+        var examples = Enumerable.Range(0, 60).Select(index =>
+        {
+            var (name, category) = index % 2 == 0 ? ("GYM", Gym) : ("FUEL", Fuel);
+            return new Clutch.API.Application.Categorisation.TrainingExample(
+                new Clutch.API.Application.Categorisation.CategoryFeatures(
+                    name, null, TransactionDirection.Outgoing, Guid.NewGuid(), 10m + index, new DateOnly(2026, 3, 1),
+                    [new LearningSignal(Guid.NewGuid(), category, DateTimeOffset.UtcNow, new DateOnly(2026, 2, 1), name, 10m)]),
+                category,
+                1f);
+        }).ToList();
+        var eligibility = MlActivation.Evaluate(
+            [.. examples.Select(example => (TransactionDirection.Outgoing, example.CategoryId))]);
+        var unweighted = examples
+            .Select(example => example with { Features = example.Features with { History = [] } })
+            .ToList();
+
+        // Raw 0.85 is below the lowest threshold of 0.90; weighted with its match it is 0.919.
+        Assert.NotNull(Clutch.API.Application.Categorisation.ModelTrainer.Train(
+            new ByName(), examples, eligibility, CancellationToken.None));
+        Assert.Null(Clutch.API.Application.Categorisation.ModelTrainer.Train(
+            new ByName(), unweighted, eligibility, CancellationToken.None));
+    }
+
+    // Gives a description's own category 0.85 and the other 0.15.
+    private sealed class ByName : Clutch.API.Application.Categorisation.ICategoryClassifier
+    {
+        public int FormatVersion => 1;
+
+        public byte[] Train(
+            IReadOnlyList<Clutch.API.Application.Categorisation.TrainingExample> examples,
+            CancellationToken cancellationToken) => [];
+
+        public Clutch.API.Application.Categorisation.ICategoryModel Load(byte[] model) => new Model();
+
+        private sealed class Model : Clutch.API.Application.Categorisation.ICategoryModel
+        {
+            public IReadOnlyList<IReadOnlyDictionary<Guid, double>> Score(
+                IReadOnlyList<Clutch.API.Application.Categorisation.CategoryFeatures> features) =>
+                [.. features.Select(feature => (IReadOnlyDictionary<Guid, double>)new Dictionary<Guid, double>
+                {
+                    [Gym] = feature.DescriptionKey == "GYM" ? 0.85 : 0.15,
+                    [Fuel] = feature.DescriptionKey == "FUEL" ? 0.85 : 0.15,
+                })];
+        }
+    }
+
+    [Fact]
+    public void An_example_without_history_names_no_category()
+    {
+        var features = new Clutch.API.Application.Categorisation.CategoryFeatures(
+            "SHOP", null, TransactionDirection.Outgoing, Guid.NewGuid(), 10m);
+
+        Assert.Empty(Clutch.API.Application.Categorisation.ModelTrainer.MatchCategories(
+            new Clutch.API.Application.Categorisation.TrainingExample(features, Fuel, 1f)));
+    }
+}

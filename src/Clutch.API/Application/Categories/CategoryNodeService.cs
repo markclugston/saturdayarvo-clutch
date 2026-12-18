@@ -172,6 +172,7 @@ public sealed class CategoryNodeService(
             setters => setters
                 .SetProperty(row => row.AllocationSource, (AllocationSource?)null)
                 .SetProperty(row => row.AutomaticStage, (AutomaticStage?)null)
+                .SetProperty(row => row.AutomaticConfidence, (decimal?)null)
                 .SetProperty(row => row.AllocationVersion, row => row.AllocationVersion + 1)
                 .SetProperty(row => row.CategoryNodeId, (Guid?)null),
             cancellationToken);

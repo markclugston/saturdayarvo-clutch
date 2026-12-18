@@ -39,7 +39,8 @@ The web schema (`features/budget/api.ts`) requires both fields.
 
 `POST /api/budget-review/relearn` → `202` with the status body above: the new run, or the run already
 `Waiting`, `Running` or `Cancelling` (FR-041: never a second run). No rate limit is added: a repeat
-press while one runs changes nothing, and a run holds the user's engine lease.
+press while one runs changes nothing, a run holds the user's engine lease, and only one relearn runs at
+a time in an instance (FR-048), so relearns cannot take up the other background slots.
 
 ## Cancel
 

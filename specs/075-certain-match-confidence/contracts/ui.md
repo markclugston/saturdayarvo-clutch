@@ -9,11 +9,11 @@ renders `AllocationConfidence`:
 
 | Item | Cell |
 |---|---|
-| `allocation: "Automatic"`, `confidencePercent: n` | `{n}%` as text, left aligned (a displayed value, WEB-001) |
+| `allocation: "Automatic"`, `confidencePercent: n` | `{n}%` as text |
 | `allocation: "Manual"` | `UserCheck` icon (lucide-react, not used elsewhere on the page), `aria-hidden`, inside a focusable `span` with `role="img"`, `aria-label="Allocated by you"` and `tabIndex={0}`, wrapped in `Tooltip` with content "You allocated this transaction yourself." |
 | Unallocated, or `Automatic` with `confidencePercent: null` | empty |
 
-The column follows the list standard (§12) like the existing columns; the 071 approved differences are
+The header and cells are right aligned, as list numbers are (WEB-001). The column follows the list standard (§12); the 071 approved differences are
 unchanged. It updates with the row on every refetch (FR-022).
 
 ## Relearn control (FR-040–FR-047)

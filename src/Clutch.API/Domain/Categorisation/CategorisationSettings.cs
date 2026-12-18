@@ -3,9 +3,11 @@ namespace Clutch.API.Domain.Categorisation;
 /// <summary>The engine's fixed values (spec 074 Assumptions). They are not user settings.</summary>
 public static class CategorisationSettings
 {
-    public const int ConsensusWindow = 5;
-    public const int ConsensusAgreement = 4;
-    public const int NoMerchantMinimumSignals = 3;
+    /// <summary>Signals on transactions older than this are set aside only to end a conflict (075 FR-006).</summary>
+    public const int ConflictAgeMonths = 13;
+
+    /// <summary>How much the match's own categories count for in step 3 (075 FR-010).</summary>
+    public const double MlMatchCategoryWeight = 2.0;
 
     public const int MlMinimumSignals = 20;
     public const int MlMinimumCategories = 2;
@@ -19,6 +21,9 @@ public static class CategorisationSettings
     public const double HalfLifeMonths = 24;
     public const double MinimumTrainingWeight = 0.25;
 
+    /// <summary>Training steps a full relearn reports: the cross-check folds, then the final fit (075 data-model).</summary>
+    public const int RelearnTrainingSteps = MlCrossCheckFolds + 1;
+
     public const int OverdueManualActions = 4;
     public const int BatchSize = 500;
     public const int MaximumFailedAttempts = 4;
@@ -27,6 +32,8 @@ public static class CategorisationSettings
     public static readonly TimeSpan QuietPeriod = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan LeaseLifetime = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan LeaseRenewalInterval = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan RelearnHeartbeatInterval = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan RelearnCancelPollInterval = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan[] RetryDelays =

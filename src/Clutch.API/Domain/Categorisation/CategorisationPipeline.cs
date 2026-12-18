@@ -2,25 +2,26 @@ using Clutch.API.Domain.Transactions;
 
 namespace Clutch.API.Domain.Categorisation;
 
-public enum AmbiguousKey
+/// <summary>The key that was not certain, when a transaction passes on to stage 3 because of one.</summary>
+public enum NotCertainKey
 {
     Description,
     Merchant,
 }
 
 /// <summary>
-/// What stages 1 and 2 say about a transaction: a category, an ambiguous key that stops the
-/// pipeline, or neither, which passes the transaction on to stage 3.
+/// What stages 1 and 2 say about a transaction: a category from a certain key, or none, which
+/// passes the transaction on to stage 3 (FR-003).
 /// </summary>
 public sealed record PipelineDecision(
     Guid? CategoryId,
     AutomaticStage? Stage,
-    AmbiguousKey? Ambiguous,
-    ConsensusResult? Evidence,
+    CertaintyResult? Evidence,
     AutomaticStage StageReached,
-    string? Merchant = null)
+    string? Merchant = null,
+    NotCertainKey? NotCertain = null)
 {
-    public bool PassesOn => CategoryId is null && Ambiguous is null;
+    public bool PassesOn => CategoryId is null;
 }
 
 /// <summary>The signals of one merchant name: the transaction's own key, or a family it belongs to.</summary>
@@ -30,44 +31,40 @@ public static class CategorisationPipeline
 {
     /// <param name="merchantKey">Null is no merchant.</param>
     /// <param name="descriptionSignals">Signals sharing the description key and direction.</param>
-    /// <param name="merchantEvidence">In the transaction's direction, nearest first (FR-024).</param>
+    /// <param name="merchantEvidence">In the transaction's direction, nearest first (074 FR-024).</param>
+    /// <param name="evaluationDate">The date the 13-month rule is counted back from.</param>
     public static PipelineDecision Decide(
         string? merchantKey,
         IReadOnlyCollection<LearningSignal> descriptionSignals,
-        IEnumerable<MerchantEvidence> merchantEvidence)
+        IEnumerable<MerchantEvidence> merchantEvidence,
+        DateOnly evaluationDate)
     {
-        var exact = Consensus.Of(descriptionSignals);
-        if (exact is { IsAmbiguous: true })
+        var exact = Certainty.Of(descriptionSignals, evaluationDate);
+        if (exact is { IsCertain: true })
         {
-            return new(null, null, AmbiguousKey.Description, exact, AutomaticStage.Exact);
+            return new(exact.CategoryId, AutomaticStage.Exact, exact, AutomaticStage.Exact);
         }
 
-        // A description with no merchant needs more agreeing decisions (FR-013).
-        if (exact is not null
-            && (merchantKey is not null || exact.Agreeing >= CategorisationSettings.NoMerchantMinimumSignals))
-        {
-            return new(exact.CategoryId, AutomaticStage.Exact, null, exact, AutomaticStage.Exact);
-        }
-
+        NotCertainKey? notCertain = exact is null ? null : NotCertainKey.Description;
         if (merchantKey is null)
         {
-            return new(null, null, null, null, AutomaticStage.Exact);
+            return new(null, null, exact, AutomaticStage.Exact, null, notCertain);
         }
 
-        // The nearest name with any decision settles it; one decision is enough (FR-022, FR-024).
+        // Step 2 is tried whatever step 1 said; the nearest name with any decision settles it (FR-004).
         foreach (var (name, signals) in merchantEvidence)
         {
-            var merchant = Consensus.Of(signals);
+            var merchant = Certainty.Of(signals, evaluationDate);
             if (merchant is null)
             {
                 continue;
             }
 
-            return merchant.IsAmbiguous
-                ? new(null, null, AmbiguousKey.Merchant, merchant, AutomaticStage.Merchant, name)
-                : new(merchant.CategoryId, AutomaticStage.Merchant, null, merchant, AutomaticStage.Merchant, name);
+            return merchant.IsCertain
+                ? new(merchant.CategoryId, AutomaticStage.Merchant, merchant, AutomaticStage.Merchant, name)
+                : new(null, null, merchant, AutomaticStage.Merchant, name, NotCertainKey.Merchant);
         }
 
-        return new(null, null, null, null, AutomaticStage.Merchant);
+        return new(null, null, exact, AutomaticStage.Merchant, null, notCertain);
     }
 }

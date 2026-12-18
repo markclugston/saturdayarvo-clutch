@@ -70,7 +70,9 @@ engine as built (`specs/074-categorisation-engine/plan.md` Execution model). Onl
     `Cancelling` (then returns it unchanged), bumps `RelearnRevision`, signals the worker. Behind a
     non-overdue run, the relearn is newer work and stops it at its next safe point (074 FR-054); behind an
     overdue ML run it stays `Waiting` (FR-048). The poll starts a `Waiting` relearn as soon as the
-    user's lease is free.
+    user's lease is free, no other relearn is running in the instance and a background slot is free.
+    Both slots are taken without waiting, before the lease, and freed when the run ends. Until then the
+    user's other work runs as usual.
   - While it holds the lease, `CategorisationStates.RunIsRelearn` is set: the poll and signal never
     replace it while it has not expired, so other work waits (FR-048). Manual allocations save as usual; their `Keys` items run
     after it, and every engine update stays conditional on version and source (074 FR-050).

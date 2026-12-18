@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Persistence;
 using Clutch.API.Tests.Integration.Accounts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Clutch.API.Tests.Integration.Budget.BudgetTestSupport;
 using static Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
 
@@ -83,6 +86,55 @@ public sealed class BudgetReviewTransactionsTests(SqlServerFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemDto>();
         Assert.Contains(field, problem!.Errors!.Keys);
+    }
+
+    // 075 FR-020, FR-021, SC-004: how each listed transaction says it was allocated.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Each_item_says_how_it_was_allocated_and_how_sure_the_engine_was()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var food = await CreateNodeAsync(client, "Food");
+        var account = await CreateAccountAsync(client, "Everyday");
+        var manual = await SeedAsync(fixture, account, November, 1m, "Manual", categoryId: food.Id);
+        var exact = await AutomaticAsync(account, food.Id, "Exact", AutomaticStage.Exact, 1m);
+        var merchant = await AutomaticAsync(account, food.Id, "Merchant", AutomaticStage.Merchant, 1m);
+        var model = await AutomaticAsync(account, food.Id, "Model", AutomaticStage.Ml, 0.9345m);
+        var nearly = await AutomaticAsync(account, food.Id, "Nearly", AutomaticStage.Ml, 0.9960m);
+        var unscored = await AutomaticAsync(account, food.Id, "Unscored", AutomaticStage.Ml, null);
+        var loose = await SeedAsync(fixture, account, November, 2m, "Loose");
+
+        var items = (await TransactionsAsync(client, "2026-11", food.Id.ToString()))
+            .Concat(await TransactionsAsync(client, "2026-11", "unallocated"))
+            .ToDictionary(item => item.Id, item => (item.Allocation, item.ConfidencePercent));
+
+        Assert.Equal(("Manual", null), items[manual]);
+        Assert.Equal(("Automatic", 100), items[exact]);
+        Assert.Equal(("Automatic", 100), items[merchant]);
+        Assert.Equal(("Automatic", 93), items[model]);
+        Assert.Equal(("Automatic", 99), items[nearly]);
+        Assert.Equal(("Automatic", null), items[unscored]);
+        Assert.Equal((null, null), items[loose]);
+
+        using var other = await SignedInClientAsync(fixture.Factory);
+        Assert.Empty(await TransactionsAsync(other, "2026-11", "unallocated"));
+    }
+
+    private async Task<Guid> AutomaticAsync(
+        Guid account, Guid category, string description, AutomaticStage stage, decimal? confidence)
+    {
+        var id = await SeedAsync(fixture, account, November, 1m, description);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Guid? node = category;
+        AllocationSource? source = AllocationSource.Automatic;
+        AutomaticStage? by = stage;
+        await db.Transactions.Where(row => row.Id == id).ExecuteUpdateAsync(setters => setters
+            .SetProperty(row => row.CategoryNodeId, node)
+            .SetProperty(row => row.AllocationSource, source)
+            .SetProperty(row => row.AutomaticStage, by)
+            .SetProperty(row => row.AutomaticConfidence, confidence));
+        return id;
     }
 
     [Fact]

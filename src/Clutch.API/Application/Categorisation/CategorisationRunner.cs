@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Data.SqlTypes;
 using System.Diagnostics;
@@ -36,6 +37,8 @@ public sealed class CategorisationRunner(
     // Background work shares these, so interactive requests keep the database and thread pool (FR-060).
     private readonly SemaphoreSlim _backgroundSlots = new(CategorisationSettings.MaximumConcurrentBackgroundRuns);
     private readonly SemaphoreSlim _trainingSlot = new(1);
+    // One full relearn at a time in this instance (075 FR-048).
+    private readonly SemaphoreSlim _relearnSlot = new(1);
 
     // The latest run of each user on this instance, told to check its lease when another takes it.
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _leaseChecks = new(StringComparer.Ordinal);
@@ -88,7 +91,9 @@ public sealed class CategorisationRunner(
                 "Categorisation run {RunId} for user {UserId} failed.",
                 run.RunId,
                 run.OwnerUserId);
-            retryAfter = await RecordFailureAsync(run, CancellationToken.None);
+            retryAfter = run.IsRelearn
+                ? await FailRelearnAsync(run)
+                : await RecordFailureAsync(run, CancellationToken.None);
         }
         finally
         {
@@ -96,9 +101,60 @@ public sealed class CategorisationRunner(
                 run.Trigger, FurthestStage(run.Furthest), outcome, Stopwatch.GetElapsedTime(started));
             _leaseChecks.TryRemove(KeyValuePair.Create(run.OwnerUserId, run.LeaseCheck));
             await ReleaseAsync(run);
+            if (run.IsRelearn)
+            {
+                FreeRelearnSlots();
+            }
         }
 
         return new RunResult(outcome, run.IsOverdue, retryAfter);
+    }
+
+    // Oldest first, so one user pressing again and again cannot keep the others waiting (FR-048).
+    // A relearn held up by its own user's overdue run does not hold up the queue.
+    private static Task<bool> HasOlderWaitingRelearnAsync(
+        AppDbContext dbContext,
+        CategorisationRelearn relearn,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var requested = relearn.RequestedAtUtc;
+        var ownerUserId = relearn.OwnerUserId;
+        return dbContext.CategorisationRelearns.AnyAsync(
+            other => other.State == RelearnState.Waiting
+                && other.RequestedAtUtc < requested
+                && other.OwnerUserId != ownerUserId
+                && dbContext.CategorisationStates.Any(state => state.OwnerUserId == other.OwnerUserId
+                    && (state.RunId == null
+                        || state.RunLeaseExpiresAtUtc < now
+                        || (!state.RunIsOverdue && !state.RunIsRelearn))),
+            cancellationToken);
+    }
+
+    /// <summary>Whether a waiting relearn could start now: its own slot and a background slot are free.</summary>
+    public bool RelearnSlotsFree => _relearnSlot.CurrentCount > 0 && _backgroundSlots.CurrentCount > 0;
+
+    // Never waits: a relearn is background work (074 FR-060), and one that cannot start stays Waiting.
+    private async Task<bool> TryTakeRelearnSlotsAsync(CancellationToken cancellationToken)
+    {
+        if (!await _relearnSlot.WaitAsync(TimeSpan.Zero, cancellationToken))
+        {
+            return false;
+        }
+
+        if (await _backgroundSlots.WaitAsync(TimeSpan.Zero, cancellationToken))
+        {
+            return true;
+        }
+
+        _relearnSlot.Release();
+        return false;
+    }
+
+    private void FreeRelearnSlots()
+    {
+        _backgroundSlots.Release();
+        _relearnSlot.Release();
     }
 
     // Decides whether there is anything to do and takes the lease; null is no run.
@@ -132,7 +188,23 @@ public sealed class CategorisationRunner(
         var includeStage3 = stage3 is Stage3Status.Due or Stage3Status.Overdue;
         var overdue = stage3 == Stage3Status.Overdue;
         var free = state.RunId is null || state.RunLeaseExpiresAtUtc < now;
-        if (items.Count == 0 && !includeStage3)
+
+        // A waiting relearn is newer work than a run that is not overdue; an overdue ML run it waits for (FR-048).
+        var relearn = await dbContext.CategorisationRelearns
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.OwnerUserId == ownerUserId, cancellationToken);
+        // With no slot free it stays Waiting and takes no lease, so the user's other work goes on.
+        var relearnDue = relearn is { State: RelearnState.Waiting }
+            && (free || (!state.RunIsOverdue && !state.RunIsRelearn))
+            && RelearnSlotsFree
+            && !await HasOlderWaitingRelearnAsync(dbContext, relearn, now, cancellationToken);
+        if (!relearnDue && state.RunIsRelearn && !free)
+        {
+            // Other work waits behind a relearn that holds the lease (FR-048).
+            return null;
+        }
+
+        if (items.Count == 0 && !includeStage3 && !relearnDue)
         {
             if (free && (state.ViewChangesPending || state.RunId is not null))
             {
@@ -173,6 +245,35 @@ public sealed class CategorisationRunner(
             return null;
         }
 
+        if (relearnDue)
+        {
+            if (!await TryTakeRelearnSlotsAsync(cancellationToken))
+            {
+                return null;
+            }
+
+            Run? started = null;
+            try
+            {
+                started = await StartRelearnAsync(dbContext, state, relearn!, now, cancellationToken);
+                return started;
+            }
+            finally
+            {
+                // A run that started keeps them until it ends.
+                if (started is null)
+                {
+                    FreeRelearnSlots();
+                }
+            }
+        }
+
+        // Only the path above makes a relearn run, whatever asked for this one.
+        if (trigger == "relearn")
+        {
+            trigger = "resume";
+        }
+
         var runId = Guid.NewGuid();
         long? maxItemId = items.Count == 0 ? 0 : items[^1].Id;
         var replaces = fromSignal || overdue;
@@ -182,6 +283,7 @@ public sealed class CategorisationRunner(
                 && (item.RunId == null
                     || item.RunLeaseExpiresAtUtc < now
                     || (!item.RunIsOverdue
+                        && !item.RunIsRelearn
                         && (replaces
                             || item.RunWorkItemId < maxItemId
                             || (includeStage3 && !item.RunIncludesStage3)))))
@@ -190,6 +292,7 @@ public sealed class CategorisationRunner(
                     .SetProperty(item => item.RunId, (Guid?)runId)
                     .SetProperty(item => item.RunIsOverdue, overdue)
                     .SetProperty(item => item.RunIncludesStage3, includeStage3)
+                    .SetProperty(item => item.RunIsRelearn, false)
                     .SetProperty(item => item.RunWorkItemId, maxItemId)
                     .SetProperty(item => item.RunLeaseExpiresAtUtc, expiry),
                 cancellationToken);
@@ -218,8 +321,111 @@ public sealed class CategorisationRunner(
         return run;
     }
 
+    // Takes the lease for a waiting relearn and starts it, or gives the lease back when it was cancelled first.
+    private async Task<Run?> StartRelearnAsync(
+        AppDbContext dbContext,
+        CategorisationState state,
+        CategorisationRelearn relearn,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var ownerUserId = state.OwnerUserId;
+        var runId = relearn.RelearnId;
+        DateTimeOffset? expiry = now + CategorisationSettings.LeaseLifetime;
+        var taken = await dbContext.CategorisationStates
+            .Where(item => item.OwnerUserId == ownerUserId
+                && (item.RunId == null
+                    || item.RunLeaseExpiresAtUtc < now
+                    || (!item.RunIsOverdue && !item.RunIsRelearn)))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(item => item.RunId, (Guid?)runId)
+                    .SetProperty(item => item.RunIsOverdue, false)
+                    .SetProperty(item => item.RunIncludesStage3, false)
+                    .SetProperty(item => item.RunIsRelearn, true)
+                    .SetProperty(item => item.RunWorkItemId, (long?)null)
+                    .SetProperty(item => item.RunLeaseExpiresAtUtc, expiry),
+                cancellationToken);
+        if (taken == 0)
+        {
+            return null;
+        }
+
+        DateTimeOffset? beat = now;
+        var begun = false;
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            begun = await dbContext.CategorisationRelearns
+                .Where(item => item.OwnerUserId == ownerUserId
+                    && item.RelearnId == runId
+                    && item.State == RelearnState.Waiting)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(item => item.State, RelearnState.Running)
+                        .SetProperty(item => item.StartedAtUtc, beat)
+                        .SetProperty(item => item.HeartbeatAtUtc, beat),
+                    cancellationToken) > 0;
+            if (begun)
+            {
+                await BumpRelearnRevisionAsync(dbContext, ownerUserId, cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        });
+        var taking = await dbContext.CategorisationStates
+            .AsNoTracking()
+            .SingleAsync(item => item.OwnerUserId == ownerUserId, cancellationToken);
+        var run = new Run(ownerUserId, runId, "relearn", taking, [], includesStage3: false, isOverdue: false);
+        if (!begun)
+        {
+            // Cancelled while it waited: nothing to run.
+            await ReleaseAsync(run);
+            return null;
+        }
+
+        _leaseChecks.AddOrUpdate(
+            ownerUserId,
+            run.LeaseCheck,
+            (_, replaced) =>
+            {
+                replaced.Release();
+                return run.LeaseCheck;
+            });
+        await PublishRelearnAsync(dbContext, ownerUserId, cancellationToken);
+        logger.LogInformation("Full relearn {RelearnId} for user {UserId} started.", runId, ownerUserId);
+        return run;
+    }
+
+    private static Task BumpRelearnRevisionAsync(
+        AppDbContext dbContext,
+        string ownerUserId,
+        CancellationToken cancellationToken) =>
+        dbContext.CategorisationStates
+            .Where(state => state.OwnerUserId == ownerUserId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(state => state.RelearnRevision, state => state.RelearnRevision + 1),
+                cancellationToken);
+
+    private async Task PublishRelearnAsync(AppDbContext dbContext, string ownerUserId, CancellationToken cancellationToken)
+    {
+        var revision = await dbContext.CategorisationStates
+            .AsNoTracking()
+            .Where(state => state.OwnerUserId == ownerUserId)
+            .Select(state => state.RelearnRevision)
+            .SingleAsync(cancellationToken);
+        events.PublishRelearn(ownerUserId, revision);
+    }
+
     private async Task WorkAsync(Run run, CancellationToken cancellationToken)
     {
+        if (run.IsRelearn)
+        {
+            await RelearnAsync(run, cancellationToken);
+            return;
+        }
+
         await SkipExhaustedAsync(run, cancellationToken);
         var keys = run.Items.Where(item => item.Kind == CategorisationWorkKind.Keys).ToList();
         if (keys.Count > 0)
@@ -227,6 +433,10 @@ public sealed class CategorisationRunner(
             run.Current = keys;
             await ProcessKeysAsync(run, keys, cancellationToken);
             run.Current = [];
+            if (run.NeedsScoring && !run.IncludesStage3)
+            {
+                await MarkScoringPendingAsync(run, cancellationToken);
+            }
         }
 
         await BumpViewAsync(run, cancellationToken);
@@ -468,7 +678,8 @@ public sealed class CategorisationRunner(
                 row.CategoryNodeId,
                 row.AllocationSource,
                 row.AutomaticStage,
-                row.AllocationVersion))
+                row.AllocationVersion,
+                row.AutomaticConfidence))
             .ToListAsync(cancellationToken);
         var position = ids.Select((id, index) => (id, index)).ToDictionary(item => item.id, item => item.index);
         return new Batch(
@@ -509,25 +720,81 @@ public sealed class CategorisationRunner(
         CancellationToken cancellationToken)
     {
         var changes = new List<Change>();
-        foreach (var (row, decision) in await DecideAsync(run, rows, cancellationToken))
+        foreach (var (row, decision, _) in await DecideAsync(run, rows, withMatch: false, cancellationToken))
         {
             if (Deterministic(row, decision) is { } change)
             {
                 changes.Add(change);
             }
-            else if (decision.PassesOn && row.Source == AllocationSource.Automatic
-                && (row.Stage != AutomaticStage.Ml || mlInactive))
+            else if (decision.PassesOn)
             {
-                changes.Add(Unallocate(row, row.Stage == AutomaticStage.Ml ? "ML inactive" : "no evidence"));
+                // A row a certain key no longer covers goes back to Unallocated and is scored by step 3.
+                if (row.Source == AllocationSource.Automatic && (row.Stage != AutomaticStage.Ml || mlInactive))
+                {
+                    changes.Add(Unallocate(
+                        row,
+                        row.Stage == AutomaticStage.Ml ? "ML inactive"
+                        : decision.NotCertain is not null ? "not certain"
+                        : "no evidence"));
+                }
+
+                if (row.Source != AllocationSource.Automatic || row.Stage != AutomaticStage.Ml)
+                {
+                    run.NeedsScoring = true;
+                }
+
+                if (mlInactive || (decision.NotCertain is not null && await HasNoModelToWaitForAsync(run, cancellationToken)))
+                {
+                    RecordNotCertain(decision);
+                }
             }
         }
 
         return changes;
     }
 
-    private async Task<List<(Row Row, PipelineDecision Decision)>> DecideAsync(
+    // No stored model, and none coming: ML is inactive, or these signals already failed to make one.
+    // What stages 1 and 2 leave then stays Unallocated. Read once per run.
+    private async Task<bool> HasNoModelToWaitForAsync(Run run, CancellationToken cancellationToken)
+    {
+        if (run.NoModelToWaitFor is { } known)
+        {
+            return known;
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ownerUserId = run.OwnerUserId;
+        var none = !await dbContext.CategorisationModels.AnyAsync(model => model.OwnerUserId == ownerUserId, cancellationToken)
+            && (run.State.SignalsRevision == run.State.MlSignalsRevision
+                || !(await EligibilityAsync(dbContext, ownerUserId, cancellationToken)).IsActive);
+        run.NoModelToWaitFor = none;
+        return none;
+    }
+
+    private async Task<Evidence> ReadEvidenceAsync(Run run, IReadOnlyList<Row> rows, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Read once per run: they change only by a manual action, whose work starts a newer run
+        // (query review F3).
+        run.DecidedMerchantKeys ??= await EvidenceReader.DecidedMerchantKeysAsync(
+            dbContext, run.OwnerUserId, cancellationToken);
+        return await EvidenceReader.ReadAsync(
+            dbContext,
+            run.OwnerUserId,
+            [.. rows.Select(row => row.DescriptionKey).Distinct(StringComparer.Ordinal)],
+            [.. rows.Select(row => row.MerchantKey).OfType<string>().Distinct(StringComparer.Ordinal)],
+            run.DecidedMerchantKeys,
+            cancellationToken);
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+
+    private async Task<List<(Row Row, PipelineDecision Decision, IReadOnlyList<LearningSignal> Match)>> DecideAsync(
         Run run,
         IReadOnlyList<Row> rows,
+        bool withMatch,
         CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
@@ -535,53 +802,48 @@ public sealed class CategorisationRunner(
             return [];
         }
 
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        // Read once per run: they change only by a manual action, whose work starts a newer run
-        // (query review F3).
-        run.DecidedMerchantKeys ??= await EvidenceReader.DecidedMerchantKeysAsync(
-            dbContext, run.OwnerUserId, cancellationToken);
-        var evidence = await EvidenceReader.ReadAsync(
-            dbContext,
-            run.OwnerUserId,
-            [.. rows.Select(row => row.DescriptionKey).Distinct(StringComparer.Ordinal)],
-            [.. rows.Select(row => row.MerchantKey).OfType<string>().Distinct(StringComparer.Ordinal)],
-            run.DecidedMerchantKeys,
-            cancellationToken);
+        var evidence = run.RelearnEvidence ?? await ReadEvidenceAsync(run, rows, cancellationToken);
+        var today = Today();
         return [.. rows.Select(row =>
         {
-            var decision = evidence.Decide(row.Direction, row.DescriptionKey, row.MerchantKey);
+            var decision = evidence.Decide(row.Direction, row.DescriptionKey, row.MerchantKey, today);
             run.Reached(decision.StageReached);
-            return (row, decision);
+            IReadOnlyList<LearningSignal> match = withMatch && decision.PassesOn
+                ? evidence.Match(row.Direction, row.DescriptionKey, row.MerchantKey)
+                : [];
+            return (row, decision, match);
         })];
     }
 
-    // The change a stage 1 or 2 result, or an ambiguous key, makes; null when there is none.
+    // The change a certain key makes; null when there is none (FR-001, FR-002).
     private static Change? Deterministic(Row row, PipelineDecision decision)
     {
-        if (decision is { CategoryId: { } category, Stage: { } stage, Evidence: { } evidence })
-        {
-            var matching = $"{evidence.Agreeing} of {evidence.Considered} matching decisions for ";
-            return row.CategoryId == category && row.Source == AllocationSource.Automatic && row.Stage == stage
-                ? null
-                : new Change(
-                    row,
-                    category,
-                    stage,
-                    $"{CategorisationAuditWriter.StageName(stage)}",
-                    matching + (stage == AutomaticStage.Exact ? "this description" : $"merchant {decision.Merchant}"));
-        }
-
-        if (decision.Ambiguous is not { } ambiguous)
+        if (decision is not { CategoryId: { } category, Stage: { } stage, Evidence: { } evidence })
         {
             return null;
         }
 
-        var description = ambiguous == AmbiguousKey.Description;
-        CategorisationMetrics.Abstention(description ? "ambiguous_description" : "ambiguous_merchant");
-        return row.Source == AllocationSource.Automatic
-            ? Unallocate(row, description ? "description ambiguous" : "merchant ambiguous")
-            : null;
+        return row.CategoryId == category && row.Source == AllocationSource.Automatic && row.Stage == stage
+            ? null
+            : new Change(
+                row,
+                category,
+                stage,
+                CategorisationAuditWriter.StageName(stage),
+                stage == AutomaticStage.Exact
+                    ? CategorisationAuditWriter.ExactEvidence(evidence)
+                    : CategorisationAuditWriter.MerchantEvidence(evidence, decision.Merchant),
+                Confidence: 1m);
+    }
+
+    // A transaction whose key was not certain ends Unallocated because step 3 did not allocate it.
+    private static void RecordNotCertain(PipelineDecision decision)
+    {
+        if (decision.NotCertain is { } key)
+        {
+            CategorisationMetrics.Abstention(
+                key == NotCertainKey.Description ? "not_certain_description" : "not_certain_merchant");
+        }
     }
 
     private static Change Unallocate(Row row, string reason) =>
@@ -615,13 +877,34 @@ public sealed class CategorisationRunner(
             var now = timeProvider.GetUtcNow();
             // Rows are locked in the database's Id order, as every write path does (plan.md write order).
             foreach (var group in allowed
-                         .GroupBy(change => (change.CategoryId, change.Stage, change.Row.Version, Previous: change.Row.CategoryId))
+                         .Where(change => !change.ConfidenceOnly)
+                         .GroupBy(change => (
+                             change.CategoryId,
+                             change.Stage,
+                             Confidence: change.Stage == AutomaticStage.Ml ? null : change.Confidence,
+                             change.Row.Version,
+                             Previous: change.Row.CategoryId))
                          .OrderBy(group => group.Min(change => new SqlGuid(change.Row.Id))))
             {
                 applied.AddRange(await UpdateAsync(dbContext, [.. group], now, cancellationToken));
             }
 
-            foreach (var change in applied.Where(change => change.Row.CategoryId != change.CategoryId))
+            // Step 3 confidences differ row by row, so the batch's are written together, after the moves.
+            var scored = applied
+                .Where(change => change.Stage == AutomaticStage.Ml && change.CategoryId is not null)
+                .Select(change => new ConfidenceWrite(change, change.Row.Version + 1, change.Row.Version + 1))
+                .Concat(allowed
+                    .Where(change => change.ConfidenceOnly)
+                    .Select(change => new ConfidenceWrite(change, change.Row.Version, change.Row.Version + 1)))
+                .OrderBy(write => new SqlGuid(write.Change.Row.Id))
+                .ToList();
+            var written = await WriteConfidencesAsync(dbContext, scored, cancellationToken);
+            applied.AddRange(scored
+                .Select(write => write.Change)
+                .Where(change => change.ConfidenceOnly && written.Contains(change.Row.Id)));
+
+            foreach (var change in applied.Where(change => !change.ConfidenceOnly
+                && change.Row.CategoryId != change.CategoryId))
             {
                 dbContext.Audits.Add(CategorisationAuditWriter.Automatic(
                     run.OwnerUserId,
@@ -632,7 +915,9 @@ public sealed class CategorisationRunner(
                     Path(paths, change.Row.CategoryId),
                     Path(paths, change.CategoryId),
                     change.StageText,
-                    change.Evidence));
+                    change.Evidence,
+                    change.CategoryId is null ? null : Confidence.Percent(change.Confidence ?? 1m, change.Stage),
+                    run.IsRelearn));
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -646,11 +931,14 @@ public sealed class CategorisationRunner(
             await transaction.CommitAsync(cancellationToken);
         });
 
-        foreach (var change in applied.Where(change => change.Row.CategoryId != change.CategoryId))
+        foreach (var change in applied.Where(change => change.ConfidenceOnly || change.Row.CategoryId != change.CategoryId))
         {
             CategorisationMetrics.Change(
                 change.Stage,
-                change.CategoryId is null ? "unallocated" : change.Row.CategoryId is null ? "applied" : "changed");
+                change.ConfidenceOnly ? "confidence"
+                : change.CategoryId is null ? "unallocated"
+                : change.Row.CategoryId is null ? "applied"
+                : "changed");
         }
     }
 
@@ -670,6 +958,8 @@ public sealed class CategorisationRunner(
         AllocationSource? source = category is null ? null : AllocationSource.Automatic;
         AutomaticStage? stage = category is null ? null : first.Stage;
         DateTimeOffset? decided = now;
+        // Step 3's is written afterwards, with the rest of the batch's.
+        decimal? confidence = category is null || first.Stage == AutomaticStage.Ml ? null : first.Confidence;
         var updated = await dbContext.Transactions
             .Where(row => ids.Contains(row.Id)
                 && row.AllocationVersion == version
@@ -681,6 +971,7 @@ public sealed class CategorisationRunner(
                     .SetProperty(row => row.CategoryNodeId, category)
                     .SetProperty(row => row.AllocationSource, source)
                     .SetProperty(row => row.AutomaticStage, stage)
+                    .SetProperty(row => row.AutomaticConfidence, confidence)
                     .SetProperty(row => row.AllocationDecidedAtUtc, decided)
                     .SetProperty(row => row.AllocationVersion, next),
                 cancellationToken);
@@ -696,6 +987,44 @@ public sealed class CategorisationRunner(
             .ToListAsync(cancellationToken)).ToHashSet();
         return [.. group.Where(change => written.Contains(change.Row.Id))];
     }
+
+    // One statement for every new step 3 confidence, each conditional on its row's version (FR-023).
+    // Returns the rows it wrote.
+    private static async Task<HashSet<Guid>> WriteConfidencesAsync(
+        AppDbContext dbContext,
+        List<ConfidenceWrite> writes,
+        CancellationToken cancellationToken)
+    {
+        if (writes.Count == 0)
+        {
+            return [];
+        }
+
+        var json = JsonSerializer.Serialize(writes.Select(write => new
+        {
+            write.Change.Row.Id,
+            write.Version,
+            write.Next,
+            Category = write.Change.CategoryId,
+            write.Change.Confidence,
+        }));
+        var written = await dbContext.Database
+            .SqlQuery<Guid>(
+                $"""
+                UPDATE t SET t.[AutomaticConfidence] = c.[Confidence], t.[AllocationVersion] = c.[Next]
+                OUTPUT inserted.[Id] AS [Value]
+                FROM [Transactions] AS t
+                INNER JOIN OPENJSON({json}) WITH (
+                    [Id] uniqueidentifier, [Version] bigint, [Next] bigint,
+                    [Category] uniqueidentifier, [Confidence] decimal(5,4)) AS c ON c.[Id] = t.[Id]
+                WHERE t.[AllocationVersion] = c.[Version] AND t.[CategoryNodeId] = c.[Category]
+                    AND t.[AllocationSource] = 'Automatic' AND t.[AutomaticStage] = 'Ml'
+                """)
+            .ToListAsync(cancellationToken);
+        return [.. written];
+    }
+
+    private sealed record ConfidenceWrite(Change Change, long Version, long Next);
 
     // The batch commits only while the lease is still this run's (research R2).
     private async Task RenewAsync(AppDbContext dbContext, Run run, bool changed, CancellationToken cancellationToken)
@@ -754,6 +1083,7 @@ public sealed class CategorisationRunner(
                     .SetProperty(state => state.RunId, (Guid?)null)
                     .SetProperty(state => state.RunIsOverdue, false)
                     .SetProperty(state => state.RunIncludesStage3, false)
+                    .SetProperty(state => state.RunIsRelearn, false)
                     .SetProperty(state => state.RunWorkItemId, (long?)null)
                     .SetProperty(state => state.RunLeaseExpiresAtUtc, (DateTimeOffset?)null),
                 cancellationToken);
@@ -797,6 +1127,7 @@ public sealed class CategorisationRunner(
                     .SetProperty(state => state.RunId, (Guid?)null)
                     .SetProperty(state => state.RunIsOverdue, false)
                     .SetProperty(state => state.RunIncludesStage3, false)
+                    .SetProperty(state => state.RunIsRelearn, false)
                     .SetProperty(state => state.RunWorkItemId, (long?)null)
                     .SetProperty(state => state.RunLeaseExpiresAtUtc, (DateTimeOffset?)null),
                 CancellationToken.None);
@@ -980,14 +1311,14 @@ public sealed class CategorisationRunner(
         CancellationToken cancellationToken)
     {
         var changes = new List<Change>();
-        var unresolved = new List<Row>();
-        foreach (var (row, decision) in await DecideAsync(run, rows, cancellationToken))
+        var unresolved = new List<(Row Row, PipelineDecision Decision, IReadOnlyList<LearningSignal> Match)>();
+        foreach (var item in await DecideAsync(run, rows, withMatch: true, cancellationToken))
         {
-            if (decision.PassesOn)
+            if (item.Decision.PassesOn)
             {
-                unresolved.Add(row);
+                unresolved.Add(item);
             }
-            else if (Deterministic(row, decision) is { } change)
+            else if (Deterministic(item.Row, item.Decision) is { } change)
             {
                 changes.Add(change);
             }
@@ -999,24 +1330,48 @@ public sealed class CategorisationRunner(
         }
 
         run.Reached(AutomaticStage.Ml);
-        var scores = model.Model.Score([.. unresolved.Select(row => new CategoryFeatures(
-            row.DescriptionKey, row.MerchantKey, row.Direction, row.AccountId, row.Amount))]);
+        var scores = model.Model.Score([.. unresolved.Select(item => new CategoryFeatures(
+            item.Row.DescriptionKey,
+            item.Row.MerchantKey,
+            item.Row.Direction,
+            item.Row.AccountId,
+            item.Row.Amount,
+            item.Row.Date,
+            item.Match))]);
         var threshold = (double)model.ApplyThreshold;
         for (var index = 0; index < unresolved.Count; index++)
         {
-            var row = unresolved[index];
+            var (row, decision, match) = unresolved[index];
             var eligible = eligibility.For(row.Direction);
+            // The match's own categories count for more; the weighted probability is the confidence (FR-010).
+            var weighted = MatchWeighting.Apply(
+                scores[index], match.Select(signal => signal.CategoryId).ToHashSet(), eligible);
             var held = row.Stage == AutomaticStage.Ml ? row.CategoryId : null;
             // A row an earlier stage categorised, now with no evidence, is judged afresh.
-            var category = MlRetention.Decide(held, scores[index], eligible, threshold);
-            var prediction = MlActivation.Predict(scores[index], eligible);
+            var category = MlRetention.Decide(held, weighted, eligible, threshold);
+            var prediction = MlActivation.Predict(weighted, eligible);
             if (category is null && prediction is not null)
             {
                 CategorisationMetrics.Abstention("ml_below_threshold");
             }
 
-            if (category == row.CategoryId)
+            if (category is null)
             {
+                RecordNotCertain(decision);
+            }
+
+            if (category == row.CategoryId && (category is null || held is not null))
+            {
+                if (category is { } kept)
+                {
+                    var confidence = Confidence.Stored(weighted.GetValueOrDefault(kept));
+                    if (row.Confidence is null || Math.Abs(row.Confidence.Value - confidence) >= 0.0001m)
+                    {
+                        changes.Add(new Change(
+                            row, kept, AutomaticStage.Ml, $"ML model {model.Version}", string.Empty, confidence, ConfidenceOnly: true));
+                    }
+                }
+
                 continue;
             }
 
@@ -1027,7 +1382,8 @@ public sealed class CategorisationRunner(
                     chosen,
                     AutomaticStage.Ml,
                     $"ML model {model.Version}",
-                    FormattableString.Invariant($"confidence {scores[index][chosen]:0.000}")));
+                    FormattableString.Invariant($"confidence {weighted[chosen]:0.000}"),
+                    Confidence.Stored(weighted[chosen])));
             }
             else
             {
@@ -1058,20 +1414,40 @@ public sealed class CategorisationRunner(
                 && transaction.DescriptionKey != null
             select new
             {
+                transaction.Id,
                 transaction.DescriptionKey,
                 transaction.MerchantKey,
                 transaction.Direction,
                 transaction.AccountId,
                 transaction.Amount,
                 transaction.TransactionDate,
+                transaction.AllocationDecidedAtUtc,
                 CategoryId = transaction.CategoryNodeId!.Value,
             })
             .ToListAsync(cancellationToken);
-        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var today = Today();
+
+        // Each example's history is its match without its own signal, so it never informs itself (FR-012).
+        var evidence = Evidence.FromSignals([.. signals.Select(signal => (
+            signal.Direction,
+            signal.MerchantKey,
+            new LearningSignal(
+                signal.Id,
+                signal.CategoryId,
+                signal.AllocationDecidedAtUtc ?? DateTimeOffset.MinValue,
+                signal.TransactionDate,
+                signal.DescriptionKey!,
+                signal.Amount)))]);
         var examples = signals
             .Select(signal => new TrainingExample(
                 new CategoryFeatures(
-                    signal.DescriptionKey!, signal.MerchantKey, signal.Direction, signal.AccountId, signal.Amount),
+                    signal.DescriptionKey!,
+                    signal.MerchantKey,
+                    signal.Direction,
+                    signal.AccountId,
+                    signal.Amount,
+                    signal.TransactionDate,
+                    evidence.Match(signal.Direction, signal.DescriptionKey!, signal.MerchantKey, exclude: signal.Id)),
                 signal.CategoryId,
                 TrainingWeight.For(signal.TransactionDate, today)))
             .ToList();
@@ -1137,7 +1513,7 @@ public sealed class CategorisationRunner(
         CancellationToken cancellationToken)
     {
         using var done = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using var training = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var training = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, run.CancelToken);
         var renewal = RenewWhileAsync(run, training, done.Token);
         var started = Stopwatch.GetTimestamp();
         var outcome = "failed";
@@ -1147,7 +1523,9 @@ public sealed class CategorisationRunner(
             try
             {
                 var trained = await Task.Run(
-                    () => ModelTrainer.Train(classifier, examples, eligibility, training.Token), training.Token);
+                    () => ModelTrainer.Train(
+                        classifier, examples, eligibility, training.Token, steps => run.TrainingStepsDone = steps),
+                    training.Token);
                 outcome = trained is null ? "unusable" : "usable";
                 return trained;
             }
@@ -1155,6 +1533,12 @@ public sealed class CategorisationRunner(
             {
                 _trainingSlot.Release();
             }
+        }
+        catch (OperationCanceledException)
+            when (run.CancelRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The user cancelled: the new model is discarded and the previous one stays (FR-046).
+            throw new RelearnCancelledException();
         }
         catch (OperationCanceledException)
             when (training.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -1307,7 +1691,481 @@ public sealed class CategorisationRunner(
         }
     }
 
+    // The full relearn: train, check the 13-month rule, then reallocate every non-manual transaction (FR-041).
+    private async Task RelearnAsync(Run run, CancellationToken cancellationToken)
+    {
+        using var monitorStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var monitor = RelearnMonitorAsync(run, monitorStop.Token);
+        try
+        {
+            if (await RunRelearnPhasesAsync(run, cancellationToken))
+            {
+                await EndRelearnAsync(run, RelearnState.Completed, cancellationToken);
+            }
+        }
+        catch (RelearnCancelledException)
+        {
+            await EndRelearnAsync(run, RelearnState.Cancelled, CancellationToken.None);
+        }
+        finally
+        {
+            await monitorStop.CancelAsync();
+            await monitor;
+        }
+    }
+
+    // False when the user cancelled at a safe point and the relearn has ended cancelled.
+    private async Task<bool> RunRelearnPhasesAsync(Run run, CancellationToken cancellationToken)
+    {
+        // Phase 1: retrain on every signal, whatever MlSignalsRevision says.
+        var (examples, eligibility) = await TrainingDataAsync(run.OwnerUserId, cancellationToken);
+        var mlSkipped = !eligibility.IsActive;
+        await BeginRelearnPhaseAsync(
+            run, RelearnPhase.Relearning, CategorisationSettings.RelearnTrainingSteps, mlSkipped, cancellationToken);
+        LoadedModel? model = null;
+        if (mlSkipped)
+        {
+            run.TrainingStepsDone = CategorisationSettings.RelearnTrainingSteps;
+            await DeleteModelAsync(run, resetRevision: false, cancellationToken);
+        }
+        else
+        {
+            var trained = await TrainAsync(run, examples, eligibility, cancellationToken);
+            // A cancel the monitor had not seen yet still discards the training (FR-046).
+            if (await StopIfCancelledAsync(run, cancellationToken))
+            {
+                return false;
+            }
+
+            if (trained is null)
+            {
+                await DeleteModelAsync(run, resetRevision: false, cancellationToken);
+            }
+            else
+            {
+                model = await StoreAsync(run, trained, cancellationToken);
+            }
+        }
+
+        if (await StopIfCancelledAsync(run, cancellationToken))
+        {
+            return false;
+        }
+
+        // Phase 2: read the user's whole evidence once and count what to reallocate. Read only.
+        await BeginRelearnPhaseAsync(run, RelearnPhase.Checking, 0, mlSkipped: false, cancellationToken);
+        var checkedOn = Today();
+        var (evidence, total) = await ReadRelearnEvidenceAsync(run.OwnerUserId, cancellationToken);
+        run.RelearnEvidence = evidence;
+        if (await StopIfCancelledAsync(run, cancellationToken))
+        {
+            return false;
+        }
+
+        // Phase 3: batches of 500, newest first, each committed with its progress.
+        await BeginRelearnPhaseAsync(run, RelearnPhase.Reallocating, total, mlSkipped: false, cancellationToken);
+        (DateOnly Date, Guid Id)? after = null;
+        while (true)
+        {
+            if (await StopIfCancelledAsync(run, cancellationToken))
+            {
+                return false;
+            }
+
+            var batch = await ReadRowsAsync(run, query => query, after, cancellationToken);
+            await ReallocateBatchAsync(run, batch, model, eligibility, after, cancellationToken);
+            if (!batch.Full)
+            {
+                break;
+            }
+
+            after = batch.Cursor;
+        }
+
+        await CompleteStage3Async(run, cancellationToken);
+        run.CheckedOn = checkedOn;
+        return true;
+    }
+
+    // One batch, retried as 074 retries a failing batch, then stepped over and counted as skipped (FR-064).
+    private async Task ReallocateBatchAsync(
+        Run run,
+        Batch batch,
+        LoadedModel? model,
+        MlEligibility eligibility,
+        (DateOnly Date, Guid Id)? after,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var changes = model is null
+                    ? await EvaluateAsync(run, batch.Rows, mlInactive: true, cancellationToken)
+                    : await ScoreAsync(run, batch.Rows, model, eligibility, cancellationToken);
+                var done = run.RelearnDone + batch.Rows.Count;
+                await CommitAsync(
+                    run,
+                    changes,
+                    dbContext => RelearnProgressAsync(dbContext, run, done, run.RelearnSkipped, batch.Cursor, cancellationToken),
+                    cancellationToken);
+                run.RelearnDone = done;
+                return;
+            }
+            catch (Exception exception)
+                when (exception is not (OperationCanceledException or RunReplacedException or RelearnCancelledException))
+            {
+                CategorisationMetrics.BatchFailed(attempt >= CategorisationSettings.MaximumFailedAttempts ? "skipped" : "retried");
+                logger.LogError(
+                    new RedactedException(exception),
+                    "A batch of {Count} transactions of full relearn {RelearnId} failed (attempt {Attempt}).",
+                    batch.Rows.Count,
+                    run.RunId,
+                    attempt);
+                if (attempt >= CategorisationSettings.MaximumFailedAttempts)
+                {
+                    var done = run.RelearnDone + batch.Rows.Count;
+                    var skipped = run.RelearnSkipped + batch.Rows.Count;
+                    await CommitAsync(
+                        run,
+                        [],
+                        dbContext => RelearnProgressAsync(dbContext, run, done, skipped, batch.Cursor, cancellationToken),
+                        cancellationToken);
+                    run.RelearnDone = done;
+                    run.RelearnSkipped = skipped;
+                    return;
+                }
+
+                await Task.Delay(CategorisationSettings.RetryDelay(attempt), timeProvider, cancellationToken);
+            }
+        }
+    }
+
+    // Written inside the batch's own database transaction, so progress never runs ahead of the changes (FR-062).
+    private async Task RelearnProgressAsync(
+        AppDbContext dbContext,
+        Run run,
+        int done,
+        int skipped,
+        (DateOnly Date, Guid Id)? cursor,
+        CancellationToken cancellationToken)
+    {
+        var ownerUserId = run.OwnerUserId;
+        var runId = run.RunId;
+        DateTimeOffset? now = timeProvider.GetUtcNow();
+        DateOnly? date = cursor?.Date;
+        Guid? id = cursor?.Id;
+        var written = await dbContext.CategorisationRelearns
+            .Where(item => item.OwnerUserId == ownerUserId
+                && item.RelearnId == runId
+                && (item.State == RelearnState.Running || item.State == RelearnState.Cancelling))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(item => item.Done, done)
+                    .SetProperty(item => item.Skipped, skipped)
+                    .SetProperty(item => item.ResumeAfterDate, date)
+                    .SetProperty(item => item.ResumeAfterId, id)
+                    .SetProperty(item => item.HeartbeatAtUtc, now),
+                cancellationToken);
+        if (written == 0)
+        {
+            throw new RunReplacedException();
+        }
+
+        await BumpRelearnRevisionAsync(dbContext, ownerUserId, cancellationToken);
+        run.LastBeatTimestamp = Stopwatch.GetTimestamp();
+    }
+
+    private async Task BeginRelearnPhaseAsync(
+        Run run,
+        RelearnPhase phase,
+        int total,
+        bool mlSkipped,
+        CancellationToken cancellationToken)
+    {
+        var ownerUserId = run.OwnerUserId;
+        var runId = run.RunId;
+        DateTimeOffset? now = timeProvider.GetUtcNow();
+        var training = phase == RelearnPhase.Relearning;
+        run.RelearnDone = 0;
+        run.TrainingStepsDone = mlSkipped ? total : 0;
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var written = await dbContext.CategorisationRelearns
+                .Where(item => item.OwnerUserId == ownerUserId
+                    && item.RelearnId == runId
+                    && (item.State == RelearnState.Running || item.State == RelearnState.Cancelling))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(item => item.Phase, (RelearnPhase?)phase)
+                        .SetProperty(item => item.Done, mlSkipped ? total : 0)
+                        .SetProperty(item => item.Total, total)
+                        .SetProperty(item => item.MlSkipped, item => mlSkipped || (item.MlSkipped && !training))
+                        .SetProperty(item => item.HeartbeatAtUtc, now),
+                    cancellationToken);
+            if (written == 0)
+            {
+                throw new RunReplacedException();
+            }
+
+            await BumpRelearnRevisionAsync(dbContext, ownerUserId, cancellationToken);
+            await RenewAsync(dbContext, run, changed: false, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+        run.LastBeatTimestamp = Stopwatch.GetTimestamp();
+        logger.LogInformation("Full relearn {RelearnId} is now in phase {Phase}.", runId, phase);
+    }
+
+    // The safe point: when the user has cancelled, ends the relearn cancelled and tells the caller to stop.
+    private async Task<bool> StopIfCancelledAsync(Run run, CancellationToken cancellationToken)
+    {
+        if (!run.CancelRequested && !await IsCancellingAsync(run, cancellationToken))
+        {
+            return false;
+        }
+
+        await EndRelearnAsync(run, RelearnState.Cancelled, cancellationToken);
+        return true;
+    }
+
+    private async Task<bool> IsCancellingAsync(Run run, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ownerUserId = run.OwnerUserId;
+        var runId = run.RunId;
+        return await dbContext.CategorisationRelearns
+            .AsNoTracking()
+            .AnyAsync(
+                item => item.OwnerUserId == ownerUserId
+                    && item.RelearnId == runId
+                    && item.State == RelearnState.Cancelling,
+                cancellationToken);
+    }
+
+    // Completed and cancelled are decided by one conditional update, so only one wins (FR-045).
+    private async Task EndRelearnAsync(Run run, RelearnState outcome, CancellationToken cancellationToken)
+    {
+        var ownerUserId = run.OwnerUserId;
+        var runId = run.RunId;
+        DateTimeOffset? now = timeProvider.GetUtcNow();
+        DateOnly? checkedOn = outcome == RelearnState.Completed ? run.CheckedOn : null;
+        var ended = false;
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var strategy = dbContext.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+                var cancelling = outcome == RelearnState.Cancelled;
+                ended = await dbContext.CategorisationRelearns
+                    .Where(item => item.OwnerUserId == ownerUserId
+                        && item.RelearnId == runId
+                        && (item.State == RelearnState.Cancelling
+                            || (!cancelling && item.State == RelearnState.Running)))
+                    .ExecuteUpdateAsync(
+                        setters => setters
+                            .SetProperty(item => item.State, outcome)
+                            .SetProperty(item => item.EndedAtUtc, now),
+                        cancellationToken) > 0;
+                if (ended)
+                {
+                    // After a cancelled or failed run the daily check still applies the 13-month rule (FR-007).
+                    await dbContext.CategorisationStates
+                        .Where(state => state.OwnerUserId == ownerUserId)
+                        .ExecuteUpdateAsync(
+                            setters => setters
+                                .SetProperty(state => state.RelearnRevision, state => state.RelearnRevision + 1)
+                                .SetProperty(
+                                    state => state.AgeRuleCheckedOn,
+                                    state => checkedOn ?? state.AgeRuleCheckedOn)
+                                .SetProperty(state => state.ViewChangesPending, true),
+                            cancellationToken);
+                }
+
+                await transaction.CommitAsync(cancellationToken);
+            });
+
+            if (ended)
+            {
+                await PublishRelearnAsync(dbContext, ownerUserId, cancellationToken);
+            }
+        }
+
+        if (ended)
+        {
+            CategorisationMetrics.RelearnEnded(outcome.ToString().ToLowerInvariant());
+            logger.LogInformation(
+                "Full relearn {RelearnId} for user {UserId} ended {Outcome}: {Done} transactions done, {Skipped} skipped.",
+                runId,
+                ownerUserId,
+                outcome,
+                run.RelearnDone,
+                run.RelearnSkipped);
+
+            // The Budget lists refetch once the relearn has ended (FR-047).
+            await BumpViewAsync(run, CancellationToken.None);
+        }
+    }
+
+    private async Task<TimeSpan?> FailRelearnAsync(Run run)
+    {
+        try
+        {
+            await EndRelearnAsync(run, RelearnState.Failed, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(
+                new RedactedException(exception), "The failure of full relearn {RelearnId} could not be recorded.", run.RunId);
+        }
+
+        // A failed relearn is never retried or resumed (FR-049): the user starts another.
+        return null;
+    }
+
+    // Every 2 s for the whole relearn: sees a cancel, writes training progress, and touches the row and
+    // the lease at least every 5 s (SC-008). It writes only while the relearn is Running or Cancelling.
+    private async Task RelearnMonitorAsync(Run run, CancellationToken stopping)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(CategorisationSettings.RelearnCancelPollInterval, timeProvider);
+            var written = -1;
+            while (await timer.WaitForNextTickAsync(stopping))
+            {
+                try
+                {
+                    if (!run.CancelRequested && await IsCancellingAsync(run, stopping))
+                    {
+                        run.RequestCancel();
+                    }
+
+                    var steps = run.TrainingStepsDone;
+                    // Beat on the last tick before the interval ends, so no gap is longer than it (SC-008).
+                    var due = Stopwatch.GetElapsedTime(run.LastBeatTimestamp)
+                        >= CategorisationSettings.RelearnHeartbeatInterval - CategorisationSettings.RelearnCancelPollInterval;
+                    if (steps != written || due)
+                    {
+                        await TouchRelearnAsync(run, steps, stopping);
+                        written = steps;
+                    }
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    logger.LogWarning(
+                        new RedactedException(exception), "The progress of full relearn {RelearnId} was not written.", run.RunId);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task TouchRelearnAsync(Run run, int trainingSteps, CancellationToken cancellationToken)
+    {
+        var ownerUserId = run.OwnerUserId;
+        var runId = run.RunId;
+        DateTimeOffset? now = timeProvider.GetUtcNow();
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var inTraining = await dbContext.CategorisationRelearns
+                .Where(item => item.OwnerUserId == ownerUserId
+                    && item.RelearnId == runId
+                    && item.Phase == RelearnPhase.Relearning
+                    && (item.State == RelearnState.Running || item.State == RelearnState.Cancelling))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(item => item.Done, trainingSteps)
+                        .SetProperty(item => item.HeartbeatAtUtc, now),
+                    cancellationToken);
+            var touched = inTraining > 0 || await dbContext.CategorisationRelearns
+                .Where(item => item.OwnerUserId == ownerUserId
+                    && item.RelearnId == runId
+                    && (item.State == RelearnState.Running || item.State == RelearnState.Cancelling))
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(item => item.HeartbeatAtUtc, now),
+                    cancellationToken) > 0;
+            if (touched)
+            {
+                await BumpRelearnRevisionAsync(dbContext, ownerUserId, cancellationToken);
+                await RenewAsync(dbContext, run, changed: false, cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        });
+        run.LastBeatTimestamp = Stopwatch.GetTimestamp();
+    }
+
+    // The user's learning signals as in-memory evidence for the whole reallocation, and how many
+    // non-manual transactions there are to reallocate (data-model.md CategorisationRelearns Total).
+    private async Task<(Evidence Evidence, int Total)> ReadRelearnEvidenceAsync(
+        string ownerUserId,
+        CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owned =
+            from transaction in dbContext.Transactions.AsNoTracking()
+            join account in dbContext.Accounts on transaction.AccountId equals account.Id
+            where account.OwnerUserId == ownerUserId
+            select transaction;
+        var signals = await owned
+            .Where(row => row.AllocationSource == AllocationSource.Manual
+                && row.CategoryNodeId != null
+                && row.DescriptionKey != null)
+            .Select(row => new
+            {
+                row.Id,
+                row.Direction,
+                row.DescriptionKey,
+                row.MerchantKey,
+                row.AllocationDecidedAtUtc,
+                row.TransactionDate,
+                row.Amount,
+                CategoryId = row.CategoryNodeId!.Value,
+            })
+            .ToListAsync(cancellationToken);
+        var known = await owned
+            .Where(row => row.MerchantKey != null)
+            .Select(row => row.MerchantKey!)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var total = await owned
+            .CountAsync(
+                row => row.DescriptionKey != null
+                    && (row.AllocationSource == AllocationSource.Automatic
+                        || (row.AllocationSource == null && row.CategoryNodeId == null)),
+                cancellationToken);
+        return (
+            Evidence.FromSignals(
+                [.. signals.Select(row => (
+                    row.Direction,
+                    row.MerchantKey,
+                    new LearningSignal(
+                        row.Id,
+                        row.CategoryId,
+                        row.AllocationDecidedAtUtc ?? DateTimeOffset.MinValue,
+                        row.TransactionDate,
+                        row.DescriptionKey!,
+                        row.Amount)))],
+                known.ToHashSet(StringComparer.Ordinal)),
+            total);
+    }
+
     private sealed class RunReplacedException : Exception;
+
+    private sealed class RelearnCancelledException : Exception;
 
     private sealed record LoadedModel(ICategoryModel Model, decimal ApplyThreshold, int Version);
 
@@ -1323,9 +2181,19 @@ public sealed class CategorisationRunner(
         Guid? CategoryId,
         AllocationSource? Source,
         AutomaticStage? Stage,
-        int Version);
+        int Version,
+        decimal? Confidence);
 
-    private sealed record Change(Row Row, Guid? CategoryId, AutomaticStage Stage, string StageText, string Evidence);
+    /// <param name="Confidence">Stored with the allocation; null when it returns to Unallocated.</param>
+    /// <param name="ConfidenceOnly">The allocation stays; only its stored confidence changes (FR-023).</param>
+    private sealed record Change(
+        Row Row,
+        Guid? CategoryId,
+        AutomaticStage Stage,
+        string StageText,
+        string Evidence,
+        decimal? Confidence = null,
+        bool ConfidenceOnly = false);
 
     private sealed class Run(
         string ownerUserId,
@@ -1358,8 +2226,47 @@ public sealed class CategorisationRunner(
 
         public bool InStage3 { get; set; }
 
+        /// <summary>Set by the relearn monitor when the user cancelled; checked at every safe point (FR-046).</summary>
+        public volatile bool CancelRequested;
+
+        private readonly CancellationTokenSource _cancel = new();
+
+        /// <summary>Cancelled with <see cref="CancelRequested"/>, to stop a training in progress.</summary>
+        public CancellationToken CancelToken => _cancel.Token;
+
+        public void RequestCancel()
+        {
+            CancelRequested = true;
+            _cancel.Cancel();
+        }
+
+        /// <summary>Training steps done, as the trainer reports them from its own thread.</summary>
+        public volatile int TrainingStepsDone;
+
+        /// <summary>The phase's committed progress, kept so a retried batch never counts twice.</summary>
+        public int RelearnDone { get; set; }
+
+        public int RelearnSkipped { get; set; }
+
+        public long LastBeatTimestamp { get; set; } = Stopwatch.GetTimestamp();
+
+        /// <summary>The user's whole evidence, read once by the Checking phase (FR-041).</summary>
+        public Evidence? RelearnEvidence { get; set; }
+
+        /// <summary>The day the Checking phase ran, recorded when the relearn completes (FR-007).</summary>
+        public DateOnly? CheckedOn { get; set; }
+
+        /// <summary>Stage 1 and 2 left transactions for step 3, which a later stage 3 run scores.</summary>
+        public bool NeedsScoring { get; set; }
+
+        /// <summary>A full relearn: its changes say so in the audit trail (FR-050).</summary>
+        public bool IsRelearn => Trigger == "relearn";
+
         /// <summary>The owner's merchant keys with a decision, as this run first read them.</summary>
         public IReadOnlyList<string>? DecidedMerchantKeys { get; set; }
+
+        /// <summary>Whether no model exists or is coming, as this run first found it.</summary>
+        public bool? NoModelToWaitFor { get; set; }
 
         /// <summary>The items being worked on, which a failure counts against.</summary>
         public IReadOnlyList<CategorisationWorkItem> Current { get; set; } = [];

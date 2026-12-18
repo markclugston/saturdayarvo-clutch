@@ -61,6 +61,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<CategorisationWorkItem> CategorisationWorkItems => Set<CategorisationWorkItem>();
 
+    public DbSet<CategorisationRelearn> CategorisationRelearns => Set<CategorisationRelearn>();
+
     public DbSet<CategorisationModel> CategorisationModels => Set<CategorisationModel>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -569,6 +571,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     "([AutomaticStage] IS NULL AND ([AllocationSource] IS NULL OR [AllocationSource] <> 'Automatic')) "
                     + "OR ([AutomaticStage] IS NOT NULL AND [AutomaticStage] IN ('Exact', 'Merchant', 'Ml') AND [AllocationSource] IS NOT NULL "
                     + "AND [AllocationSource] = 'Automatic')");
+                table.HasCheckConstraint(
+                    "CK_Transactions_AutomaticConfidence",
+                    "[AutomaticConfidence] IS NULL OR ([AutomaticConfidence] >= 0 AND [AutomaticConfidence] <= 1 "
+                    + "AND [AllocationSource] IS NOT NULL AND [AllocationSource] = 'Automatic')");
             });
             entity.HasKey(transaction => transaction.Id);
             entity.Property(transaction => transaction.AllocationSource)
@@ -579,6 +585,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasConversion<string>()
                 .HasMaxLength(16)
                 .IsUnicode(false);
+            entity.Property(transaction => transaction.AutomaticConfidence)
+                .HasPrecision(5, 4);
             entity.Property(transaction => transaction.AllocationDecidedAtUtc)
                 .HasColumnType("datetimeoffset");
             entity.Property(transaction => transaction.AllocationVersion)
@@ -701,6 +709,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasColumnType("datetimeoffset");
             entity.Property(state => state.RunLeaseExpiresAtUtc)
                 .HasColumnType("datetimeoffset");
+            entity.Property(state => state.AgeRuleCheckedOn)
+                .HasColumnType("date");
+            entity.Property(state => state.RunIsRelearn)
+                .HasDefaultValue(false);
+            entity.Property(state => state.RelearnRevision)
+                .HasDefaultValue(0L);
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(state => state.OwnerUserId)
@@ -739,6 +753,45 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(item => item.OwnerUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CategorisationRelearn>(entity =>
+        {
+            entity.ToTable("CategorisationRelearns", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_CategorisationRelearns_State",
+                    "[State] IN ('Waiting', 'Running', 'Cancelling', 'Completed', 'Cancelled', 'Failed')");
+                table.HasCheckConstraint(
+                    "CK_CategorisationRelearns_Phase",
+                    "[Phase] IS NULL OR [Phase] IN ('Relearning', 'Checking', 'Reallocating')");
+            });
+            entity.HasKey(relearn => relearn.OwnerUserId);
+            entity.Property(relearn => relearn.OwnerUserId)
+                .HasMaxLength(450);
+            entity.Property(relearn => relearn.State)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsUnicode(false)
+                .IsRequired();
+            entity.Property(relearn => relearn.Phase)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsUnicode(false);
+            entity.Property(relearn => relearn.MlSkipped).HasDefaultValue(false);
+            entity.Property(relearn => relearn.Done).HasDefaultValue(0);
+            entity.Property(relearn => relearn.Total).HasDefaultValue(0);
+            entity.Property(relearn => relearn.Skipped).HasDefaultValue(0);
+            entity.Property(relearn => relearn.RequestedAtUtc).HasColumnType("datetimeoffset");
+            entity.Property(relearn => relearn.StartedAtUtc).HasColumnType("datetimeoffset");
+            entity.Property(relearn => relearn.HeartbeatAtUtc).HasColumnType("datetimeoffset");
+            entity.Property(relearn => relearn.CancelRequestedAtUtc).HasColumnType("datetimeoffset");
+            entity.Property(relearn => relearn.EndedAtUtc).HasColumnType("datetimeoffset");
+            entity.Property(relearn => relearn.ResumeAfterDate).HasColumnType("date");
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(relearn => relearn.OwnerUserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

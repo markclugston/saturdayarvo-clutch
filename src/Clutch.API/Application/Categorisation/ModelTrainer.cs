@@ -15,7 +15,8 @@ public static class ModelTrainer
         ICategoryClassifier classifier,
         IReadOnlyList<TrainingExample> examples,
         MlEligibility eligibility,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<int>? stepDone = null)
     {
         // Spreads each category across the folds, the same way every time.
         var ordered = examples
@@ -27,6 +28,7 @@ public static class ModelTrainer
         for (var fold = 0; fold < CategorisationSettings.MlCrossCheckFolds; fold++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            stepDone?.Invoke(fold);
             var held = ordered.Where((_, index) => index % CategorisationSettings.MlCrossCheckFolds == fold).ToList();
             var training = ordered.Where((_, index) => index % CategorisationSettings.MlCrossCheckFolds != fold).ToList();
             if (held.Count == 0 || training.Select(example => example.CategoryId).Distinct().Count() < 2)
@@ -39,7 +41,10 @@ public static class ModelTrainer
             for (var index = 0; index < held.Count; index++)
             {
                 var example = held[index];
-                if (MlActivation.Predict(scores[index], eligibility.For(example.Features.Direction)) is { } prediction)
+                // Weighted as scoring weights it, so the calibrated threshold means the same thing (FR-012).
+                var eligible = eligibility.For(example.Features.Direction);
+                var weighted = MatchWeighting.Apply(scores[index], MatchCategories(example), eligible);
+                if (MlActivation.Predict(weighted, eligible) is { } prediction)
                 {
                     predictions.Add(new CrossCheckedPrediction(
                         prediction.Probability, prediction.CategoryId == example.CategoryId));
@@ -47,8 +52,17 @@ public static class ModelTrainer
             }
         }
 
-        return ThresholdCalibration.Calibrate(predictions) is { } calibration
+        stepDone?.Invoke(CategorisationSettings.MlCrossCheckFolds);
+        var trained = ThresholdCalibration.Calibrate(predictions) is { } calibration
             ? new TrainedModel(classifier.Train(ordered, cancellationToken), calibration)
             : null;
+        stepDone?.Invoke(CategorisationSettings.RelearnTrainingSteps);
+        return trained;
     }
+
+    /// <summary>The categories the example's match went to, never counting its own signal (FR-012).</summary>
+    public static IReadOnlySet<Guid> MatchCategories(TrainingExample example) =>
+        example.Features.History is { } history
+            ? history.Select(signal => signal.CategoryId).ToHashSet()
+            : new HashSet<Guid>();
 }

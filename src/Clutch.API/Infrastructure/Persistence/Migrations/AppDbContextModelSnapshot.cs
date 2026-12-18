@@ -487,11 +487,85 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationRelearn", b =>
+                {
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("CancelRequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Done")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("EndedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("HeartbeatAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("MlSkipped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Phase")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("RelearnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly?>("ResumeAfterDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ResumeAfterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Skipped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("StartedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<int>("Total")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.HasKey("OwnerUserId");
+
+                    b.ToTable("CategorisationRelearns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CategorisationRelearns_Phase", "[Phase] IS NULL OR [Phase] IN ('Relearning', 'Checking', 'Reallocating')");
+
+                            t.HasCheckConstraint("CK_CategorisationRelearns_State", "[State] IN ('Waiting', 'Running', 'Cancelling', 'Completed', 'Cancelled', 'Failed')");
+                        });
+                });
+
             modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationState", b =>
                 {
                     b.Property<string>("OwnerUserId")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateOnly?>("AgeRuleCheckedOn")
+                        .HasColumnType("date");
 
                     b.Property<DateTimeOffset?>("LastOverdueCompletedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -508,6 +582,11 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                     b.Property<long>("MlSignalsRevision")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("RelearnRevision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<Guid?>("RunId")
                         .HasColumnType("uniqueidentifier");
 
@@ -516,6 +595,11 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("RunIsOverdue")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("RunIsRelearn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTimeOffset?>("RunLeaseExpiresAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -850,6 +934,10 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<decimal?>("AutomaticConfidence")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)");
+
                     b.Property<string>("AutomaticStage")
                         .HasMaxLength(16)
                         .IsUnicode(false)
@@ -935,6 +1023,8 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Transactions_AllocationSource", "[AllocationSource] IN ('Manual', 'Automatic')");
 
                             t.HasCheckConstraint("CK_Transactions_AllocationSourceHasCategory", "[AllocationSource] IS NULL OR [CategoryNodeId] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Transactions_AutomaticConfidence", "[AutomaticConfidence] IS NULL OR ([AutomaticConfidence] >= 0 AND [AutomaticConfidence] <= 1 AND [AllocationSource] IS NOT NULL AND [AllocationSource] = 'Automatic')");
 
                             t.HasCheckConstraint("CK_Transactions_AutomaticStage", "([AutomaticStage] IS NULL AND ([AllocationSource] IS NULL OR [AllocationSource] <> 'Automatic')) OR ([AutomaticStage] IS NOT NULL AND [AutomaticStage] IN ('Exact', 'Merchant', 'Ml') AND [AllocationSource] IS NOT NULL AND [AllocationSource] = 'Automatic')");
 
@@ -1037,7 +1127,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("ImportLimitSettings", t =>
+                    b.ToTable("ImportLimitSettings", null, t =>
                         {
                             t.HasCheckConstraint("CK_ImportLimitSettings_PositiveValues", "[MaxFileSizeBytes] > 0 AND [MaxRowsPerImport] > 0 AND [MaxImportAttemptsPerUserPerMinute] > 0");
 
@@ -1061,7 +1151,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WindowStartedAtUtc");
 
-                    b.ToTable("ImportRateWindows", t =>
+                    b.ToTable("ImportRateWindows", null, t =>
                         {
                             t.HasCheckConstraint("CK_ImportRateWindows_PositiveAttemptCount", "[AttemptCount] > 0");
                         });
@@ -1398,6 +1488,15 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationModel", b =>
+                {
+                    b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Categorisation.CategorisationRelearn", b =>
                 {
                     b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()

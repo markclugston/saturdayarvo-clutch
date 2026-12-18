@@ -1,14 +1,20 @@
+using Clutch.API.Domain.Categorisation;
 using Clutch.API.Domain.Transactions;
 
 namespace Clutch.API.Application.Categorisation;
 
-/// <summary>The only features a model sees (FR-032).</summary>
+/// <summary>
+/// The only features a model sees (074 FR-032, 075 FR-010): the transaction, its date, and the
+/// learning signals of its match (none when it has no match).
+/// </summary>
 public sealed record CategoryFeatures(
     string DescriptionKey,
     string? MerchantKey,
     TransactionDirection Direction,
     Guid AccountId,
-    decimal Amount);
+    decimal Amount,
+    DateOnly? TransactionDate = null,
+    IReadOnlyList<LearningSignal>? History = null);
 
 public sealed record TrainingExample(CategoryFeatures Features, Guid CategoryId, float Weight);
 

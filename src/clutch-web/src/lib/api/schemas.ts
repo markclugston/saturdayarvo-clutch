@@ -463,10 +463,23 @@ export const BudgetTransactionSchema = z.object({
   amount: BudgetAmountSchema,
   accountDescription: z.string(),
   categoryId: z.string().min(1).nullable(),
+  allocation: z.enum(['Manual', 'Automatic']).nullable(),
+  confidencePercent: z.number().int().min(0).max(100).nullable(),
 })
 
 export const BudgetTransactionsSchema = z.object({
   items: z.array(BudgetTransactionSchema),
+})
+
+export const RelearnStatusSchema = z.object({
+  relearnId: z.string().min(1),
+  state: z.enum(['Waiting', 'Running', 'Cancelling', 'Completed', 'Cancelled', 'Failed']),
+  phase: z.enum(['Relearning', 'Checking', 'Reallocating']).nullable(),
+  mlSkipped: z.boolean(),
+  done: z.number().int().min(0),
+  total: z.number().int().min(0),
+  skipped: z.number().int().min(0),
+  endedAtUtc: z.string().nullable(),
 })
 
 export const AllocationResultSchema = z.object({
@@ -482,4 +495,5 @@ export const CategoryBudgetSchema = z.object({
 export type BudgetReview = z.infer<typeof BudgetReviewSchema>
 export type BudgetCategory = z.infer<typeof BudgetCategorySchema>
 export type BudgetTransaction = z.infer<typeof BudgetTransactionSchema>
+export type RelearnStatus = z.infer<typeof RelearnStatusSchema>
 export type AllocationResult = z.infer<typeof AllocationResultSchema>

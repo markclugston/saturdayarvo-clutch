@@ -8,6 +8,7 @@ import { CategoryOverviewCard } from './CategoryOverviewCard'
 import { CategoryPath } from './CategoryPath'
 import { MonthSelector } from './MonthSelector'
 import { lastCompleteMonth } from './months'
+import { RelearnControl } from './RelearnControl'
 import { useCategorisationEvents } from './useCategorisationEvents'
 
 /** The Budget page: one month's outgoing spend by category, drilled down the category tree (071). */
@@ -41,14 +42,17 @@ export function BudgetPage() {
           <PageHeading>Budget</PageHeading>
           {path && <CategoryPath onSelect={openCategory} path={path} />}
         </div>
-        <MonthSelector
-          latest={lastCompleteMonth(new Date())}
-          month={month}
-          onChange={(next) => {
-            setSelected([])
-            setMonth(next)
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <MonthSelector
+            latest={lastCompleteMonth(new Date())}
+            month={month}
+            onChange={(next) => {
+              setSelected([])
+              setMonth(next)
+            }}
+          />
+          <RelearnControl />
+        </div>
       </div>
       {query.isError && !query.isFetching && !summary ? (
         <ListLoadError onRetry={() => void query.refetch()}>

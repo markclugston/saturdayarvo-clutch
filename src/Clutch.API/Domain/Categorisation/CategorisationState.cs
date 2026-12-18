@@ -48,4 +48,13 @@ public sealed class CategorisationState
     public bool ViewChangesPending { get; init; }
 
     public DateTimeOffset? RunLeaseExpiresAtUtc { get; init; }
+
+    /// <summary>The last day the age rule check recorded its work for the user; null is release day (FR-007).</summary>
+    public DateOnly? AgeRuleCheckedOn { get; init; }
+
+    /// <summary>True while the leased run is a full relearn, which other work never replaces (FR-048).</summary>
+    public bool RunIsRelearn { get; init; }
+
+    /// <summary>Raised with every change to the user's relearn row; pushed as the relearn event.</summary>
+    public long RelearnRevision { get; init; }
 }

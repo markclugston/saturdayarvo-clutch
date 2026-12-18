@@ -9,14 +9,16 @@ public static class CategorisationMetrics
 {
     public const string MeterName = "Clutch.API.Categorisation";
 
-    private static readonly Meter Meter = new(MeterName, "1.0.0");
+    private static readonly Meter Meter = new(MeterName, "1.1.0");
     private static long pendingUsers;
 
     private static readonly Counter<long> Started = Meter.CreateCounter<long>(
         "clutch.categorisation.runs.started",
         "{run}",
-        "Counts each automatic categorisation run as it starts, split by what started it (trigger). It shows how "
-        + "hard the engine is working; a sudden rise points to repeated retries or a burst of user changes.");
+        "Counts each automatic categorisation run as it starts, split by what started it (trigger: a user change, "
+        + "a retry, a full relearn the user asked for, or the daily check that re-decides keys whose old decisions "
+        + "have aged out). It shows how hard the engine is working; a sudden rise points to repeated retries or a "
+        + "burst of user changes.");
 
     private static readonly Counter<long> Failed = Meter.CreateCounter<long>(
         "clutch.categorisation.runs.failed",
@@ -34,8 +36,9 @@ public static class CategorisationMetrics
     private static readonly Counter<long> Changes = Meter.CreateCounter<long>(
         "clutch.categorisation.changes",
         "{transaction}",
-        "Counts transactions the engine categorised, moved or returned to Unallocated (change), split by the "
-        + "matching stage (stage). It shows how much work the engine saves users.");
+        "Counts transactions the engine categorised, moved or returned to Unallocated, or whose stored confidence "
+        + "alone changed (change), split by the matching stage (stage). It shows how much work the engine saves "
+        + "users.");
 
     private static readonly Counter<long> Corrections = Meter.CreateCounter<long>(
         "clutch.categorisation.corrections",
@@ -46,8 +49,15 @@ public static class CategorisationMetrics
     private static readonly Counter<long> Abstentions = Meter.CreateCounter<long>(
         "clutch.categorisation.abstentions",
         "{transaction}",
-        "Counts transactions left Unallocated although there was some evidence, split by why (reason). The "
-        + "engine prefers no category to a wrong one; this shows how often that happens.");
+        "Counts transactions left Unallocated although there was some evidence, split by why (reason: the model "
+        + "was not confident enough, or the description or merchant had more than one option and the model did "
+        + "not settle it). The engine prefers no category to a wrong one; this shows how often that happens.");
+
+    private static readonly Counter<long> Relearns = Meter.CreateCounter<long>(
+        "clutch.categorisation.relearns",
+        "{relearn}",
+        "Counts full relearns a user asked for, as each ends, split by how it ended (outcome: completed, "
+        + "cancelled or failed). A rise in failures means users cannot retrain and reallocate their transactions.");
 
     private static readonly Histogram<double> Training = Meter.CreateHistogram<double>(
         "clutch.categorisation.training.duration",
@@ -112,6 +122,9 @@ public static class CategorisationMetrics
 
     public static void Abstention(string reason) =>
         Abstentions.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    public static void RelearnEnded(string outcome) =>
+        Relearns.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 
     public static void TrainingFinished(string outcome, TimeSpan duration) =>
         Training.Record(duration.TotalSeconds, new KeyValuePair<string, object?>("outcome", outcome));

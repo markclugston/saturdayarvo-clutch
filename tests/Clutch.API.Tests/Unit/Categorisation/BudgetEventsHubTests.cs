@@ -42,5 +42,23 @@ public sealed class BudgetEventsHubTests : IDisposable
         Assert.False(theirs.Ended.IsCancellationRequested);
     }
 
+    // 075 FR-044: a relearn revision reaches its owner's streams only, and only as it rises.
+    [Fact]
+    public async Task A_relearn_revision_is_offered_to_its_owner_only_as_it_rises()
+    {
+        using var mine = _hub.Subscribe("mine")!;
+        using var theirs = _hub.Subscribe("theirs")!;
+
+        _hub.PublishRelearn("mine", 3);
+        _hub.PublishRelearn("mine", 2);
+
+        using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        await mine.WaitAsync(soon.Token);
+        Assert.Equal((0L, 3L), mine.Latest());
+        Assert.Equal((0L, 0L), theirs.Latest());
+        using var quiet = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => mine.WaitAsync(quiet.Token));
+    }
+
     public void Dispose() => _hub.Dispose();
 }

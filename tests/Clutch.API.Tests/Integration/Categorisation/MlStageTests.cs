@@ -2,6 +2,11 @@ using Clutch.API.Application.Categorisation;
 using Clutch.API.Domain.Categorisation;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Categorisation;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
+using Clutch.API.Infrastructure.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.EntityFrameworkCore;
 using static Clutch.API.Tests.Integration.Mortgages.MortgageTestSupport;
@@ -116,6 +121,205 @@ public sealed class MlStageTests(SqlServerFixture fixture)
         Assert.Equal(state.ManualActionsRevision, state.MlManualActionsRevision);
         Assert.NotNull(state.LastOverdueCompletedAtUtc);
         Assert.Null(state.RunId);
+    }
+
+    // US2 scenario 1: one payee, told apart by the amount and the day of the month.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_transfer_shared_by_rent_and_bills_is_allocated_to_rent_by_step_3()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var rent = await user.CategoryAsync("Rent");
+        var bills = await user.CategoryAsync("Bills");
+        for (var month = 1; month <= 36; month++)
+        {
+            await user.SeedRowAsync("TRANSFER TO JOHN SMITH", rent, amount: 2000m, date: DayOfMonth(month, 1));
+            await user.SeedRowAsync("TRANSFER TO JOHN SMITH", bills, amount: 78m + (month % 4), date: DayOfMonth(month, 15));
+            await user.SeedRowAsync("TRANSFER TO JOHN SMITH", bills, amount: 80m, date: DayOfMonth(month, 16));
+        }
+
+        var target = await user.SeedRowAsync("TRANSFER TO JOHN SMITH", amount: 2000m, date: DayOfMonth(0, 1));
+        // Seeded rows record no work; one allocation through the API starts the engine.
+        await user.AllocateRowsAsync(bills, await user.SeedRowAsync("TRANSFER TO JOHN SMITH", amount: 80m, date: DayOfMonth(1, 17)));
+        await user.SettleAsync();
+
+        await user.AssertAutomaticAsync(target, rent, AutomaticStage.Ml);
+        Assert.NotNull((await user.RowAsync(target)).AutomaticConfidence);
+    }
+
+    // US2 scenario 2: the month of the year contributes to the prediction.
+    [Fact]
+    public void The_month_of_the_year_raises_the_probability_of_december_gifts()
+    {
+        var classifier = new MlNetCategoryClassifier();
+        var (gifts, groceries, account) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        LearningSignal Signal(Guid category, DateOnly date) =>
+            new(Guid.NewGuid(), category, DateTimeOffset.UnixEpoch, date, "KMART", 40m);
+        List<LearningSignal> signals =
+        [
+            .. Enumerable.Range(1, 8).SelectMany(day => new[]
+            {
+                Signal(gifts, new DateOnly(2025, 12, day * 3)), Signal(gifts, new DateOnly(2024, 12, day * 3)),
+            }),
+            .. Enumerable.Range(2, 10).SelectMany(month => new[]
+            {
+                Signal(groceries, new DateOnly(2025, month, 3)), Signal(groceries, new DateOnly(2025, month, 18)),
+                Signal(groceries, new DateOnly(2025, month, 24)),
+            }),
+        ];
+        CategoryFeatures Features(DateOnly date, IEnumerable<LearningSignal> history) =>
+            new("KMART", "KMART", TransactionDirection.Outgoing, account, 40m, date, [.. history]);
+        var model = classifier.Load(classifier.Train(
+            [.. signals.Select(own => new TrainingExample(
+                Features(own.TransactionDate, signals.Where(other => other != own)), own.CategoryId, 1f))],
+            CancellationToken.None));
+
+        var scores = model.Score([
+            Features(new DateOnly(2026, 12, 9), signals), Features(new DateOnly(2026, 6, 9), signals)]);
+
+        Assert.True(scores[0][gifts] > scores[1][gifts] + 0.05, $"{scores[0][gifts]:0.000} {scores[1][gifts]:0.000}");
+    }
+
+    // US2 scenarios 3 and 4, US3 scenario 6: the stored confidence, and updates that change only it.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Step_3_stores_the_weighted_probability_and_updates_it_without_an_audit_entry()
+    {
+        var classifier = new ScenarioTests.ScriptedClassifier();
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<ICategoryClassifier>(classifier)));
+        using var user = await EngineUser.CreateAsync(factory);
+        var history = await MlHistory.SeedAsync(user);
+        var pool = await user.CategoryAsync("Pool");
+        foreach (var index in Enumerable.Range(0, 6))
+        {
+            await user.SeedRowAsync($"Lane{index} Pool", pool);
+        }
+
+        // Its decisions disagree, so steps 1 and 2 pass it on.
+        await user.SeedRowAsync("Zephyr Fitness", history.Gym);
+        await user.SeedRowAsync("Zephyr Fitness", history.Fuel);
+        var shared = await user.SeedRowAsync("Zephyr Fitness");
+        // No match at all: scored on its own features.
+        var alone = await user.SeedRowAsync("Zephyrus Fitness");
+        await history.TriggerAsync(user);
+        await user.SettleAsync();
+
+        await user.AssertAutomaticAsync(shared, history.Gym, AutomaticStage.Ml);
+        await user.AssertAutomaticAsync(alone, history.Gym, AutomaticStage.Ml);
+        // 0.95 for Gym, weighted with the match's two categories and renormalised: 1.9 / 1.975.
+        Assert.Equal(0.9620m, (await user.RowAsync(shared)).AutomaticConfidence);
+        Assert.Equal(0.95m, (await user.RowAsync(alone)).AutomaticConfidence);
+        Assert.Contains(await user.AuditsAsync("TransactionAutoCategorise"), text => text.EndsWith(
+            "confidence 0.962. Confidence 96%.", StringComparison.Ordinal));
+
+        // Kept at a new probability (0.70 or more): only the confidence changes.
+        classifier.Confidence = 0.81;
+        var before = await user.RowAsync(alone);
+        var audits = (await user.AuditsAsync("TransactionAutoCategorise")).Count;
+        var view = (await user.StateAsync()).ViewRevision;
+        await ScoreAsync(user);
+
+        var after = await user.RowAsync(alone);
+        Assert.Equal(history.Gym, after.CategoryNodeId);
+        Assert.Equal(0.81m, after.AutomaticConfidence);
+        Assert.Equal(before.AllocationVersion + 1, after.AllocationVersion);
+        Assert.Equal(audits, (await user.AuditsAsync("TransactionAutoCategorise")).Count);
+        Assert.True((await user.StateAsync()).ViewRevision > view);
+
+        // A step 3 row with no stored confidence, as the release leaves it, gets one.
+        await user.QueryAsync(db => db.Transactions
+            .Where(row => row.Id == alone)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.AutomaticConfidence, (decimal?)null)));
+        await ScoreAsync(user);
+
+        var filled = await user.RowAsync(alone);
+        Assert.Equal(0.81m, filled.AutomaticConfidence);
+        Assert.Equal(after.AllocationVersion + 1, filled.AllocationVersion);
+        Assert.Equal(audits, (await user.AuditsAsync("TransactionAutoCategorise")).Count);
+
+        // Below the apply threshold stays Unallocated.
+        classifier.Confidence = 0.5;
+        var unsure = await user.SeedRowAsync("Zephyrine Fitness");
+        await ScoreAsync(user);
+        await user.AssertUnallocatedAsync(unsure);
+    }
+
+    // DOT-002: the confidences of a batch are written together, never one statement per row.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_batch_of_new_confidences_is_written_in_one_statement()
+    {
+        var classifier = new ScenarioTests.ScriptedClassifier { Confidence = 0.9 };
+        var writes = new ConfidenceWrites();
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<ICategoryClassifier>(classifier);
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(writes));
+        }));
+        using var user = await EngineUser.CreateAsync(factory);
+        var history = await MlHistory.SeedAsync(user);
+        List<Guid> rows = [];
+        foreach (var name in new[] { "Zephyr Fitness", "Zephyrus Fitness", "Zephyrine Fitness" })
+        {
+            rows.Add(await user.SeedRowAsync(name));
+        }
+
+        await history.TriggerAsync(user);
+        await user.SettleAsync();
+        classifier.Confidence = 0.81;
+        writes.Count = 0;
+        await ScoreAsync(user);
+
+        Assert.Equal(1, writes.Count);
+        foreach (var row in rows)
+        {
+            Assert.Equal(0.81m, (await user.RowAsync(row)).AutomaticConfidence);
+        }
+    }
+
+    private sealed class ConfidenceWrites : DbCommandInterceptor
+    {
+        public int Count;
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            Record(command);
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Record(command);
+            return ValueTask.FromResult(result);
+        }
+
+        private void Record(DbCommand command)
+        {
+            if (command.CommandText.Contains("UPDATE", StringComparison.Ordinal)
+                && command.CommandText.Contains("[AutomaticConfidence] =", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref Count);
+            }
+        }
+    }
+
+    private static async Task ScoreAsync(EngineUser user)
+    {
+        await user.QueryAsync(db => db.CategorisationStates
+            .Where(state => state.OwnerUserId == user.UserId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(state => state.ScoringPending, true)));
+        await user.DrainAsync();
+    }
+
+    private static DateOnly DayOfMonth(int monthsAgo, int day)
+    {
+        var month = DateTime.UtcNow.AddMonths(-monthsAgo);
+        return new DateOnly(month.Year, month.Month, day);
     }
 }
 

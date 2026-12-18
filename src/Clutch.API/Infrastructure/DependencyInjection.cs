@@ -126,6 +126,7 @@ public static class DependencyInjection
         services.AddHostedService<ImportReviewCleanupService>();
         services.AddSingleton<CategorisationSignal>();
         services.AddScoped<CategorisationWork>();
+        services.AddScoped<RelearnService>();
         services.AddSingleton<ICategoryClassifier, MlNetCategoryClassifier>();
         services.AddSingleton<BudgetEventsHub>();
         services.AddSingleton<CategorisationRunner>();

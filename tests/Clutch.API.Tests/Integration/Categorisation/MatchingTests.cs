@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Clutch.API.Domain.Categorisation;
 using Clutch.API.Domain.Transactions;
 using Clutch.API.Infrastructure.Categorisation;
@@ -31,8 +32,9 @@ public sealed class ExactMatchingTests(SqlServerFixture fixture)
         var same = await user.SeedRowAsync("SNAP   FITNESS");
         var different = await user.SeedRowAsync("Netflix.com");
         var refund = await user.SeedRowAsync("Snap Fitness", direction: TransactionDirection.Incoming);
-        // An older, different decision: four of the latest five still agree.
-        var manual = await user.SeedRowAsync("Snap Fitness", fun);
+        // A different decision on a transaction more than 13 months old is set aside (FR-006).
+        var manual = await user.SeedRowAsync(
+            "Snap Fitness", fun, date: DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-20));
         var foreign = await other.SeedRowAsync("Snap Fitness");
 
         await user.AllocateRowsAsync(gym, [.. chosen]);
@@ -66,23 +68,21 @@ public sealed class ExactMatchingTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task A_payment_with_no_merchant_needs_three_agreeing_decisions()
+    public async Task A_payment_with_no_merchant_is_categorised_by_one_decision()
     {
         using var user = await EngineUser.CreateAsync(fixture);
         var bills = await user.CategoryAsync("Bills");
         var rows = new List<Guid>();
-        for (var index = 0; index < 4; index++)
+        for (var index = 0; index < 3; index++)
         {
             rows.Add(await user.SeedRowAsync("Direct Debit"));
         }
 
-        await user.AllocateRowsAsync(bills, rows[0], rows[1]);
+        await user.AllocateRowsAsync(bills, rows[0]);
         await user.DrainAsync();
-        await user.AssertUnallocatedAsync(rows[3]);
 
-        await user.AllocateRowsAsync(bills, rows[2]);
-        await user.DrainAsync();
-        await user.AssertAutomaticAsync(rows[3], bills, AutomaticStage.Exact);
+        await user.AssertAutomaticAsync(rows[1], bills, AutomaticStage.Exact);
+        await user.AssertAutomaticAsync(rows[2], bills, AutomaticStage.Exact);
     }
 
     [Fact]
@@ -140,9 +140,135 @@ public sealed class ExactMatchingTests(SqlServerFixture fixture)
             Assert.StartsWith("Transaction Snap Fitness (", text);
             Assert.EndsWith(
                 "was categorised automatically from Unallocated to Gym by exact matching: "
-                + "1 of 1 matching decisions for this description.",
+                + "all 1 decisions for this description name this category. Confidence 100%.",
                 text);
         });
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_set_aside_signal_is_named_in_the_audit_entry()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var gym = await user.CategoryAsync("Gym");
+        var fun = await user.CategoryAsync("Fun");
+        await user.SeedRowAsync("Snap Fitness", fun, date: DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-20));
+        var chosen = await user.SeedRowAsync("Snap Fitness");
+        var target = await user.SeedRowAsync("Snap Fitness", amount: 30m);
+
+        await user.AllocateRowsAsync(gym, chosen);
+        await user.DrainAsync();
+
+        await user.AssertAutomaticAsync(target, gym, AutomaticStage.Exact);
+        Assert.Contains(await user.AuditsAsync("TransactionAutoCategorise"), text => text.EndsWith(
+            "by exact matching: all 1 decisions for this description name this category; "
+            + "1 older than 13 months set aside. Confidence 100%.",
+            StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_new_conflicting_decision_returns_the_automatic_rows_to_unallocated_and_keeps_manual_ones()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var gym = await user.CategoryAsync("Gym");
+        var fun = await user.CategoryAsync("Fun");
+        var first = await user.SeedRowAsync("Snap Fitness");
+        var automatic = await user.SeedRowAsync("Snap Fitness", amount: 30m);
+        var second = await user.SeedRowAsync("Snap Fitness", amount: 40m);
+        await user.AllocateRowsAsync(gym, first);
+        await user.DrainAsync();
+        await user.AssertAutomaticAsync(automatic, gym, AutomaticStage.Exact);
+
+        await user.AllocateRowsAsync(fun, second);
+        await user.DrainAsync();
+
+        await user.AssertUnallocatedAsync(automatic);
+        Assert.Equal(gym, (await user.RowAsync(first)).CategoryNodeId);
+        Assert.Equal(fun, (await user.RowAsync(second)).CategoryNodeId);
+        Assert.Null((await user.RowAsync(automatic)).AutomaticConfidence);
+        var audits = await user.AuditsAsync("TransactionAutoCategorise");
+        Assert.Contains(audits, text => text.EndsWith(
+            "from Gym to Unallocated by re-evaluation: not certain.", StringComparison.Ordinal));
+    }
+}
+
+[Collection(SqlServerCollection.Name)]
+public sealed class UncertainKeyTests(SqlServerFixture fixture)
+{
+    // US1 scenario 13: reallocating the one dissenting decision makes the key certain again.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Reallocating_the_one_other_decision_makes_the_key_certain_again()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var entertainment = await user.CategoryAsync("Entertainment");
+        var subscriptions = await user.CategoryAsync("Subscriptions");
+        var first = await user.SeedRowAsync("SPOTIFY P1234");
+        var other = await user.SeedRowAsync("SPOTIFY P1234");
+        var target = await user.SeedRowAsync("SPOTIFY P1234");
+        await user.AllocateRowsAsync(entertainment, first);
+        await user.AllocateRowsAsync(subscriptions, other);
+        await user.DrainAsync();
+        await user.AssertUnallocatedAsync(target);
+
+        await user.AllocateRowsAsync(entertainment, other);
+        await user.DrainAsync();
+
+        await user.AssertAutomaticAsync(target, entertainment, AutomaticStage.Exact);
+    }
+
+    // FR-003: a withdrawn step 1 allocation is left for the next stage 3 run.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_key_that_stops_being_certain_leaves_its_rows_for_step_3()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var history = await MlHistory.SeedAsync(user);
+        await history.TriggerAsync(user);
+        await user.SettleAsync();
+        var first = await user.SeedRowAsync("Snap Studio");
+        var automatic = await user.SeedRowAsync("Snap Studio");
+        var second = await user.SeedRowAsync("Snap Studio");
+        await user.AllocateRowsAsync(history.Gym, first);
+        await user.RunAsync();
+        await user.AssertAutomaticAsync(automatic, history.Gym, AutomaticStage.Exact);
+
+        await user.AllocateRowsAsync(history.Fuel, second);
+        await user.RunAsync();
+
+        await user.AssertUnallocatedAsync(automatic);
+        Assert.True((await user.StateAsync()).ScoringPending);
+    }
+
+    // 075 contracts/metrics.md: with no model, an uncertain transaction ends Unallocated here.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task An_uncertain_transaction_with_no_model_is_counted_as_an_abstention()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var gym = await user.CategoryAsync("Gym");
+        var fun = await user.CategoryAsync("Fun");
+        var first = await user.SeedRowAsync("Snap Studio");
+        var second = await user.SeedRowAsync("Snap Studio", fun);
+        await user.SeedRowAsync("Snap Studio");
+        var reasons = new List<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meter) =>
+        {
+            if (instrument.Name == "clutch.categorisation.abstentions")
+            {
+                meter.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+            reasons.AddRange(tags.ToArray().Select(tag => $"{tag.Value}")));
+        listener.Start();
+
+        await user.AllocateRowsAsync(gym, first);
+        await user.DrainAsync();
+
+        Assert.Contains("not_certain_merchant", reasons);
     }
 }
 
@@ -167,7 +293,7 @@ public sealed class MerchantMatchingTests(SqlServerFixture fixture)
         var audits = await user.AuditsAsync("TransactionAutoCategorise");
         Assert.Equal(2, audits.Count());
         Assert.All(audits, audit => Assert.Contains(
-            "by merchant matching: 1 of 1 matching decisions for merchant WOOLWORTHS.", audit));
+            "by merchant matching: all 1 decisions for merchant WOOLWORTHS name this category. Confidence 100%.", audit));
     }
 
     [Fact]
@@ -313,7 +439,7 @@ public sealed class MerchantMatchingTests(SqlServerFixture fixture)
         await user.DrainAsync();
 
         await user.AssertUnallocatedAsync(third);
-        Assert.Contains("from Garden to Unallocated by re-evaluation: merchant ambiguous.",
+        Assert.Contains("from Garden to Unallocated by re-evaluation: not certain.",
             (await user.AuditsAsync("TransactionAutoCategorise"))[^1]);
     }
 
@@ -336,6 +462,7 @@ public sealed class MerchantMatchingTests(SqlServerFixture fixture)
                 .SetProperty(row => row.CategoryNodeId, (Guid?)null)
                 .SetProperty(row => row.AllocationSource, (AllocationSource?)null)
                 .SetProperty(row => row.AutomaticStage, (AutomaticStage?)null)
+                .SetProperty(row => row.AutomaticConfidence, (decimal?)null)
                 .SetProperty(row => row.MerchantRulesVersion, -1)));
 
         await user.Factory.Services.GetRequiredService<CategorisationBackfill>()

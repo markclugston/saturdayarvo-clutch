@@ -4,7 +4,16 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 // 071 Budget Review & Manual Transaction Allocation against a mocked API that keeps its own state.
 
 type Node = { id: string, parentId: string | null, name: string, depth: number }
-type Tx = { id: string, date: string, description: string, amount: number, categoryId: string | null }
+type Tx = {
+  id: string, date: string, description: string, amount: number, categoryId: string | null,
+  /** The confidence percent of an automatic allocation; a categorised row without it is the user's own. */
+  automatic?: number
+}
+
+type Relearn = {
+  relearnId: string, state: string, phase: string | null, mlSkipped: boolean,
+  done: number, total: number, skipped: number, endedAtUtc: string | null
+}
 
 const NODES: Node[] = [
   { id: 'food', parentId: null, name: 'Food', depth: 0 },
@@ -18,7 +27,7 @@ const MONTH = '2026-11'
 
 function fixtures(): Tx[] {
   return [
-    { id: 't1', date: '2026-11-14', description: 'WOOLWORTHS 1234', amount: 56.4, categoryId: 'groceries' },
+    { id: 't1', date: '2026-11-14', description: 'WOOLWORTHS 1234', amount: 56.4, categoryId: 'groceries', automatic: 100 },
     { id: 't2', date: '2026-11-12', description: 'FARM STAND', amount: 12.5, categoryId: 'produce' },
     { id: 't3', date: '2026-11-10', description: 'SERVO 4412', amount: 80, categoryId: null },
     { id: 't4', date: '2026-11-09', description: 'UNKNOWN SHOP', amount: 30, categoryId: null },
@@ -36,6 +45,8 @@ type Model = {
   revision?: number
   /** Stands in for the engine after a manual move (074). */
   onAllocated?: (ids: string[], categoryId: string | null) => void
+  /** The caller's relearn; none until one is started. */
+  relearn?: Relearn
 }
 
 function subtree(id: string): string[] {
@@ -84,8 +95,22 @@ async function mockApi(page: Page, model: Model) {
       const revision = model.revision ?? 0
       await route.fulfill({
         contentType: 'text/event-stream',
-        body: `retry: 200\nid: ${revision}\nevent: categorised\ndata: ${revision}\n\n`,
+        body: `retry: 200\nid: ${revision}\nevent: categorised\ndata: ${revision}\n\n${model.relearn ? `event: relearn\ndata: ${model.relearn.state.length}\n\n` : ''}`,
       })
+    } else if (path === '/api/budget-review/relearn/cancel') {
+      if (!model.relearn) await route.fulfill({ status: 409, json: { title: 'No Relearn In Progress' } })
+      else {
+        model.relearn = { ...model.relearn, state: 'Cancelling' }
+        await route.fulfill({ status: 202, json: model.relearn })
+      }
+    } else if (path === '/api/budget-review/relearn') {
+      if (request.method() === 'POST') {
+        model.relearn = {
+          relearnId: 'r1', state: 'Waiting', phase: null, mlSkipped: false, done: 0, total: 0, skipped: 0, endedAtUtc: null,
+        }
+        await route.fulfill({ status: 202, json: model.relearn })
+      } else if (model.relearn) await route.fulfill({ json: model.relearn })
+      else await route.fulfill({ status: 204 })
     } else if (path === '/api/budget-review/transactions') {
       const month = url.searchParams.get('month') ?? MONTH
       const category = url.searchParams.get('category')
@@ -96,6 +121,8 @@ async function mockApi(page: Page, model: Model) {
         .map((item) => ({
           id: item.id, transactionDate: item.date, description: item.description,
           amount: money(item.amount), accountDescription: 'Everyday', categoryId: item.categoryId,
+          allocation: item.categoryId === null ? null : item.automatic === undefined ? 'Manual' : 'Automatic',
+          confidencePercent: item.automatic ?? null,
         }))
       await route.fulfill({ json: { items } })
     } else if (path === '/api/budget-review/allocations') {
@@ -344,4 +371,64 @@ test('has no axe violations on the overview and the detail', async ({ page }) =>
   await page.getByRole('button', { name: 'Review Food' }).click()
   await expect(page.getByRole('row', { name: /LUNCH/ })).toBeVisible()
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze()).violations).toEqual([])
+})
+
+// 075 FR-020–FR-024: the Confidence column.
+test('shows an automatic allocation as a percentage and the user\'s own as a mark', async ({ page }) => {
+  await openBudget(page)
+
+  await page.getByRole('button', { name: 'Review Food' }).click()
+  await page.getByRole('button', { name: 'Review Groceries' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Confidence' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /WOOLWORTHS 1234/ })).toContainText('100%')
+  await page.getByRole('navigation', { name: 'Category Path' }).getByRole('button', { name: 'Food' }).click()
+  const manual = page.getByRole('row', { name: /LUNCH/ }).getByRole('img', { name: 'Allocated by you' })
+  await expect(manual).toBeVisible()
+  await manual.focus()
+  await expect(page.getByText('You allocated this transaction yourself.').first()).toBeVisible()
+})
+
+// 075 FR-040–FR-047: the Relearn control and its progress, as a second tab would show it.
+test('starts a relearn, follows its phases, and says when it ends', async ({ page }) => {
+  const model = await openBudget(page)
+  const relearn = page.getByRole('button', { name: 'Relearn: retrain and reallocate all transactions' })
+
+  await relearn.click()
+  await expect(page.getByText('Waiting To Start')).toBeVisible()
+
+  model.relearn = {
+    relearnId: 'r1', state: 'Running', phase: 'Reallocating', mlSkipped: false, done: 500, total: 2000, skipped: 0, endedAtUtc: null,
+  }
+  await expect(page.getByText(/Reallocating/)).toContainText('500 of 2000')
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '500')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(page.getByText('Cancelling')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
+
+  model.relearn = { ...model.relearn!, state: 'Cancelled', skipped: 3, endedAtUtc: '2026-12-10T00:00:00Z' }
+  await expect(page.getByText('Relearn Cancelled. 3 transactions could not be reallocated.')).toBeVisible()
+  await expect(relearn).toBeVisible()
+})
+
+// 075 FR-044, FR-047 (US4 scenarios 7 and 8): every open page shows the same run, to its end.
+test('shows the same relearn in a second tab and says when it completes', async ({ page, context }) => {
+  const model = await openBudget(page)
+  await page.getByRole('button', { name: 'Relearn: retrain and reallocate all transactions' }).click()
+  model.relearn = {
+    relearnId: 'r1', state: 'Running', phase: 'Reallocating', mlSkipped: false, done: 1000, total: 2000, skipped: 0, endedAtUtc: null,
+  }
+
+  const second = await context.newPage()
+  await openBudget(second, model)
+
+  for (const tab of [page, second]) {
+    await expect(tab.getByText(/Reallocating/)).toContainText('1000 of 2000')
+  }
+
+  model.relearn = { ...model.relearn, state: 'Completed', done: 2000, endedAtUtc: '2026-12-10T00:00:00Z' }
+
+  for (const tab of [page, second]) {
+    await expect(tab.getByText('Relearn Completed')).toBeVisible()
+    await expect(tab.getByRole('button', { name: 'Relearn: retrain and reallocate all transactions' })).toBeVisible()
+  }
 })

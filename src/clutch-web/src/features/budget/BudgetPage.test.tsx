@@ -31,6 +31,9 @@ function mockApi(onSummary: (month: string) => BudgetReview = (month) => summary
           : sampleTransactions.map((item) => ({ ...item, categoryId: category })),
       } as never
     }
+    if (path === '/api/budget-review/relearn') {
+      return undefined as never
+    }
     if (path === '/api/budget-review/allocations') {
       return { changed: 1, unchanged: 0 } as never
     }
@@ -57,6 +60,8 @@ class FakeEventSource {
 
   private failed: () => void = () => {}
 
+  private relearned: () => void = () => {}
+
   url: string
 
   constructor(url: string) {
@@ -67,9 +72,15 @@ class FakeEventSource {
   addEventListener(type: string, listener: (event: MessageEvent) => void) {
     if (type === 'error') {
       this.failed = () => listener(new MessageEvent('error'))
-    } else {
+    } else if (type === 'categorised') {
       this.listener = listener
+    } else if (type === 'relearn') {
+      this.relearned = () => listener(new MessageEvent('relearn'))
     }
+  }
+
+  sendRelearn() {
+    act(() => this.relearned())
   }
 
   /** Drops the stream; `gaveUp` is what an error response does: the browser never reconnects. */
@@ -108,6 +119,27 @@ describe('BudgetPage', () => {
     await screen.findByRole('checkbox', { name: 'Select WOOLWORTHS 1234' })
     return view
   }
+
+  const relearnFetches = () => vi.mocked(apiRequest).mock.calls
+    .filter(([path]) => path === '/api/budget-review/relearn').length
+
+  it('places Relearn immediately after the month selector', async () => {
+    await openFood()
+
+    const months = screen.getByRole('group', { name: 'Month' })
+    const relearn = screen.getByRole('button', { name: /^Relearn:/ })
+    expect(months.parentElement).toContainElement(relearn)
+    expect(months.nextElementSibling).toBe(relearn)
+  })
+
+  it('reads the relearn status when the page opens and again on each relearn event', async () => {
+    await openFood()
+    expect(relearnFetches()).toBe(1)
+
+    FakeEventSource.open[0]!.sendRelearn()
+
+    await vi.waitFor(() => expect(relearnFetches()).toBe(2))
+  })
 
   it('opens one event stream and closes it when the page goes', async () => {
     const view = await openFood()
@@ -213,7 +245,7 @@ describe('BudgetPage', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading Budget…')
     expect(await screen.findByRole('button', { name: 'Review Food' })).toBeInTheDocument()
-    expect(vi.mocked(apiRequest).mock.calls[0]?.[0]).toBe(`/api/budget-review?month=${THIS_MONTH}`)
+    expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toContain(`/api/budget-review?month=${THIS_MONTH}`)
     expect(screen.getByRole('heading', { level: 1, name: 'Budget' })).toBeInTheDocument()
     const table = screen.getByRole('table', { name: 'Category Overview' })
     const rows = within(table).getAllByRole('row').map((row) => row.textContent)
@@ -258,8 +290,16 @@ describe('BudgetPage', () => {
   })
 
   it('names a failed load and retries it', async () => {
-    vi.mocked(apiRequest).mockRejectedValueOnce(new Error('down'))
     mockApi()
+    const working = vi.mocked(apiRequest).getMockImplementation()!
+    let failed = false
+    vi.mocked(apiRequest).mockImplementation(async (path, schema, init) => {
+      if (!failed && String(path).startsWith('/api/budget-review?')) {
+        failed = true
+        throw new Error('down')
+      }
+      return working(path, schema, init)
+    })
     renderPage()
 
     expect(await screen.findByText('Unable to load the Budget. Please try again.')).toBeInTheDocument()

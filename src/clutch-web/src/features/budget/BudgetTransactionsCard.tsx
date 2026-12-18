@@ -4,6 +4,7 @@ import {
   ListBody, ListCard, ListCell, ListHead, ListHeaderCell, ListRow, ListTable,
 } from '@/components/ui/list'
 import type { BudgetReview, BudgetTransaction } from '@/lib/api/schemas'
+import { AllocationConfidence } from './AllocationConfidence'
 import { CategoryPill } from './CategoryPill'
 import { dateText, money } from './format'
 import { monthLabel } from './months'
@@ -79,6 +80,7 @@ export function BudgetTransactionsCard({ summary, month, items, selected, onSele
             <ListHeaderCell>Date</ListHeaderCell>
             <ListHeaderCell>Description</ListHeaderCell>
             <ListHeaderCell>Category</ListHeaderCell>
+            <ListHeaderCell numeric>Confidence</ListHeaderCell>
             <ListHeaderCell numeric>Amount</ListHeaderCell>
           </tr>
         </ListHead>
@@ -100,6 +102,7 @@ export function BudgetTransactionsCard({ summary, month, items, selected, onSele
                 </span>
               </ListCell>
               <ListCell><CategoryPill month={month} summary={summary} transactions={[item]} /></ListCell>
+              <ListCell numeric><AllocationConfidence allocation={item.allocation} confidencePercent={item.confidencePercent} /></ListCell>
               <ListCell numeric>{money(item.amount)}</ListCell>
             </ListRow>
           ))}

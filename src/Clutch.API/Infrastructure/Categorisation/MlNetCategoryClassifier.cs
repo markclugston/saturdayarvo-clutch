@@ -14,7 +14,7 @@ namespace Clutch.API.Infrastructure.Categorisation;
 /// </summary>
 public sealed class MlNetCategoryClassifier : ICategoryClassifier
 {
-    private const int FeatureVersion = 1;
+    private const int FeatureVersion = 2;
     private const float L2Regularisation = 0.01f;
 
     public int FormatVersion => (FeatureVersion * 10_000) + MerchantRules.Current.Version;
@@ -92,7 +92,49 @@ public sealed class MlNetCategoryClassifier : ICategoryClassifier
         tokens.Add($"d:{features.Direction}");
         tokens.Add($"a:{features.AccountId:N}");
         tokens.Add($"v:{(features.Amount < 1 ? 0 : (int)Math.Log2((double)features.Amount) + 1)}");
+        AddDateTokens(tokens, features);
+        AddHistoryTokens(tokens, features);
         return [.. tokens];
+    }
+
+    // Date patterns (075 FR-010): day of the month, part of the month, day of the week, month of the year.
+    private static void AddDateTokens(List<string> tokens, CategoryFeatures features)
+    {
+        if (features.TransactionDate is not { } date)
+        {
+            return;
+        }
+
+        tokens.Add($"dm:{date.Day}");
+        tokens.Add($"dp:{(date.Day <= 10 ? 1 : date.Day <= 20 ? 2 : 3)}");
+        tokens.Add($"dw:{(int)date.DayOfWeek}");
+        tokens.Add($"mo:{date.Month}");
+    }
+
+    // Which categories the match went to, and how close its dates and amounts are (FR-010).
+    private static void AddHistoryTokens(List<string> tokens, CategoryFeatures features)
+    {
+        if (features.History is not { Count: > 0 } history)
+        {
+            return;
+        }
+
+        foreach (var signal in history)
+        {
+            var category = signal.CategoryId.ToString("N");
+            tokens.Add($"h:{category}");
+            var larger = Math.Max(features.Amount, signal.Amount);
+            if (larger > 0 && Math.Abs(features.Amount - signal.Amount) <= larger * 0.10m)
+            {
+                tokens.Add($"ha:{category}");
+            }
+
+            if (features.TransactionDate is { } date
+                && Math.Abs(date.Day - signal.TransactionDate.Day) <= 3)
+            {
+                tokens.Add($"hd:{category}");
+            }
+        }
     }
 
     private sealed class Input

@@ -186,5 +186,16 @@ internal sealed class EngineUser(
             .Select(audit => audit.Description)
             .ToListAsync());
 
-    public void Dispose() => Client.Dispose();
+    public void Dispose()
+    {
+        // Relearns start oldest first across users, so one left waiting here would hold up later tests.
+        using (var scope = Factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<AppDbContext>().CategorisationRelearns
+                .Where(relearn => relearn.OwnerUserId == UserId && relearn.State == RelearnState.Waiting)
+                .ExecuteDelete();
+        }
+
+        Client.Dispose();
+    }
 }

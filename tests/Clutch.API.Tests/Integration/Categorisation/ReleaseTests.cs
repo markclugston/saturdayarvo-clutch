@@ -1,0 +1,65 @@
+using Clutch.API.Domain.Categorisation;
+using Clutch.API.Domain.Transactions;
+using Clutch.API.Tests.Integration.Accounts;
+using Microsoft.EntityFrameworkCore;
+
+namespace Clutch.API.Tests.Integration.Categorisation;
+
+/// <summary>What the 075 migration leaves for the engine to settle after release (FR-030, SC-005).</summary>
+[Collection(SqlServerCollection.Name)]
+public sealed class ReleaseTests(SqlServerFixture fixture)
+{
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task After_the_migration_uncertain_matches_are_decided_again_and_model_rows_are_scored_with_confidence()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var history = await MlHistory.SeedAsync(user);
+        var modelRow = await user.SeedRowAsync("Zephyr Fitness");
+        await history.TriggerAsync(user);
+        await user.SettleAsync();
+        await user.AssertAutomaticAsync(modelRow, history.Gym, AutomaticStage.Ml);
+
+        // A key the 074 rules decided automatically though its decisions disagree.
+        await user.SeedRowAsync("Dual Name", history.Gym);
+        await user.SeedRowAsync("Dual Name", history.Fuel);
+        var dual = await user.SeedRowAsync("Dual Name");
+        var manual = history.Last;
+        var stage = (AutomaticStage?)AutomaticStage.Exact;
+        var source = (AllocationSource?)AllocationSource.Automatic;
+        Guid? gym = history.Gym;
+        decimal? none = null;
+        await user.QueryAsync(async db =>
+        {
+            await db.Transactions.Where(row => row.Id == dual).ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.CategoryNodeId, gym)
+                .SetProperty(row => row.AllocationSource, source)
+                .SetProperty(row => row.AutomaticStage, stage)
+                .SetProperty(row => row.AutomaticConfidence, (decimal?)1m));
+            // As the release found it: no confidence stored on the model's allocation.
+            return await db.Transactions.Where(row => row.Id == modelRow).ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.AutomaticConfidence, none));
+        });
+        var manualBefore = await user.RowAsync(manual);
+
+        // The migration's own statements: an All item for every user, and scoring pending.
+        await user.QueryAsync(async db =>
+        {
+            db.CategorisationWorkItems.Add(CategorisationWorkItem.ForAll(user.UserId, DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+            return await db.CategorisationStates.Where(state => state.OwnerUserId == user.UserId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(state => state.ScoringPending, true));
+        });
+        await user.SettleAsync();
+
+        var decided = await user.RowAsync(dual);
+        Assert.NotEqual(AutomaticStage.Exact, decided.AutomaticStage);
+        var scored = await user.RowAsync(modelRow);
+        Assert.Equal(AutomaticStage.Ml, scored.AutomaticStage);
+        Assert.NotNull(scored.AutomaticConfidence);
+        var manualAfter = await user.RowAsync(manual);
+        Assert.Equal(manualBefore.CategoryNodeId, manualAfter.CategoryNodeId);
+        Assert.Equal(AllocationSource.Manual, manualAfter.AllocationSource);
+        Assert.False((await user.StateAsync()).ScoringPending);
+    }
+}
