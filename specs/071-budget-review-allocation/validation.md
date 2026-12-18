@@ -26,7 +26,7 @@ rows or drops a column.
 - [x] Rollback: `Down` drops the foreign key, index, column and `CategoryBudgets`. Allocations and budgets are lost; nothing else. Covered by `BudgetReviewAllocationMigrationTests`.
 - [x] Audit stays append-only.
 - A database that had applied both earlier migrations already has this schema and shows the merged one as applied; its leftover `BudgetPerCategory` history row is ignored by EF. A database that had applied only the first would need to be rolled back and migrated again.
-- `.\scripts\test-seed-data.ps1`: PASS.
+- `.\.specify\tools\test-seed-data.ps1`: PASS.
 
 ## Security review (SEC-001..004)
 

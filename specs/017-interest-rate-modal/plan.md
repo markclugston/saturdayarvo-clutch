@@ -106,7 +106,7 @@ src/clutch-web/e2e/
 └── style-guide.spec.ts                 # modal + neutral button states (axe, focus, 320 px, themes)
 
 .claude/skills/clutch-ui-style/references/forms-components.md   # §5 Neutral button
-.github/…                                                       # synced by scripts/sync-agent-config.ps1 -From claude
+.github/…                                                       # synced by .specify/tools/sync-agent-config.ps1 -From claude
 ```
 
 **Structure Decision**: Existing layout, following sibling files (`DeleteMortgageDialog.tsx` for the dialog, `DeleteMortgageControl.tsx` for a trigger that owns its dialog state).

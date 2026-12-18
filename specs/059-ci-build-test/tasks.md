@@ -36,9 +36,9 @@ No Setup or Foundational phase: the workflow file is created in US1 and nothing 
 
 **Goal**: The run's summary page lists every test per suite with status, totals and failure detail. | **Independent Test**: quickstart.md §1 passes, and a run with one failing test shows it per contracts/test-summary.md.
 
-- [X] T007 [P] [US2] Fixture result files in `scripts/ci/fixtures/` (TRX and JUnit: passed, failed with message and stack, skipped, malformed, names with `|`, `<`, backticks) per contract
-- [X] T008 [P] [US2] Tests in `scripts/ci/test-summary.test.mjs` for every rule in contracts/test-summary.md incl. Not Run, unreadable file, escaping, truncation, exit codes; confirm they fail (FR-009, FR-010, SC-005)
-- [X] T009 [US2] Implement `scripts/ci/test-summary.mjs` per contracts/test-summary.md, Node built-ins only per research.md R4, until T008 passes (FR-009, FR-010)
+- [X] T007 [P] [US2] Fixture result files in `.github/scripts/fixtures/` (TRX and JUnit: passed, failed with message and stack, skipped, malformed, names with `|`, `<`, backticks) per contract
+- [X] T008 [P] [US2] Tests in `.github/scripts/test-summary.test.mjs` for every rule in contracts/test-summary.md incl. Not Run, unreadable file, escaping, truncation, exit codes; confirm they fail (FR-009, FR-010, SC-005)
+- [X] T009 [US2] Implement `.github/scripts/test-summary.mjs` per contracts/test-summary.md, Node built-ins only per research.md R4, until T008 passes (FR-009, FR-010)
 - [X] T010 [US2] After each suite in `.github/workflows/ci.yml`, add an `if: always()` step appending the script's output to `$GITHUB_STEP_SUMMARY` per R3 (FR-009, FR-010, FR-012)
 
 **Checkpoint**: quickstart.md §1 passes; a run's summary page shows a section for every suite.
@@ -62,7 +62,7 @@ No Setup or Foundational phase: the workflow file is created in US1 and nothing 
 - [ ] T014 Green run per quickstart.md §2; record run ID, one-run-per-commit check, cleanup and zero artifacts in `specs/059-ci-build-test/validation.md` (FR-001, SC-001, SC-003)
 - [ ] T015 Failure runs per quickstart.md §3 on a throwaway branch; record results in `specs/059-ci-build-test/validation.md` (FR-004, FR-008, FR-010, SC-002, SC-004, SC-005)
 - [X] T016 Review the diff for scope: no deploy, release, caching or test change (ARC-001)
-- [X] T017 Independent security review of `.github/workflows/ci.yml` and `scripts/ci/test-summary.mjs` (SEC-001, SEC-002, FR-011, FR-012, `clutch-security-review`)
+- [X] T017 Independent security review of `.github/workflows/ci.yml` and `.github/scripts/test-summary.mjs` (SEC-001, SEC-002, FR-011, FR-012, `clutch-security-review`)
 - [X] T018 Run completion quality gates and record results in `specs/059-ci-build-test/validation.md` (ENG-001, DOT-001, `clutch-dotnet-service`)
 
 ---

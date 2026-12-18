@@ -49,10 +49,10 @@ Traceability preserved through relocation of implementation requirements into pa
 - Clarify asks only what changes stored data, visible behaviour or security, marks options that add a mechanism, and says when no material questions remain. It may still be repeated, because a missed scenario is cheaper to find there than in implement.
 - Specify records an optional "Out of scope:" statement (not required), and the code index gives simple defaults for silent areas, so scope does not grow unasked.
 - One fact has one owning document, and tasks cite IDs instead of copying constraints. Repeated facts drifted and became findings. Plan researches only real unknowns.
-- Added `scripts/check-spec-artifacts.ps1` for the mechanical checks, run by tasks and analyze.
+- Added `.specify/tools/check-spec-artifacts.ps1` for the mechanical checks, run by tasks and analyze.
 - Command rules live in the `.specify/sources/presets/clutch/` preset, not in edited `speckit-*` skills, so Spec Kit can be upgraded. Upgrades were tested only on 1.3.2.
 - `.gitattributes` keeps Spec Kit files on LF, because line-ending conversion changes their recorded hashes.
-- `scripts/sync-agent-config.ps1` creates the `.github/` `speckit-*` copies from the `.claude/` ones. A second Spec Kit integration for Copilot was refused without `--force`.
+- `.specify/tools/sync-agent-config.ps1` creates the `.github/` `speckit-*` copies from the `.claude/` ones. A second Spec Kit integration for Copilot was refused without `--force`.
 - WEB-001: plans name the UI compliance checklist instead of copying it; the completion review still records every item. MINOR bump.
 - SEC-004 added to the templates, `clutch-constitution-check`, the security and frontend skills and the security rule, where it was missing.
 - Supersedes earlier notes that the project is Copilot-only: Claude Code is also in use, with `CLAUDE.md` mirrored to `copilot-instructions.md`.

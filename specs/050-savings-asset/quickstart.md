@@ -13,7 +13,7 @@ From the repository root:
 dotnet build
 dotnet test --filter "FullyQualifiedName~Assets|FullyQualifiedName~Dashboard"
 dotnet test
-.\scripts\test-seed-data.ps1
+.\.specify\tools\test-seed-data.ps1
 ```
 
 From `src/clutch-web`:

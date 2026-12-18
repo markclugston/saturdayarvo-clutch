@@ -60,9 +60,9 @@ Exception: every list follows the list standard below, whatever its siblings do.
 | Style-guide browser states (axe, focus, surfaces, screenshots) | `src/clutch-web/e2e/style-guide.spec.ts`, `playwright.style-guide.config.ts` |
 | Component test helpers | `src/clutch-web/src/test/` |
 | Browser test setup: mocked-API config, real-API config and its user provisioning | `src/clutch-web/playwright.config.ts`, `playwright.integration.config.ts`, `e2e/integration-setup.ts`, `e2e/fixtures.ts` |
-| CI build and test workflow; the script that writes its per-test run summary | `.github/workflows/ci.yml`; `scripts/ci/test-summary.mjs` |
+| CI build and test workflow; the script that writes its per-test run summary | `.github/workflows/ci.yml`; `.github/scripts/test-summary.mjs` |
 | Which checks a change needs (affected-tests selector), the specs and test folders covering each area, the pre-commit hook that requires a verified run | `scripts/affected-tests.mjs`; `scripts/affected-tests.json`; `.githooks/pre-commit` |
-| Whether a task ticked `[X]` in a feature's tasks.md has the test files it names (run by the selector when a tasks.md changes) | `scripts/check-task-evidence.mjs` |
+| Whether a task ticked `[X]` in a feature's tasks.md has the test files it names (run by the selector when a tasks.md changes) | `.specify/tools/check-task-evidence.mjs` |
 | Local run and debug setup | `.vscode/launch.json`, `README.md` |
 
 **Settled decisions:** a behaviour already implemented in the code (auth, ownership, error

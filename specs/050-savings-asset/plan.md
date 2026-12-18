@@ -88,7 +88,7 @@ src/clutch-web/
 ├── src/features/assets/assetDraft.ts, assetDraft.test.ts, AssetPage.tsx, AssetPage.test.tsx
 ├── src/test/assetNameSamples.json                   # new
 ├── e2e/assets.spec.ts, e2e/style-guide.spec.ts (+ snapshots)
-scripts/test-seed-data.ps1 / seed script            # if the seed-check hook finds it affected
+.specify/tools/test-seed-data.ps1 / seed script            # if the seed-check hook finds it affected
 ```
 
 **Structure Decision**: Existing layout, following sibling files (`Mortgage` for `NameKey`, `NameKeys` migration for backfill).

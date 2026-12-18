@@ -37,7 +37,7 @@ N/A: DOT-002 (no query or schema change: the read already selects ids), AUD-001 
 
 Style guide sections: §9 (accessibility: focus ring, keyboard, accessible names), §12 (lists: row interaction is a difference, approved below), §5 (button primitive for the row's control). Gate: every item in `clutch-ui-style/references/compliance-checklist.md`.
 
-List: `balance-sheet/BalanceLinesCard.tsx` follows §12 and its approved 064 differences, plus the clickable-row difference approved below. Add it to the §12 Approved differences table in `clutch-ui-style/references/lists.md` (then run `.\scripts\sync-agent-config.ps1 -From claude`).
+List: `balance-sheet/BalanceLinesCard.tsx` follows §12 and its approved 064 differences, plus the clickable-row difference approved below. Add it to the §12 Approved differences table in `clutch-ui-style/references/lists.md` (then run `.\.specify\tools\sync-agent-config.ps1 -From claude`).
 
 ## Project Structure
 

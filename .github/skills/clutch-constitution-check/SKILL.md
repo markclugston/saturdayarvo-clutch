@@ -89,7 +89,7 @@ Work is complete only when all of these hold. Record each with evidence:
 
 - [ ] Applicable requirement IDs identified
 - [ ] Constitution Check completed, with no unjustified deviations
-- [ ] Every test named in tasks.md and the spec's scenarios exists, and every task is ticked only for work that exists (`scripts/check-task-evidence.mjs`)
+- [ ] Every test named in tasks.md and the spec's scenarios exists, and every task is ticked only for work that exists (`.specify/tools/check-task-evidence.mjs`)
 - [ ] All applicable automated tests and quality gates pass (see the domain skills for the commands)
 - [ ] Required database reviews completed (`clutch-data-access`)
 - [ ] Independent security review completed and all findings remediated and verified (`clutch-security-review`). Vulnerabilities outside the diff go to `specs/vulnerability-roadmap.md` and do not block

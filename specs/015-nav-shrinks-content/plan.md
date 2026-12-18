@@ -40,7 +40,7 @@ At viewport widths of 768 CSS px and above, the expanded side navigation widens 
 
 **Style guide sections**: §2 Layout model (shell/canvas, no borders), §3 Navigation (the "overlay" wording is amended; see below), §8 Motion (200 ms ease-in-out, reduced motion), §9 Accessibility (focus visible within the shrunken section).
 
-**Style guide change (WEB-001 synchronized update)**: `.claude/skills/clutch-ui-style/references/layout-navigation.md` §3 (and the Copilot copy under `.github/` via `.\scripts\sync-agent-config.ps1 -From claude`) must change: the 160 px width rationale "stay clear of the expanded overlay" becomes "overlays below 768px, shrinks content at 768px and above". No `index.css` or checklist-rule change.
+**Style guide change (WEB-001 synchronized update)**: `.claude/skills/clutch-ui-style/references/layout-navigation.md` §3 (and the Copilot copy under `.github/` via `.\.specify\tools\sync-agent-config.ps1 -From claude`) must change: the 160 px width rationale "stay clear of the expanded overlay" becomes "overlays below 768px, shrinks content at 768px and above". No `index.css` or checklist-rule change.
 
 **UI compliance checklist**:
 

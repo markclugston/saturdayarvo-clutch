@@ -21,7 +21,7 @@ Remove the currency from accounts and assets end to end. A migration drops `Curr
 - Dashboard and balance sheet domain (`CashAtBankDelta`, `NetPosition`, `BalanceSheet`, `Savings`, `AssetNetPosition`) stop grouping by currency; `AssetNetPosition` includes every linked account (spec FR-006).
 - Audit text (`AssetAuditText`, account delete, available balance add and delete) names no currency and writes values with two decimals (FR-009). Existing audit rows are untouched.
 - Web: `formatCurrencyAmount(amount, locale?)` and `chartAxis.tickFormat()` always use `$` with two decimals; currency selects, currency text and per-currency headings, keys and totals are removed; import validation takes the two amount formats from a constant in `importNumberFormat.ts`, not `/api/currencies`.
-- Guidance: `clutch-ui-style/references/lists.md` §12 says totals are "one per currency"; it becomes one total row. Edit the `.claude` copy, then run `.\scripts\sync-agent-config.ps1 -From claude`.
+- Guidance: `clutch-ui-style/references/lists.md` §12 says totals are "one per currency"; it becomes one total row. Edit the `.claude` copy, then run `.\.specify\tools\sync-agent-config.ps1 -From claude`.
 - Style-guide browser baselines (`e2e/style-guide.spec.ts`) that show currency text or per-currency repeats are regenerated.
 - Kept on purpose: "currency" meaning a `$` amount (`formatCurrency`, `formatCurrencyAmount`, currency entry controls in WEB-001, the `clutch/numeric-align` rule). These are dollar-amount formatting, not multi-currency.
 - No new packages.

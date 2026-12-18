@@ -88,7 +88,7 @@ Then implement. Run a second full analysis only if you changed a requirement. Qu
 
 ### 2. Move mechanical checks into a script
 
-`scripts/check-spec-artifacts.ps1` costs almost no tokens and gives the same answer every time. Tasks and analyze now run it. It checks that:
+`.specify/tools/check-spec-artifacts.ps1` costs almost no tokens and gives the same answer every time. Tasks and analyze now run it. It checks that:
 
 - every FR is cited by at least one task (uncited success criteria are warnings)
 - every task is well formed (long tasks are warnings)
@@ -126,7 +126,7 @@ Features written before this rule report uncited requirements. That is expected.
 
 ### 6. Fix the conflicts
 
-Add SEC-004 to the five files. Override the plan skill's research-agent step with your template's rule, in the preset. Then run `.\scripts\sync-agent-config.ps1 -From claude`.
+Add SEC-004 to the five files. Override the plan skill's research-agent step with your template's rule, in the preset. Then run `.\.specify\tools\sync-agent-config.ps1 -From claude`.
 
 ### 7. Shrink the starting context
 

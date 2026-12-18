@@ -24,9 +24,9 @@
     Copy from this side to the other: 'claude' or 'copilot'.
 
 .EXAMPLE
-    .\scripts\sync-agent-config.ps1 -Check
+    .\.specify\tools\sync-agent-config.ps1 -Check
 .EXAMPLE
-    .\scripts\sync-agent-config.ps1 -From claude
+    .\.specify\tools\sync-agent-config.ps1 -From claude
 #>
 [CmdletBinding(DefaultParameterSetName = 'Check')]
 param(
@@ -44,7 +44,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Not a parameter default: under "powershell -File", $PSScriptRoot is empty there.
-if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
+if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
@@ -192,7 +192,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Check') {
     }
     Write-Host 'Agent config drift:'
     $problems | ForEach-Object { Write-Host "  $_" }
-    Write-Host 'Fix with: .\scripts\sync-agent-config.ps1 -From claude   (or -From copilot)'
+    Write-Host 'Fix with: .\.specify\tools\sync-agent-config.ps1 -From claude   (or -From copilot)'
     exit 1
 }
 

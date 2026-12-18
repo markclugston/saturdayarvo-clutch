@@ -72,7 +72,7 @@ Paths below are under `src/clutch-web/` unless they start with `specs/` or `.cla
 - [X] T020 Browser test: ahead and behind-schedule boxes, chart callouts and timeline in `e2e/mortgages.spec.ts` (WEB-001, SC-003, SC-004)
 - [X] T021 Redesigned Burndown states in both themes, axe checks, and 3:1 contrast checks for the new series tokens named in the style guide, in `e2e/style-guide.spec.ts` (WEB-001, SC-002, SC-005)
 - [X] T022 Update the Burndown and new component pointers in `.specify/docs/code-index.md`
-- [X] T023 Run `.\scripts\sync-agent-config.ps1 -From claude` for the updated `clutch-ui-style` forms-components.md and confirm `.github/` matches
+- [X] T023 Run `.\.specify\tools\sync-agent-config.ps1 -From claude` for the updated `clutch-ui-style` forms-components.md and confirm `.github/` matches
 - [X] T024 Independent security review of the full diff; record in `specs/043-amortization-burndown-redesign/validation.md` (SEC-003, `clutch-security-review`)
 - [X] T025 Validate every UI compliance checklist item in both themes against the reference image; record in `specs/043-amortization-burndown-redesign/validation.md` (WEB-001, ARC-001, SC-002)
 - [X] T026 Run `quickstart.md` commands; record results in `specs/043-amortization-burndown-redesign/validation.md` (ENG-001)

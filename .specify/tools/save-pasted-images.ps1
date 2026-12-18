@@ -23,7 +23,7 @@
     Transcript file to read. Defaults to the current session's.
 
 .EXAMPLE
-    .\scripts\save-pasted-images.ps1 -Destination specs/064-budget-view/references
+    .\.specify\tools\save-pasted-images.ps1 -Destination specs/064-budget-view/references
 #>
 [CmdletBinding()]
 param(

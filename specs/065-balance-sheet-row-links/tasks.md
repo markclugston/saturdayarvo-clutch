@@ -65,7 +65,7 @@ Both stories need each line to carry its id (FR-006) and a clickable row (FR-004
 
 ## Phase 5: Polish
 
-- [X] T019 [P] Add the clickable-row row for `balance-sheet/BalanceLinesCard.tsx` from plan.md Complexity Tracking to Approved differences in `.claude/skills/clutch-ui-style/references/lists.md`, then run `.\scripts\sync-agent-config.ps1 -From claude` (WEB-001)
+- [X] T019 [P] Add the clickable-row row for `balance-sheet/BalanceLinesCard.tsx` from plan.md Complexity Tracking to Approved differences in `.claude/skills/clutch-ui-style/references/lists.md`, then run `.\.specify\tools\sync-agent-config.ps1 -From claude` (WEB-001)
 
 ---
 

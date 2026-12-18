@@ -22,5 +22,5 @@
 
 ## R4 Which skill holds the guidance
 
-- **Decision**: The "Performance & Observability" heading names no skill today. Name `clutch-dotnet-service` on it, since that skill already holds "registers … OpenTelemetry metrics the way existing areas do" (OPS-001). Add one line there: new metrics carry a description meeting the constitution, checked by `MetricDescriptionTests`. Add a `.specify/docs/code-index.md` row for the test. Sync `.github/` with `.\scripts\sync-agent-config.ps1 -From claude`; the `.github/instructions/dotnet.instructions.md` copy follows from the sync if it mirrors the skill, otherwise edit it by hand.
+- **Decision**: The "Performance & Observability" heading names no skill today. Name `clutch-dotnet-service` on it, since that skill already holds "registers … OpenTelemetry metrics the way existing areas do" (OPS-001). Add one line there: new metrics carry a description meeting the constitution, checked by `MetricDescriptionTests`. Add a `.specify/docs/code-index.md` row for the test. Sync `.github/` with `.\.specify\tools\sync-agent-config.ps1 -From claude`; the `.github/instructions/dotnet.instructions.md` copy follows from the sync if it mirrors the skill, otherwise edit it by hand.
 - **Rationale**: Governance requires each heading to name the skill holding its process; leaving it unnamed would repeat an existing gap.

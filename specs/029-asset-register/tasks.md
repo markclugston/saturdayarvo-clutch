@@ -122,7 +122,7 @@ None. No new packages (plan).
 - [X] T055 [P] Mocked browser journeys per quickstart.md "assets.spec.ts" in `src/clutch-web/e2e/assets.spec.ts` (WEB-001), including the 100-asset list rendered within 2 s of selecting Assets (SC-002, client render; server query time is T017), per-currency total rows, and the dirty prompt on browser Back
 - [X] T056 [P] Real-API two-session lease and expiry journey per quickstart.md in `src/clutch-web/e2e/asset-edit-lease.spec.ts` (WEB-001)
 - [X] T057 [P] Persistent toast state (axe, focus, layout, both themes) in `src/clutch-web/e2e/style-guide.spec.ts` and snapshots (WEB-001 §10)
-- [X] T058 Add the persistent toast variant to the toast line in `.claude/skills/clutch-ui-style/references/forms-components.md` and run `.\scripts\sync-agent-config.ps1 -From claude` (WEB-001: guidance updated in the same change, after the code (T045) and browser state (T057), plan §10)
+- [X] T058 Add the persistent toast variant to the toast line in `.claude/skills/clutch-ui-style/references/forms-components.md` and run `.\.specify\tools\sync-agent-config.ps1 -From claude` (WEB-001: guidance updated in the same change, after the code (T045) and browser state (T057), plan §10)
 - [X] T059 [P] Logging test: ids only, no names, descriptions or values, in `tests/Clutch.API.Tests/Integration/Assets/AssetLoggingTests.cs` (OPS-001, SEC-003)
 - [X] T060 Independent query review of list, lease and save queries, including the list query plan for SC-002 (DOT-002, `clutch-data-access`)
 - [X] T061 Migration review with rollback plan, including the drop/alter/recreate of `CK_Audit_NonBlankDescription` and confirmation that existing audit row contents are unchanged; audit append-only check (OPS-001, AUD-001, `clutch-data-access`)

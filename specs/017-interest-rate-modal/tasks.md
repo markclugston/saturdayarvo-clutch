@@ -25,7 +25,7 @@ No Setup phase: no new packages, tokens, endpoints or migrations (plan Technical
 
 - [X] T001 [P] Test `variant="neutral"`: `bg-raised text-fg hover:bg-hover`, `rounded-control`, shared focus ring and disabled rules, no primary/secondary-solid/selected classes, no `dark:` class, in `WEB/src/components/ui/button.test.tsx`
 - [X] T002 Add `neutral` variant per research R1 and contract "Neutral button" in `WEB/src/components/ui/button.tsx`
-- [X] T003 [P] Add "Neutral button" (when to use, classes, contrast, Dark note from R1) to style guide §5 in `.claude/skills/clutch-ui-style/references/forms-components.md`; run `.\scripts\sync-agent-config.ps1 -From claude`
+- [X] T003 [P] Add "Neutral button" (when to use, classes, contrast, Dark note from R1) to style guide §5 in `.claude/skills/clutch-ui-style/references/forms-components.md`; run `.\.specify\tools\sync-agent-config.ps1 -From claude`
 
 **Checkpoint**: `npm run lint`, `typecheck`, `test` pass.
 

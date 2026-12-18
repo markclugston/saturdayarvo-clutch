@@ -399,8 +399,8 @@ export function computePlan(changed, repo) {
 
   // Scripts and agent configuration.
   for (const file of changed) {
-    if (/^scripts\/.*\.mjs$/.test(file) || /^scripts\/.*\.json$/.test(file) || file.startsWith('scripts/ci/fixtures/')) {
-      const directory = path.posix.dirname(file.startsWith('scripts/ci/fixtures/') ? 'scripts/ci/x' : file)
+    if (/^(?:scripts|\.specify\/tools|\.github\/scripts)\/.*\.mjs$/.test(file) || /^scripts\/.*\.json$/.test(file) || file.startsWith('.github/scripts/fixtures/')) {
+      const directory = path.posix.dirname(file.startsWith('.github/scripts/fixtures/') ? '.github/scripts/x' : file)
       for (const test of repo.nodeTestsIn(directory)) plan.nodeTests.add(test)
     }
     if (/^specs\/[^/]+\/tasks\.md$/.test(file)) plan.taskFiles.add(file)
@@ -435,11 +435,11 @@ export function planSteps(plan, mocked, integration) {
       id: 'agent-config',
       label: 'Claude and Copilot configuration in sync',
       command: process.platform === 'win32' ? 'powershell' : 'pwsh',
-      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/sync-agent-config.ps1', '-Check'],
+      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.specify/tools/sync-agent-config.ps1', '-Check'],
       cwd: '.',
     })
   }
-  if (plan.taskFiles.size > 0) add({ id: 'task-evidence', label: 'Ticked tasks have their test files', command: process.execPath, args: ['scripts/check-task-evidence.mjs', ...plan.taskFiles], cwd: '.' })
+  if (plan.taskFiles.size > 0) add({ id: 'task-evidence', label: 'Ticked tasks have their test files', command: process.execPath, args: ['.specify/tools/check-task-evidence.mjs', ...plan.taskFiles], cwd: '.' })
   if (plan.nodeTests.size > 0) add({ id: 'script-tests', label: 'Script tests', command: process.execPath, args: ['--test', ...plan.nodeTests], cwd: '.' })
   if (plan.dotnetBuild) add({ id: 'dotnet-build', label: '.NET build', command: 'dotnet', args: ['build', SOLUTION, '-v', 'q', '-clp:ErrorsOnly', '-nologo'], cwd: '.' })
   if (plan.webBuild) {

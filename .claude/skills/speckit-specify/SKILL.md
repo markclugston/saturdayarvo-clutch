@@ -22,7 +22,7 @@ These take precedence over any conflicting instruction below.
 - Apply "Settled decisions" in `.specify/docs/code-index.md` as assumptions.
 - Save every artefact the description includes (screenshot, mockup, image, HTML, sample data, log, or a file path to one) in `SPECIFY_FEATURE_DIRECTORY/references/`, so later commands still have it after the conversation is cleared. Copy a file from its path; write text content to a file. Give each a short descriptive kebab-case name, keeping its extension.
 - Reference each saved artefact in `spec.md` by relative link (`references/<name>`, with `![...](...)` for images), next to the requirement or scenario it illustrates, and list them all under a `## References` section at the end with one line saying what each shows. Never describe an artefact in place of saving it.
-- Images pasted into the chat have no file path. After creating the feature directory, run `.\scripts\save-pasted-images.ps1 -Destination <SPECIFY_FEATURE_DIRECTORY>/references` (Claude Code only). It writes each pasted image as `pasted-NN.<ext>`. Look at each one, rename it to a descriptive name, and delete any that are not part of this feature.
+- Images pasted into the chat have no file path. After creating the feature directory, run `.\.specify\tools\save-pasted-images.ps1 -Destination <SPECIFY_FEATURE_DIRECTORY>/references` (Claude Code only). It writes each pasted image as `pasted-NN.<ext>`. Look at each one, rename it to a descriptive name, and delete any that are not part of this feature.
 - If an artefact still cannot be saved, tell the user the exact path to save it to, write the link in `spec.md` anyway, and list it as missing in the completion report.
 
 

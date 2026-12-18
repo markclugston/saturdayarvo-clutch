@@ -157,7 +157,7 @@ src/clutch-web/
 .claude/skills/clutch-ui-style/references/
 ├── tokens.md, forms-components.md, implementation.md,
 ├── typography-motion-a11y.md, layout-navigation.md   # synchronized updates (D1–D7)
-.github/                                   # mirrored via scripts/sync-agent-config.ps1 -From claude
+.github/                                   # mirrored via .specify/tools/sync-agent-config.ps1 -From claude
 ```
 
 `App.test.tsx` and every other existing component test stay unchanged. Their class assertions (`cursor-pointer` on nav items, `text-xl`, `mt-6` and indent padding in the category tree, `text-right` in the review table) are kept by the rebuilt markup.

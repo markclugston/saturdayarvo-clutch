@@ -69,7 +69,7 @@ jobs:
 
       - name: API Tests Summary
         if: always()
-        run: node scripts/ci/test-summary.mjs "API Tests" trx ci-results/api.trx >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/scripts/test-summary.mjs "API Tests" trx ci-results/api.trx >> "$GITHUB_STEP_SUMMARY"
 
       - name: Web Unit Tests
         if: ${{ !cancelled() && steps.web_build.outcome == 'success' }}
@@ -81,7 +81,7 @@ jobs:
 
       - name: Web Unit Tests Summary
         if: always()
-        run: node scripts/ci/test-summary.mjs "Web Unit Tests" junit ci-results/web-unit.xml >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/scripts/test-summary.mjs "Web Unit Tests" junit ci-results/web-unit.xml >> "$GITHUB_STEP_SUMMARY"
 
       - name: Browser Tests
         if: ${{ !cancelled() && steps.web_build.outcome == 'success' && steps.browsers.outcome == 'success' }}
@@ -92,7 +92,7 @@ jobs:
 
       - name: Browser Tests Summary
         if: always()
-        run: node scripts/ci/test-summary.mjs "Browser Tests" junit ci-results/browser.xml >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/scripts/test-summary.mjs "Browser Tests" junit ci-results/browser.xml >> "$GITHUB_STEP_SUMMARY"
 
       # The test API script gives `docker run` 60 seconds, too short to also pull the image, and
       # applies migrations with `dotnet ef`, for which the repository has no tool manifest.
@@ -112,7 +112,7 @@ jobs:
 
       - name: Real API Browser Tests Summary
         if: always()
-        run: node scripts/ci/test-summary.mjs "Real API Browser Tests" junit ci-results/real-api.xml >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/scripts/test-summary.mjs "Real API Browser Tests" junit ci-results/real-api.xml >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summary Script Tests
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
@@ -121,12 +121,12 @@ jobs:
           node --test \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=junit --test-reporter-destination=ci-results/summary-script.xml \
-            scripts/ci/test-summary.test.mjs \
+            .github/scripts/test-summary.test.mjs \
             scripts/affected-tests.test.mjs
 
       - name: Summary Script Tests Summary
         if: always()
-        run: node scripts/ci/test-summary.mjs "Summary Script Tests" junit ci-results/summary-script.xml >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/scripts/test-summary.mjs "Summary Script Tests" junit ci-results/summary-script.xml >> "$GITHUB_STEP_SUMMARY"
 
       - name: Affected Tests Coverage Map
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
@@ -181,7 +181,7 @@ jobs:
 
       - name: Style Guide Tests Summary
         if: always()
-        run: node scripts/ci/test-summary.mjs "Style Guide Tests" junit ci-results/style-guide.xml >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/scripts/test-summary.mjs "Style Guide Tests" junit ci-results/style-guide.xml >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cleanup
         if: always()

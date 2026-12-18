@@ -29,5 +29,5 @@ npm audit --omit=dev
 Agent config, from the repository root:
 
 ```powershell
-.\scripts\sync-agent-config.ps1 -Check
+.\.specify\tools\sync-agent-config.ps1 -Check
 ```

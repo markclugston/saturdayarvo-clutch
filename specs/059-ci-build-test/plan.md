@@ -13,7 +13,7 @@ A GitHub Actions workflow runs on every branch push: it builds the .NET solution
 **Feature-specific changes**:
 
 - New workflow `.github/workflows/ci.yml`: two jobs (R1), first-party `actions/*` only, pinned to full commit SHAs (R6).
-- New summary script `scripts/ci/test-summary.mjs` with `node:test` tests and fixture result files (R3, R4).
+- New summary script `.github/scripts/test-summary.mjs` with `node:test` tests and fixture result files (R3, R4).
 - Global tool `dotnet-ef` installed in the run, version matching the EF Core packages (R5).
 - No new npm or NuGet packages.
 
@@ -66,13 +66,13 @@ No `data-model.md`: no entities or schema.
 
 ```text
 .github/workflows/ci.yml                 # new: workflow (R1, R2, R6, R7)
-scripts/ci/test-summary.mjs              # new: result files → summary Markdown (contract)
-scripts/ci/test-summary.test.mjs         # new: node:test tests
-scripts/ci/fixtures/                     # new: sample TRX and JUnit files (pass, fail, skip, malformed)
+.github/scripts/test-summary.mjs              # new: result files → summary Markdown (contract)
+.github/scripts/test-summary.test.mjs         # new: node:test tests
+.github/scripts/fixtures/                     # new: sample TRX and JUnit files (pass, fail, skip, malformed)
 .specify/docs/code-index.md                         # pointer to the workflow and summary script
 ```
 
-**Structure Decision**: Repository scripts live in `scripts/`; CI helpers go in `scripts/ci/` beside them. `.github/workflows/` is new and is not touched by `scripts/sync-agent-config.ps1`, which copies only skills, rules and instructions.
+**Structure Decision**: Repository scripts live in `scripts/`; CI helpers go in `.github/scripts/` beside them. `.github/workflows/` is new and is not touched by `.specify/tools/sync-agent-config.ps1`, which copies only skills, rules and instructions.
 
 ## Complexity Tracking
 

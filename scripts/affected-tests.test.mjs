@@ -182,6 +182,17 @@ test('ticks and validation notes made after a verified run need only quick check
   assert.deepEqual(later(['scripts/affected-tests.mjs']), ['verify-map', 'script-tests'])
 })
 
+test('a change to a Spec Kit tool under .specify/tools runs the tests beside it', () => {
+  const plan = computePlan(['.specify/tools/check-task-evidence.mjs'], repo({ nodeTestsIn: (directory) => [`${directory}/check-task-evidence.test.mjs`] }))
+  assert.deepEqual([...plan.nodeTests], ['.specify/tools/check-task-evidence.test.mjs'])
+})
+
+test('a change to a CI script or its fixtures under .github/scripts runs the tests beside the script', () => {
+  const tests = (file) => [...computePlan([file], repo({ nodeTestsIn: (directory) => [`${directory}/test-summary.test.mjs`] })).nodeTests]
+  assert.deepEqual(tests('.github/scripts/test-summary.mjs'), ['.github/scripts/test-summary.test.mjs'])
+  assert.deepEqual(tests('.github/scripts/fixtures/sample.trx'), ['.github/scripts/test-summary.test.mjs'])
+})
+
 test('a code change made after a verified run still needs a new run', () => {
   assert.equal(later(['specs/001-x/tasks.md', `${W}/features/mortgages/MortgagesPage.tsx`]), undefined)
   assert.equal(later(['src/Clutch.API/Program.cs']), undefined)

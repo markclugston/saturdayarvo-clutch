@@ -211,7 +211,7 @@ Structure; `api.ts` needed no change because the refetch is in `useCategorisatio
 
 ## Other checks
 
-- Seed data check: `scripts/test-seed-data.ps1` passed.
+- Seed data check: `.specify/tools/test-seed-data.ps1` passed.
 - Roadmap check: no roadmap items completed.
 - T080: no new visual state, so `style-guide.spec.ts` is unchanged.
 

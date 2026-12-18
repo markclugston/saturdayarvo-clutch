@@ -170,7 +170,7 @@ function summarise(suite, format, file) {
 
 const [suite, format, file] = process.argv.slice(2)
 if (!suite || !['trx', 'junit'].includes(format) || !file) {
-  process.stderr.write('Usage: node scripts/ci/test-summary.mjs <suite-name> <trx|junit> <result-file>\n')
+  process.stderr.write('Usage: node .github/scripts/test-summary.mjs <suite-name> <trx|junit> <result-file>\n')
   process.exitCode = 2
 } else {
   process.stdout.write(summarise(suite, format, file))

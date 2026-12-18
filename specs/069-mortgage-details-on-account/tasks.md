@@ -62,7 +62,7 @@ Schema, domain and API shape shared by every story. US3 (data move) lives in the
 - [X] T023 [P] [US3] Migration tests on SQL Server: exact copy, earliest kept per account, unlinked and extra discarded, one MortgageDiscard audit each, empty database, Down (FR-007, SC-001, AUD-001) in `tests/Clutch.API.Tests/Integration/Persistence/MortgageDetailsOnAccountMigrationTests.cs`
 - [X] T024 [US3] Add the data-move SQL (steps 2–5) and the Down data restore per data-model.md Migration in `src/Clutch.API/Infrastructure/Persistence/Migrations/<timestamp>_MortgageDetailsOnAccount.cs`
 - [X] T025 [US3] Retarget older mortgage migration tests to the migration before this one in `tests/Clutch.API.Tests/Integration/Persistence/MortgagesMigrationTests.cs` and `MortgageAccountLinkMigrationTests.cs`
-- [X] T026 [US3] Move mortgage rows onto account columns and account-keyed rate changes in `testdata/seed-data.sql`; confirm with `.\scripts\test-seed-data.ps1`
+- [X] T026 [US3] Move mortgage rows onto account columns and account-keyed rate changes in `testdata/seed-data.sql`; confirm with `.\.specify\tools\test-seed-data.ps1`
 
 **Checkpoint**: migration tests pass.
 

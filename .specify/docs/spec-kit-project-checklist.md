@@ -65,8 +65,8 @@ Create them in this order. Where the appendix gives content, copy it exactly, th
 | 4 | `<project>-constitution-check` and area skills | Appendix C; section 4 |
 | 5 | `.claude/rules/` | Section 5 |
 | 6 | `CLAUDE.md`, and `.github/copilot-instructions.md` if using Copilot | Appendix D; section 6 |
-| 7 | `scripts/check-spec-artifacts.ps1` | Appendix E, using the command below |
-| 8 | `scripts/sync-agent-config.ps1`, only if using Copilot | Appendix F, using the command below |
+| 7 | `.specify/tools/check-spec-artifacts.ps1` | Appendix E, using the command below |
+| 8 | `.specify/tools/sync-agent-config.ps1`, only if using Copilot | Appendix F, using the command below |
 | 9 | `.specify/sources/presets/<project>/`, then the install commands in section 8 | Appendix G |
 | 10 | `assumptions.md`, recording the choices made and why | Appendix D |
 
@@ -76,14 +76,14 @@ Create them in this order. Where the appendix gives content, copy it exactly, th
 $prefix = '<project>'
 $names = 'check-spec-artifacts', 'sync-agent-config'
 $doc = [IO.File]::ReadAllText((Resolve-Path 'docs\spec-kit-setup.md')).Replace("`r`n", "`n")
-New-Item -ItemType Directory -Force -Path scripts | Out-Null
+New-Item -ItemType Directory -Force -Path .specify\tools | Out-Null
 foreach ($name in $names) {
-    $pattern = '(?ms)^### `scripts/{0}\.ps1`\n\n````powershell\n(.*?)\n````$' -f $name
+    $pattern = '(?ms)^### `\.specify/tools/{0}\.ps1`\n\n````powershell\n(.*?)\n````$' -f $name
     $match = [regex]::Match($doc, $pattern)
     if (-not $match.Success) { throw "No code block for $name" }
     # The placeholder is built in two parts so that replacing placeholders cannot change this line.
     $code = $match.Groups[1].Value.Replace('<' + 'project>', $prefix)
-    [IO.File]::WriteAllText((Join-Path $PWD "scripts\$name.ps1"), $code + "`n")
+    [IO.File]::WriteAllText((Join-Path $PWD ".specify\tools\$name.ps1"), $code + "`n")
 }
 ```
 
@@ -91,8 +91,8 @@ foreach ($name in $names) {
 
 - No unfilled setup placeholder remains (search for `<project>`, `<Project>`, `<author>`, `<area>` and `<ID>` outside this file).
 - Run every check in section 12 except the trial feature.
-- Run `.\scripts\check-spec-artifacts.ps1 -FeatureDir <folder>` on a temporary, deliberately incomplete feature folder, confirm it reports errors, then remove the folder.
-- If using Copilot, run `.\scripts\sync-agent-config.ps1 -From claude`, then `-Check`.
+- Run `.\.specify\tools\check-spec-artifacts.ps1 -FeatureDir <folder>` on a temporary, deliberately incomplete feature folder, confirm it reports errors, then remove the folder.
+- If using Copilot, run `.\.specify\tools\sync-agent-config.ps1 -From claude`, then `-Check`.
 - Report what was created, what failed or was skipped, and any open questions.
 - Tell the user to start a new session so the new skills are loaded, then try one small feature.
 
@@ -114,7 +114,7 @@ assumptions.md                         why the setup is the way it is
   rules/                               "touching these files? load this skill"
 .github/
   skills/, instructions/               Copilot copies
-scripts/
+.specify/tools/
   check-spec-artifacts.ps1             mechanical checks
   sync-agent-config.ps1                keeps the two tools in step
 ```
@@ -372,7 +372,7 @@ In an empty project, start with a few rows and add one as each pattern appears.
 
 **Why use it:** counting coverage, formats and missing entries needs no judgement. A script does it with almost no tokens and the same answer every time.
 
-- [ ] **Add `scripts/check-spec-artifacts.ps1`** (Appendix E).
+- [ ] **Add `.specify/tools/check-spec-artifacts.ps1`** (Appendix E).
   Why: the preset's tasks and analyze rules call it.
 - [ ] **Check requirement coverage, task format, constitution IDs in the plan, gate tasks and placeholders; warn on size.**
   Why: these are the common mechanical gaps.
@@ -383,7 +383,7 @@ In an empty project, start with a few rows and add one as each pattern appears.
 
 **Why use it:** keeping two copies by hand fails sooner or later. Skip this section if you use only one tool.
 
-- [ ] **Add `scripts/sync-agent-config.ps1`** (Appendix F) and set `$SkillPrefix` to your prefix.
+- [ ] **Add `.specify/tools/sync-agent-config.ps1`** (Appendix F) and set `$SkillPrefix` to your prefix.
   Why: it copies your skills, converts `paths:` to `applyTo:`, and creates Copilot's `speckit-*` skills.
 - [ ] **Pick one side as the usual source (`-From claude` or `-From copilot`).**
   Why: editing both sides leads to one overwriting the other.
@@ -410,7 +410,7 @@ In an empty project, start with a few rows and add one as each pattern appears.
   ```
 
   ```powershell
-  .\scripts\sync-agent-config.ps1 -Check
+  .\.specify\tools\sync-agent-config.ps1 -Check
   ```
 
   Why: they show that generated files are recorded and both tools match.
@@ -452,7 +452,7 @@ This was tested by repeating the upgrade on version 1.3.2. Moving to a newer ver
   ```powershell
   $backup = "..\speckit-backup-$(Get-Date -Format yyyyMMdd-HHmm)"
   New-Item -ItemType Directory -Path $backup | Out-Null
-  Get-Item .specify, .claude, .github, scripts -ErrorAction SilentlyContinue |
+  Get-Item .specify, .claude, .github -ErrorAction SilentlyContinue |
       Copy-Item -Destination $backup -Recurse
   ```
 
@@ -516,18 +516,18 @@ This was tested by repeating the upgrade on version 1.3.2. Moving to a newer ver
   Why: it shows whether document formats or `.specify/feature.json` handling still match.
 
   ```powershell
-  .\scripts\check-spec-artifacts.ps1
+  .\.specify\tools\check-spec-artifacts.ps1
   ```
 
 - [ ] **If using Copilot, sync and check.**
   Why: Copilot's copies are not upgraded by Spec Kit.
 
   ```powershell
-  .\scripts\sync-agent-config.ps1 -From claude
+  .\.specify\tools\sync-agent-config.ps1 -From claude
   ```
 
   ```powershell
-  .\scripts\sync-agent-config.ps1 -Check
+  .\.specify\tools\sync-agent-config.ps1 -Check
   ```
 
 - [ ] **Add an `assumptions.md` entry with the version and anything you changed.**
@@ -993,7 +993,7 @@ The code is the source of truth. Use `.specify/docs/code-index.md` to find the f
 
 Path-scoped rules live in `.claude/rules/`.
 
-The GitHub Copilot copies in `.github/` are kept in sync. After editing a `<project>-*` skill or a rule, run `.\scripts\sync-agent-config.ps1 -From claude`. Mirror any change to this file in `.github/copilot-instructions.md`.
+The GitHub Copilot copies in `.github/` are kept in sync. After editing a `<project>-*` skill or a rule, run `.\.specify\tools\sync-agent-config.ps1 -From claude`. Mirror any change to this file in `.github/copilot-instructions.md`.
 
 Never edit `speckit-*` skills: they are generated. Change their <Project> rules in `.specify/sources/presets/<project>/` and follow its README.
 
@@ -1011,7 +1011,7 @@ Spec Kit workflow is mandatory. Outside Spec Kit commands, read `.specify/memory
 
 The code is the source of truth. Use `.specify/docs/code-index.md` to find the file that answers a question instead of exploring the repository.
 
-The Claude Code copies in `.claude/` are kept in sync. After editing a `<project>-*` skill or an instructions file, run `.\scripts\sync-agent-config.ps1 -From copilot`. Mirror any change to this file in `CLAUDE.md`.
+The Claude Code copies in `.claude/` are kept in sync. After editing a `<project>-*` skill or an instructions file, run `.\.specify\tools\sync-agent-config.ps1 -From copilot`. Mirror any change to this file in `CLAUDE.md`.
 
 Never edit `speckit-*` skills: they are generated. Change their <Project> rules in `.specify/sources/presets/<project>/` and follow its README.
 
@@ -1034,7 +1034,7 @@ Why the Spec Kit and agent setup is built this way. Add a dated entry for each c
 
 ## Appendix E: Check Script
 
-### `scripts/check-spec-artifacts.ps1`
+### `.specify/tools/check-spec-artifacts.ps1`
 
 ````powershell
 <#
@@ -1060,9 +1060,9 @@ Why the Spec Kit and agent setup is built this way. Add a dated entry for each c
     Feature folder. Defaults to the one in .specify/feature.json.
 
 .EXAMPLE
-    .\scripts\check-spec-artifacts.ps1
+    .\.specify\tools\check-spec-artifacts.ps1
 .EXAMPLE
-    .\scripts\check-spec-artifacts.ps1 -FeatureDir specs/029-asset-register
+    .\.specify\tools\check-spec-artifacts.ps1 -FeatureDir specs/029-asset-register
 #>
 [CmdletBinding()]
 param(
@@ -1076,7 +1076,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Not a parameter default: under "powershell -File", $PSScriptRoot is empty there.
-if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
+if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 
 $errors = New-Object System.Collections.Generic.List[string]
 $warnings = New-Object System.Collections.Generic.List[string]
@@ -1211,7 +1211,7 @@ exit 0
 
 Only if using Copilot. Replace `<project>` in `$SkillPrefix` and the comments.
 
-### `scripts/sync-agent-config.ps1`
+### `.specify/tools/sync-agent-config.ps1`
 
 ````powershell
 <#
@@ -1240,9 +1240,9 @@ Only if using Copilot. Replace `<project>` in `$SkillPrefix` and the comments.
     Copy from this side to the other: 'claude' or 'copilot'.
 
 .EXAMPLE
-    .\scripts\sync-agent-config.ps1 -Check
+    .\.specify\tools\sync-agent-config.ps1 -Check
 .EXAMPLE
-    .\scripts\sync-agent-config.ps1 -From claude
+    .\.specify\tools\sync-agent-config.ps1 -From claude
 #>
 [CmdletBinding(DefaultParameterSetName = 'Check')]
 param(
@@ -1260,7 +1260,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Not a parameter default: under "powershell -File", $PSScriptRoot is empty there.
-if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
+if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
@@ -1411,7 +1411,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Check') {
     }
     Write-Host 'Agent config drift:'
     $problems | ForEach-Object { Write-Host "  $_" }
-    Write-Host 'Fix with: .\scripts\sync-agent-config.ps1 -From claude   (or -From copilot)'
+    Write-Host 'Fix with: .\.specify\tools\sync-agent-config.ps1 -From claude   (or -From copilot)'
     exit 1
 }
 
@@ -1594,7 +1594,7 @@ These take precedence over any conflicting instruction below.
 
 - Tests are REQUIRED, not optional: ENG-001 requires test tasks for every behaviour change.
 - Cite, do not restate: every FR, and every success criterion needing buildable work, is cited by ID in at least one task. Never quote or copy a constraint into a task, even where the instructions below say to; cite the entity or FR ID.
-- After writing `tasks.md`, run `.\scripts\check-spec-artifacts.ps1` and fix its ERROR lines before reporting completion. If errors remain after two runs, report them.
+- After writing `tasks.md`, run `.\.specify\tools\check-spec-artifacts.ps1` and fix its ERROR lines before reporting completion. If errors remain after two runs, report them.
 
 {CORE_TEMPLATE}
 ````
@@ -1611,7 +1611,7 @@ strategy: wrap
 
 These take precedence over any conflicting instruction below, including the read-only constraint, the findings limit, the report format and the remediation steps.
 
-**Before the detection passes**, run `.\scripts\check-spec-artifacts.ps1`. It checks requirement coverage, task format and length, Constitution Check rows, gate tasks and placeholders. Do not repeat those checks by reading; report each of its ERROR lines as a finding. Warnings are not findings.
+**Before the detection passes**, run `.\.specify\tools\check-spec-artifacts.ps1`. It checks requirement coverage, task format and length, Constitution Check rows, gate tasks and placeholders. Do not repeat those checks by reading; report each of its ERROR lines as a finding. Warnings are not findings.
 
 **Reporting bar**: report only CRITICAL and HIGH findings. A finding qualifies only if implement would build the wrong thing, miss a requirement, or break a constitution requirement, and its Summary says which. Do not report wording, style, terminology or duplication unless two statements contradict each other. List every qualifying finding in this one pass. No findings is a valid result. Report MEDIUM and LOW only if the user input asks for them.
 
@@ -1651,7 +1651,7 @@ specify integration upgrade claude --force
 ```
 
 ```powershell
-.\scripts\sync-agent-config.ps1 -From claude
+.\.specify\tools\sync-agent-config.ps1 -From claude
 ```
 
 ## Upgrading Spec Kit

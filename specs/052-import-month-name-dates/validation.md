@@ -95,7 +95,7 @@ This section supersedes the earlier gate results.
 | Real-API browser specs (the six listed above) | 36 passed |
 | Style-guide import and configuration states | 106 passed, including the new unreadable-date state |
 | Detection time, 10,000 date rows, 90 formats | 14 to 18 ms (limit 500 ms); reading the file is not included |
-| `scripts/test-seed-data.ps1` | Pass, after correcting the regenerated, untracked `testdata/seed-data.sql`: it now sets `QUOTED_IDENTIFIER ON` and checks the category parent key after loading |
+| `.specify/tools/test-seed-data.ps1` | Pass, after correcting the regenerated, untracked `testdata/seed-data.sql`: it now sets `QUOTED_IDENTIFIER ON` and checks the category parent key after loading |
 
 ### Reviews of the later changes (T056)
 

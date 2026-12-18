@@ -51,4 +51,4 @@ Mortgage Details group (no Remove or Cancel button; Interest Rates and Save shar
 
 ## Quickstart (T052)
 
-Every row of the quickstart outcomes table is covered by the runs above. The seed script check (`.\scripts\test-seed-data.ps1`) belongs to the `seed-check` hook; `testdata/seed-data.sql` has no mortgage references.
+Every row of the quickstart outcomes table is covered by the runs above. The seed script check (`.\.specify\tools\test-seed-data.ps1`) belongs to the `seed-check` hook; `testdata/seed-data.sql` has no mortgage references.

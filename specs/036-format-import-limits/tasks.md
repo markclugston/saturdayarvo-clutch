@@ -62,7 +62,7 @@ Web paths are under `src/clutch-web/`, API paths under `src/Clutch.API/`, API te
 
 - [X] T012 Add an `import-limits-field-errors` state (empty and over-maximum fields) after `import-limits-errors` in `src/clutch-web/e2e/style-guide.spec.ts` (WEB-001, ENG-001, SC-003)
 - [X] T013 Update whole-number guidance in `.claude/skills/clutch-ui-style/references/forms-components.md` §4 and `.claude/skills/clutch-frontend/SKILL.md` per plan (WEB-001)
-- [X] T014 Update `.specify/docs/code-index.md` row and `assumptions.md` per plan, then run `.\scripts\sync-agent-config.ps1 -From claude` (ARC-001)
+- [X] T014 Update `.specify/docs/code-index.md` row and `assumptions.md` per plan, then run `.\.specify\tools\sync-agent-config.ps1 -From claude` (ARC-001)
 - [X] T015 Independent security review of the full diff, focused on T007 body reading (SEC-001, SEC-004, `clutch-security-review`)
 - [X] T016 Validate every UI compliance checklist item in both themes; record each result in `specs/036-format-import-limits/validation.md` (WEB-001, `clutch-ui-style`)
 - [X] T017 Run the commands in `specs/036-format-import-limits/quickstart.md`; record results in `validation.md` (ENG-001, DOT-001)

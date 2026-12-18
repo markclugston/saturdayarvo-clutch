@@ -14,7 +14,7 @@ metadata:
 
 These take precedence over any conflicting instruction below, including the read-only constraint, the findings limit, the report format and the remediation steps.
 
-**Before the detection passes**, run `.\scripts\check-spec-artifacts.ps1`. It checks requirement coverage, task format and length, Constitution Check rows, gate tasks and placeholders. Do not repeat those checks by reading; report each of its ERROR lines as a finding. Warnings are not findings.
+**Before the detection passes**, run `.\.specify\tools\check-spec-artifacts.ps1`. It checks requirement coverage, task format and length, Constitution Check rows, gate tasks and placeholders. Do not repeat those checks by reading; report each of its ERROR lines as a finding. Warnings are not findings.
 
 **Reporting bar**: report only CRITICAL and HIGH findings. A finding qualifies only if implement would build the wrong thing, miss a requirement, or break a constitution requirement, and its Summary says which. Do not report wording, style, terminology or duplication unless two statements contradict each other. List every qualifying finding in this one pass. No findings is a valid result. Report MEDIUM and LOW only if the user input asks for them.
 

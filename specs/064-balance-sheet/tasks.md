@@ -111,7 +111,7 @@ tests first and confirm they fail before implementing.
 
 ## Phase 8: Polish
 
-- [X] T040 [P] Add the three Complexity Tracking rows for `balance-sheet/BalanceLinesCard.tsx` to Approved differences in `.claude/skills/clutch-ui-style/references/lists.md`, then run `.\scripts\sync-agent-config.ps1 -From claude`
+- [X] T040 [P] Add the three Complexity Tracking rows for `balance-sheet/BalanceLinesCard.tsx` to Approved differences in `.claude/skills/clutch-ui-style/references/lists.md`, then run `.\.specify\tools\sync-agent-config.ps1 -From claude`
 - [X] T041 [P] Add Balance Sheet pointers (domain, service, endpoint, feature folder, `MonthEndData`, `AsOfDate`) to `.specify/docs/code-index.md`
 
 ---

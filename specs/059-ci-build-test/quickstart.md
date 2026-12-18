@@ -5,7 +5,7 @@ Prerequisites: Node 24, `gh` signed in to the repository, branch pushed to `orig
 ## 1. Summary script tests (local)
 
 ```powershell
-node --test scripts/ci/test-summary.test.mjs
+node --test .github/scripts/test-summary.test.mjs
 ```
 
 Expected: all pass; fixtures cover passed, failed (message and stack), skipped, missing file (Not Run), malformed file, and names with `|`, `<` and backticks.

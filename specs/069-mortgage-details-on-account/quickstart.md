@@ -13,7 +13,7 @@ dotnet test tests/Clutch.API.Tests --filter "FullyQualifiedName~Mortgage|FullyQu
 ```
 
 ```powershell
-.\scripts\test-seed-data.ps1
+.\.specify\tools\test-seed-data.ps1
 ```
 
 From `src/clutch-web`:

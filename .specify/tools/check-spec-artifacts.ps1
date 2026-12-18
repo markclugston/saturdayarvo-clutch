@@ -21,9 +21,9 @@
     Feature folder. Defaults to the one in .specify/feature.json.
 
 .EXAMPLE
-    .\scripts\check-spec-artifacts.ps1
+    .\.specify\tools\check-spec-artifacts.ps1
 .EXAMPLE
-    .\scripts\check-spec-artifacts.ps1 -FeatureDir specs/029-asset-register
+    .\.specify\tools\check-spec-artifacts.ps1 -FeatureDir specs/029-asset-register
 #>
 [CmdletBinding()]
 param(
@@ -37,7 +37,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Not a parameter default: under "powershell -File", $PSScriptRoot is empty there.
-if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
+if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 
 $errors = New-Object System.Collections.Generic.List[string]
 $warnings = New-Object System.Collections.Generic.List[string]

@@ -13,7 +13,7 @@
     SQL Server instance, using Windows authentication. Needs rights to create databases.
 
 .EXAMPLE
-    .\scripts\test-seed-data.ps1
+    .\.specify\tools\test-seed-data.ps1
 #>
 [CmdletBinding()]
 param(
@@ -25,7 +25,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Not a parameter default: under "powershell -File", $PSScriptRoot is empty there.
-if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
+if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 
 $seedFile = Join-Path $Root 'testdata/seed-data.sql'
 $database = 'ClutchSeedTest_' + [guid]::NewGuid().ToString('N')

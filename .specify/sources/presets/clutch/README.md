@@ -17,7 +17,7 @@ specify integration upgrade claude --force
 ```
 
 ```powershell
-.\scripts\sync-agent-config.ps1 -From claude
+.\.specify\tools\sync-agent-config.ps1 -From claude
 ```
 
 ## After Upgrading Spec Kit
@@ -27,7 +27,7 @@ specify integration upgrade claude
 ```
 
 ```powershell
-.\scripts\sync-agent-config.ps1 -From claude
+.\.specify\tools\sync-agent-config.ps1 -From claude
 ```
 
 Then review the diff. Check that the sections the rules name still exist in the core commands: "Phase 0" and "Phase 1" (plan), the detection passes and "Offer Remediation" (analyze).

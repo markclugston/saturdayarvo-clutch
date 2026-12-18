@@ -102,7 +102,7 @@ tests first and confirm they fail before implementing.
 - [X] T053 [US3] Reshape asset list, cash-at-bank and balance-sheet schemas per contracts/api.md Reshaped in `src/clutch-web/src/lib/api/schemas.ts` (FR-006)
 - [X] T054 [US3] Render one set in `features/dashboard/CashAtBankTab.tsx` and `features/balance-sheet/BalanceSheetPage.tsx`, `BalanceLinesCard.tsx` and update `testSupport.ts` files (FR-006)
 - [X] T055 [US3] Render one Total row and one Savings row in `src/clutch-web/src/features/assets/AssetsPage.tsx` (FR-006)
-- [X] T056 [US3] Change §12 totals to one total row in `.claude/skills/clutch-ui-style/references/lists.md`, then run `.\scripts\sync-agent-config.ps1 -From claude` (WEB-001)
+- [X] T056 [US3] Change §12 totals to one total row in `.claude/skills/clutch-ui-style/references/lists.md`, then run `.\.specify\tools\sync-agent-config.ps1 -From claude` (WEB-001)
 
 **Checkpoint**: US3 tests pass.
 
@@ -116,7 +116,7 @@ tests first and confirm they fail before implementing.
 - [X] T060 Generate `SingleCurrency` migration in `src/Clutch.API/Infrastructure/Persistence/Migrations/`; check SQL and `Down` per data-model.md; T057 passes (FR-007, OPS-001)
 - [X] T061 Remove currency from test seeding in `Integration/Assets/AssetTestSupport.cs`, `Budget/BudgetTestSupport.cs`, `Mortgages/MortgageTestSupport.cs` and every other `tests/Clutch.API.Tests` file still setting it (FR-007)
 - [X] T062 Keep earlier migration tests in `tests/Clutch.API.Tests/Integration/Persistence/` passing against the historical schema they target (FR-005)
-- [X] T063 Remove currency from `scripts/test-seed-data.ps1` (FR-007)
+- [X] T063 Remove currency from `.specify/tools/test-seed-data.ps1` (FR-007)
 - [X] T064 Update `scripts/affected-tests.json` for added `AmountFormats.cs`, `AmountPrecision.cs`, `SingleCurrencyMigrationTests.cs` and removed `Currency.cs`, if mapped areas change (ENG-001)
 
 **Checkpoint**: build + all .NET tests pass; quickstart.md §2 and §3 pass.

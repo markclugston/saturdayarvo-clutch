@@ -73,7 +73,7 @@ no committed baseline were not added.
 - `tasks.md` planned a temporary `AUD` state between phases; the column was removed directly.
 - Tests were mostly written after the source changes, not first.
 - `testdata/seed-data.sql` (git-ignored) inserted `CurrencyCode`; it was corrected.
-  `scripts/test-seed-data.ps1` needed no change (T063).
+  `.specify/tools/test-seed-data.ps1` needed no change (T063).
 - The import currency-mismatch message and one review-table sentence were reworded to drop currency.
 
 ## Gates

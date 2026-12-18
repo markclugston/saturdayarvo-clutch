@@ -15,7 +15,7 @@ Redraw the Mortgage Burndown (`BurnDownChart.tsx`) as an area chart: each series
 - `BurnDownChart.tsx`: gradients, filled areas, smoothed paths, legend samples, hover band/rings/label, keyboard handling, live region. Points, axes, messages, text alternative unchanged (FR-001, FR-011).
 - New `chartGeometry.ts` (pure functions). No new packages, endpoints, data or schema.
 - Existing tests that find the chart by `polyline` (`BurnDownChart.test.tsx`, `LoanPayoffTimeline.test.tsx`, `MortgagesPage.test.tsx`, `e2e/mortgages.spec.ts`, `e2e/style-guide.spec.ts` reach states) move to the contract's `path[data-series][data-part]` selectors.
-- Style guide: `clutch-ui-style/references/forms-components.md` §5 Charts updated for the gradient series tokens (the burndown's series), keeping `primary`/`primary-tint`/`accent-navy` as the series colours for other charts, then `scripts/sync-agent-config.ps1 -From claude`.
+- Style guide: `clutch-ui-style/references/forms-components.md` §5 Charts updated for the gradient series tokens (the burndown's series), keeping `primary`/`primary-tint`/`accent-navy` as the series colours for other charts, then `.specify/tools/sync-agent-config.ps1 -From claude`.
 
 **Performance Goals**: SC-003 hover ≤ 100 ms at 1,560 periods: binary search over precomputed x positions; paths memoised on schedule/points/axis, so pointer moves re-render only the overlay. Gate: a Playwright test measures pointer move to label shown in the browser at 1,560 periods (the jsdom component timing is an early warning only).
 

@@ -27,7 +27,7 @@ export function missingTestFiles(tasksText, repoFiles) {
 }
 
 function main(files) {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
   const repoFiles = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
     .split('\n').filter(Boolean)
   let failed = false

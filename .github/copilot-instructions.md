@@ -4,7 +4,7 @@ Spec Kit workflow is mandatory. Outside Spec Kit commands, read `.specify/memory
 
 The code is the source of truth. Use `.specify/docs/code-index.md` to find the file that answers a question instead of exploring the repository.
 
-The Claude Code copies in `.claude/` are kept in sync. After editing a `clutch-*` skill or an instructions file, run `.\scripts\sync-agent-config.ps1 -From copilot`. Mirror any change to this file in `CLAUDE.md`.
+The Claude Code copies in `.claude/` are kept in sync. After editing a `clutch-*` skill or an instructions file, run `.\.specify\tools\sync-agent-config.ps1 -From copilot`. Mirror any change to this file in `CLAUDE.md`.
 
 Never edit `speckit-*` skills: they are generated. Change their Clutch rules in `.specify/sources/presets/clutch/` and follow its README.
 
@@ -16,7 +16,7 @@ Never edit `speckit-*` skills: they are generated. Change their Clutch rules in 
 ## Implementing a feature
 
 - Tests first: for each task, write its tests and see them fail, then write the code (ENG-001).
-- Tick a task `[X]` only when its code and every test file or scenario it names exist and have run, one task at a time, never in bulk. `scripts/check-task-evidence.mjs` fails a ticked task whose named test file does not exist.
+- Tick a task `[X]` only when its code and every test file or scenario it names exist and have run, one task at a time, never in bulk. `.specify/tools/check-task-evidence.mjs` fails a ticked task whose named test file does not exist.
 - Before reporting completion, compare every test named in `tasks.md` and the spec against the tests written, and report any missing one by name. Passing gates prove only the tests that exist.
 
 ## Verifying a change

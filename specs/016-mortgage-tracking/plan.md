@@ -114,7 +114,7 @@ tests/Clutch.API.Tests/
 └── Integration/Persistence/MortgagesMigrationTests.cs  # new: migration up/down
 
 .claude/skills/clutch-ui-style/references/forms-components.md  # changed: tab strip and toast rules (§5)
-.github/                                              # changed: synced copy via scripts/sync-agent-config.ps1
+.github/                                              # changed: synced copy via .specify/tools/sync-agent-config.ps1
 
 src/clutch-web/
 ├── src/App.tsx                                       # changed: Mortgages nav item, guard wiring

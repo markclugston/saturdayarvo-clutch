@@ -2,7 +2,7 @@
 
 ## Command
 
-`node scripts/ci/test-summary.mjs <suite-name> <format> <result-file>`
+`node .github/scripts/test-summary.mjs <suite-name> <format> <result-file>`
 
 - `format`: `trx` or `junit`.
 - Writes Markdown to stdout; the workflow appends it to `$GITHUB_STEP_SUMMARY` and echoes nothing else.

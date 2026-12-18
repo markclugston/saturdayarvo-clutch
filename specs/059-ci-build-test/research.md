@@ -7,7 +7,7 @@
 - Alternatives: all on Ubuntu (fails style guide), all on Windows (no Linux containers), add Linux baselines (changes tests).
 
 **R2 Result files**
-- Decision: `dotnet test --logger trx --logger "console;verbosity=normal"`; Vitest `--reporter=default --reporter=junit --outputFile.junit=…`; Playwright `--reporter=list,junit` with `PLAYWRIGHT_JUNIT_OUTPUT_NAME`; summary script tests `node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=<file> scripts/ci/test-summary.test.mjs`, summarised as `junit` (the file is named because Node 22+ treats arguments as glob patterns). Console reporters keep failing test names in the log (FR-008); the CLI flags override the configs' `reporter: 'list'`, so no config changes.
+- Decision: `dotnet test --logger trx --logger "console;verbosity=normal"`; Vitest `--reporter=default --reporter=junit --outputFile.junit=…`; Playwright `--reporter=list,junit` with `PLAYWRIGHT_JUNIT_OUTPUT_NAME`; summary script tests `node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=<file> .github/scripts/test-summary.test.mjs`, summarised as `junit` (the file is named because Node 22+ treats arguments as glob patterns). Console reporters keep failing test names in the log (FR-008); the CLI flags override the configs' `reporter: 'list'`, so no config changes.
 - Rationale: built-in reporters only; no new packages.
 
 **R3 Publishing results**

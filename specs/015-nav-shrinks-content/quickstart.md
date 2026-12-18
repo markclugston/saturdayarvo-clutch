@@ -34,4 +34,4 @@ npm run build
 npm audit --omit=dev
 ```
 
-Style guide change: run `.\scripts\sync-agent-config.ps1 -From claude` after editing `layout-navigation.md`.
+Style guide change: run `.\.specify\tools\sync-agent-config.ps1 -From claude` after editing `layout-navigation.md`.

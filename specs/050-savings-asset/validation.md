@@ -17,7 +17,7 @@ Date: 2026-12-05. Branch: `main` (uncommitted).
 | `assets.spec.ts` (mocked API) | 11 passed |
 | Style-guide `-g asset`, `STYLE_SCREENSHOTS=1` | 96 passed |
 | Integration browser tests `-g "assets\|dashboard\|Dashboard\|asset"` (real API) | 3 passed |
-| `scripts\test-seed-data.ps1` | Pass, after fixing the local seed script (see below) |
+| `.specify\tools\test-seed-data.ps1` | Pass, after fixing the local seed script (see below) |
 
 `.NET` filter: `Assets`, `Dashboard`, `SavingsTests`, `DeleteAccountTests`, `AvailableBalanceTests`,
 `TargetIdTests`, `QueryValueTests`, `MigrationTests`, `StartupTests`.
