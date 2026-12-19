@@ -16,7 +16,12 @@ public sealed record CategoryFeatures(
     DateOnly? TransactionDate = null,
     IReadOnlyList<LearningSignal>? History = null);
 
-public sealed record TrainingExample(CategoryFeatures Features, Guid CategoryId, float Weight);
+/// <param name="IsExactMatch">Allocated by the exact description match, not by hand (078 FR-008).</param>
+public sealed record TrainingExample(
+    CategoryFeatures Features,
+    Guid CategoryId,
+    float Weight,
+    bool IsExactMatch = false);
 
 public interface ICategoryModel
 {

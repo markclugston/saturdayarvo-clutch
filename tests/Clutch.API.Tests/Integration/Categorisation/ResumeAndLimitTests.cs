@@ -503,7 +503,7 @@ public sealed class ResumeAndLimitTests(SqlServerFixture fixture)
 
     [Fact]
     [Trait("Category", "SqlServer")]
-    public async Task Decisions_that_predict_nothing_leave_no_model()
+    public async Task Decisions_that_predict_nothing_leave_a_model_that_allocates_nothing_unsure()
     {
         using var user = await EngineUser.CreateAsync(fixture);
         var first = await user.CategoryAsync("First");
@@ -522,8 +522,11 @@ public sealed class ResumeAndLimitTests(SqlServerFixture fixture)
         await user.SettleAsync();
 
         await user.AssertUnallocatedAsync(waiting);
-        Assert.False(await user.QueryAsync(db =>
-            db.CategorisationModels.AnyAsync(model => model.OwnerUserId == user.UserId)));
+        // 078 FR-015: the model is kept whatever its precision; its 90% threshold is the only gate.
+        var stored = await user.QueryAsync(db => db.CategorisationModels
+            .AsNoTracking()
+            .SingleAsync(model => model.OwnerUserId == user.UserId));
+        Assert.True(stored.CrossCheckedPrecision < 0.97m, $"{stored.CrossCheckedPrecision}");
         Assert.NotEqual(Guid.Empty, last);
     }
 

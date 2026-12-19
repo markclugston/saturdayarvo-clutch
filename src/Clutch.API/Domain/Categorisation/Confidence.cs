@@ -11,11 +11,11 @@ public static class Confidence
     /// <summary>The percentage shown: rounded down, and never 100 for a model (FR-021).</summary>
     public static int Percent(decimal confidence, AutomaticStage stage)
     {
-        if (stage != AutomaticStage.Ml)
+        if (stage == AutomaticStage.Exact)
         {
             return 100;
         }
 
-        return Math.Min(99, (int)Math.Floor(confidence * 100m));
+        return (int)Math.Floor(confidence * 100m);
     }
 }

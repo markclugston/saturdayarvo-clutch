@@ -44,30 +44,28 @@ public sealed class MlActivationTests
 
 public sealed class ThresholdCalibrationTests
 {
-    [Fact]
-    public void The_lowest_threshold_reaching_the_target_is_chosen()
+    // 078 FR-015: the threshold is always 0.90; precision is measured and recorded, never a gate.
+    [Theory]
+    [InlineData(30, 5, 0.8571)]
+    [InlineData(19, 0, 1.0)]
+    [InlineData(90, 10, 0.9)]
+    public void The_threshold_is_always_90_and_the_precision_at_it_is_recorded(int right, int wrong, double precision)
     {
         CrossCheckedPrediction[] predictions =
         [
-            .. Enumerable.Repeat(new CrossCheckedPrediction(0.95, true), 30),
-            .. Enumerable.Repeat(new CrossCheckedPrediction(0.915, false), 5),
+            .. Enumerable.Repeat(new CrossCheckedPrediction(0.95, true), right),
+            .. Enumerable.Repeat(new CrossCheckedPrediction(0.915, false), wrong),
+            new CrossCheckedPrediction(0.89, false),
         ];
 
-        Assert.Equal(new Calibration(0.92m, 1m), ThresholdCalibration.Calibrate(predictions));
+        Assert.Equal(new Calibration(0.90m, (decimal)precision), ThresholdCalibration.Calibrate(predictions));
     }
 
     [Fact]
-    public void Fewer_than_twenty_predictions_are_not_enough() =>
-        Assert.Null(ThresholdCalibration.Calibrate(
-            [.. Enumerable.Repeat(new CrossCheckedPrediction(0.99, true), 19)]));
-
-    [Fact]
-    public void Precision_below_the_target_gives_no_threshold() =>
-        Assert.Null(ThresholdCalibration.Calibrate(
-        [
-            .. Enumerable.Repeat(new CrossCheckedPrediction(0.995, true), 90),
-            .. Enumerable.Repeat(new CrossCheckedPrediction(0.995, false), 10),
-        ]));
+    public void With_nothing_at_the_threshold_the_recorded_precision_is_nought() =>
+        Assert.Equal(
+            new Calibration(0.90m, 0m),
+            ThresholdCalibration.Calibrate([new CrossCheckedPrediction(0.5, true)]));
 }
 
 public sealed class MlRetentionTests
@@ -128,7 +126,6 @@ public sealed class MlHistoryRuleTests
         Assert.Equal(20, CategorisationSettings.MlMinimumSignals);
         Assert.Equal(2, CategorisationSettings.MlMinimumCategories);
         Assert.Equal(5, CategorisationSettings.MlCategoryMinimumSignals);
-        Assert.Equal(20, CategorisationSettings.MlMinimumPredictions);
     }
 
     [Fact]
@@ -167,11 +164,11 @@ public sealed class MlHistoryRuleTests
             .Select(example => example with { Features = example.Features with { History = [] } })
             .ToList();
 
-        // Raw 0.85 is below the lowest threshold of 0.90; weighted with its match it is 0.919.
-        Assert.NotNull(Clutch.API.Application.Categorisation.ModelTrainer.Train(
-            new ByName(), examples, eligibility, CancellationToken.None));
-        Assert.Null(Clutch.API.Application.Categorisation.ModelTrainer.Train(
-            new ByName(), unweighted, eligibility, CancellationToken.None));
+        // Raw 0.85 is below the threshold of 0.90; weighted with its match it is 0.919.
+        Assert.Equal(1m, Clutch.API.Application.Categorisation.ModelTrainer.Train(
+            new ByName(), examples, eligibility, CancellationToken.None).Calibration.Precision);
+        Assert.Equal(0m, Clutch.API.Application.Categorisation.ModelTrainer.Train(
+            new ByName(), unweighted, eligibility, CancellationToken.None).Calibration.Precision);
     }
 
     // Gives a description's own category 0.85 and the other 0.15.

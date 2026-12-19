@@ -247,6 +247,9 @@ public sealed class ScenarioTests(SqlServerFixture fixture)
 
         public Task Held => _held.Task;
 
+        /// <summary>What the last model trained was given.</summary>
+        public IReadOnlyList<TrainingExample> LastTraining { get; private set; } = [];
+
         public int FormatVersion => 1;
 
         public void Hold() => _gate.Reset();
@@ -266,6 +269,7 @@ public sealed class ScenarioTests(SqlServerFixture fixture)
                 throw new InvalidOperationException("Training failed.");
             }
 
+            LastTraining = examples;
             var words = examples
                 .GroupBy(example => LastWord(example.Features.DescriptionKey))
                 .Select(group => $"{group.Key}={group.GroupBy(item => item.CategoryId).MaxBy(item => item.Count())!.Key}");

@@ -32,7 +32,8 @@ public sealed class ConfidenceStorageTests(SqlServerFixture fixture)
         Assert.Equal("Automatic", exact.Allocation);
         Assert.Equal(100, exact.ConfidencePercent);
         var model = items.Single(item => item.Id == mlRow);
-        Assert.InRange(model.ConfidencePercent!.Value, 0, 99);
+        // 078 FR-013: the stored probability, rounded down, with no ceiling.
+        Assert.Equal((int)Math.Floor(ml.Value * 100m), model.ConfidencePercent);
         var manual = items.Single(item => item.Id == exactSource);
         Assert.Equal("Manual", manual.Allocation);
         Assert.Null(manual.ConfidencePercent);

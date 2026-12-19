@@ -79,8 +79,12 @@ public sealed class CategorisationWork(AppDbContext dbContext, TimeProvider time
         var known = held.ToHashSet(StringComparer.Ordinal);
         var leading = held.SelectMany(key => MerchantFamily.Prefixes(key).Skip(1))
             .ToHashSet(StringComparer.Ordinal);
+        // A new or removed spelling can join or separate names linked to it by a cut (078 FR-005).
+        var spellings = new MerchantSpellings(known);
         var joining = names
-            .Where(row => leading.Contains(row.MerchantKey!) && (removed || !known.Contains(row.MerchantKey!)))
+            .Where(row => (leading.Contains(row.MerchantKey!)
+                    || spellings.Related(row.MerchantKey!).Any(other => other != row.MerchantKey && known.Contains(other)))
+                && (removed || !known.Contains(row.MerchantKey!)))
             .ToList();
         var now = timeProvider.GetUtcNow();
         // A family's names are shared by both directions, so both are evaluated.

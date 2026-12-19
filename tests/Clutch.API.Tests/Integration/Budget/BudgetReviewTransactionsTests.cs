@@ -99,6 +99,7 @@ public sealed class BudgetReviewTransactionsTests(SqlServerFixture fixture)
         var manual = await SeedAsync(fixture, account, November, 1m, "Manual", categoryId: food.Id);
         var exact = await AutomaticAsync(account, food.Id, "Exact", AutomaticStage.Exact, 1m);
         var merchant = await AutomaticAsync(account, food.Id, "Merchant", AutomaticStage.Merchant, 1m);
+        var family = await AutomaticAsync(account, food.Id, "Family", AutomaticStage.Merchant, 0.95m);
         var model = await AutomaticAsync(account, food.Id, "Model", AutomaticStage.Ml, 0.9345m);
         var nearly = await AutomaticAsync(account, food.Id, "Nearly", AutomaticStage.Ml, 0.9960m);
         var unscored = await AutomaticAsync(account, food.Id, "Unscored", AutomaticStage.Ml, null);
@@ -111,6 +112,7 @@ public sealed class BudgetReviewTransactionsTests(SqlServerFixture fixture)
         Assert.Equal(("Manual", null), items[manual]);
         Assert.Equal(("Automatic", 100), items[exact]);
         Assert.Equal(("Automatic", 100), items[merchant]);
+        Assert.Equal(("Automatic", 95), items[family]);
         Assert.Equal(("Automatic", 93), items[model]);
         Assert.Equal(("Automatic", 99), items[nearly]);
         Assert.Equal(("Automatic", null), items[unscored]);

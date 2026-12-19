@@ -2,16 +2,17 @@ using Clutch.API.Domain.Categorisation;
 
 namespace Clutch.API.Application.Categorisation;
 
-/// <summary>A model that passed calibration, or nothing when none did (FR-033).</summary>
+/// <summary>A model and the precision it was measured at.</summary>
 public sealed record TrainedModel(byte[] Model, Calibration Calibration);
 
 public static class ModelTrainer
 {
     /// <summary>
-    /// Trains on every learning signal and calibrates the apply threshold by 5-fold
-    /// cross-checking, applying the same eligibility rule that scoring applies (research R6).
+    /// Trains on every example and measures precision by 5-fold cross-checking, applying the same
+    /// eligibility rule that scoring applies (research R6). Only manual decisions are scored, and a
+    /// fold never learns from the exact matches of a description it scores (078 FR-010).
     /// </summary>
-    public static TrainedModel? Train(
+    public static TrainedModel Train(
         ICategoryClassifier classifier,
         IReadOnlyList<TrainingExample> examples,
         MlEligibility eligibility,
@@ -24,13 +25,23 @@ public static class ModelTrainer
             .ThenBy(example => example.Features.DescriptionKey, StringComparer.Ordinal)
             .ThenBy(example => example.Features.Amount)
             .ToList();
-        var predictions = new List<CrossCheckedPrediction>(ordered.Count);
+        var manual = ordered.Where(example => !example.IsExactMatch).ToList();
+        var exact = ordered.Where(example => example.IsExactMatch).ToList();
+        var predictions = new List<CrossCheckedPrediction>(manual.Count);
         for (var fold = 0; fold < CategorisationSettings.MlCrossCheckFolds; fold++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             stepDone?.Invoke(fold);
-            var held = ordered.Where((_, index) => index % CategorisationSettings.MlCrossCheckFolds == fold).ToList();
-            var training = ordered.Where((_, index) => index % CategorisationSettings.MlCrossCheckFolds != fold).ToList();
+            var held = manual.Where((_, index) => index % CategorisationSettings.MlCrossCheckFolds == fold).ToList();
+            var heldDescriptions = held
+                .Select(example => (example.Features.DescriptionKey, example.Features.Direction))
+                .ToHashSet();
+            List<TrainingExample> training =
+            [
+                .. manual.Where((_, index) => index % CategorisationSettings.MlCrossCheckFolds != fold),
+                .. exact.Where(example => !heldDescriptions.Contains(
+                    (example.Features.DescriptionKey, example.Features.Direction))),
+            ];
             if (held.Count == 0 || training.Select(example => example.CategoryId).Distinct().Count() < 2)
             {
                 continue;
@@ -41,7 +52,7 @@ public static class ModelTrainer
             for (var index = 0; index < held.Count; index++)
             {
                 var example = held[index];
-                // Weighted as scoring weights it, so the calibrated threshold means the same thing (FR-012).
+                // Weighted as scoring weights it, so the measured precision describes it (FR-012).
                 var eligible = eligibility.For(example.Features.Direction);
                 var weighted = MatchWeighting.Apply(scores[index], MatchCategories(example), eligible);
                 if (MlActivation.Predict(weighted, eligible) is { } prediction)
@@ -53,9 +64,8 @@ public static class ModelTrainer
         }
 
         stepDone?.Invoke(CategorisationSettings.MlCrossCheckFolds);
-        var trained = ThresholdCalibration.Calibrate(predictions) is { } calibration
-            ? new TrainedModel(classifier.Train(ordered, cancellationToken), calibration)
-            : null;
+        var trained = new TrainedModel(
+            classifier.Train(ordered, cancellationToken), ThresholdCalibration.Calibrate(predictions));
         stepDone?.Invoke(CategorisationSettings.RelearnTrainingSteps);
         return trained;
     }

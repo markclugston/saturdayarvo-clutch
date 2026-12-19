@@ -123,6 +123,88 @@ public sealed class MlStageTests(SqlServerFixture fixture)
         Assert.Null(state.RunId);
     }
 
+    // 078 US3 scenarios 1, 2 and 4, FR-008, FR-009, FR-011, SC-004.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Exact_matches_train_the_model_and_no_other_automatic_allocation_does()
+    {
+        var classifier = new ScenarioTests.ScriptedClassifier { Confidence = 0.91 };
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<ICategoryClassifier>(classifier)));
+        using var user = await EngineUser.CreateAsync(factory);
+        var history = await MlHistory.SeedAsync(user);
+        var grooming = await user.CategoryAsync("Grooming");
+        var decided = await user.SeedRowAsync("SHRI DURGA ENTERPR ALTONA NORTH AUS");
+        List<Guid> exact = [];
+        for (var index = 0; index < 4; index++)
+        {
+            exact.Add(await user.SeedRowAsync("SHRI DURGA ENTERPR ALTONA NORTH AUS"));
+        }
+
+        var merchant = await user.SeedRowAsync("SHRI DURGA ENTERPR NEWPORT AUS");
+        var model = await user.SeedRowAsync("Zephyr Fitness");
+        // The exact matches are made before the model first trains; they alone would not retrain it.
+        await user.AllocateRowsAsync(grooming, decided);
+        await user.DrainAsync();
+        await history.TriggerAsync(user);
+        await user.SettleAsync();
+        await user.AssertAutomaticAsync(exact[0], grooming, AutomaticStage.Exact);
+        await user.AssertAutomaticAsync(merchant, grooming, AutomaticStage.Merchant);
+        await user.AssertAutomaticAsync(model, history.Gym, AutomaticStage.Ml);
+        Assert.Equal(0.91m, (await user.RowAsync(model)).AutomaticConfidence);
+
+        // A further manual decision retrains, now with the exact matches in place.
+        var other = await user.SeedRowAsync("Unrelated Florist");
+        await user.AllocateRowsAsync(history.Fuel, other);
+        await user.SettleAsync();
+
+        var examples = classifier.LastTraining;
+        Assert.Equal(5, examples.Count(example => example.CategoryId == grooming));
+        Assert.Equal(4, examples.Count(example => example.IsExactMatch && example.CategoryId == grooming));
+        // Manual decisions, plus exact matches: never the merchant or model allocation.
+        var expected = await user.QueryAsync(db => db.Transactions.CountAsync(row => row.AccountId == user.AccountId
+            && (row.AllocationSource == AllocationSource.Manual || row.AutomaticStage == AutomaticStage.Exact)));
+        Assert.Equal(expected, examples.Count);
+        // Five examples make the category eligible, so the model can name it.
+        var unsure = await user.SeedRowAsync("Zephyrine Salon AUS");
+        await ScoreAsync(user);
+        await user.AssertAutomaticAsync(unsure, grooming, AutomaticStage.Ml);
+        // The exact and merchant stages still read manual decisions only.
+        await user.AllocateRowsAsync(null, decided);
+        await user.SettleAsync();
+        Assert.All(
+            await Task.WhenAll(exact.Select(user.RowAsync)),
+            row => Assert.NotEqual(AutomaticStage.Exact, row.AutomaticStage));
+        Assert.DoesNotContain(classifier.LastTraining, example => example.IsExactMatch && example.CategoryId == grooming);
+    }
+
+    // 078 US3 scenario 4, FR-015: a model that is often wrong is still used, and says how often.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_model_below_the_old_precision_target_is_stored_and_applied_from_90()
+    {
+        var classifier = new ScenarioTests.ScriptedClassifier { Confidence = 0.91 };
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<ICategoryClassifier>(classifier)));
+        using var user = await EngineUser.CreateAsync(factory);
+        var history = await MlHistory.SeedAsync(user);
+        foreach (var index in Enumerable.Range(0, 6))
+        {
+            await user.SeedRowAsync($"Odd{index} Fitness", history.Fuel);
+        }
+
+        var row = await user.SeedRowAsync("Zephyr Fitness");
+        await history.TriggerAsync(user);
+        await user.SettleAsync();
+
+        await user.AssertAutomaticAsync(row, history.Gym, AutomaticStage.Ml);
+        var stored = await user.QueryAsync(db => db.CategorisationModels
+            .AsNoTracking()
+            .SingleAsync(model => model.OwnerUserId == user.UserId));
+        Assert.Equal(0.90m, stored.ApplyThreshold);
+        Assert.InRange(stored.CrossCheckedPrecision, 0.5m, 0.9699m);
+    }
+
     // US2 scenario 1: one payee, told apart by the amount and the day of the month.
     [Fact]
     [Trait("Category", "SqlServer")]

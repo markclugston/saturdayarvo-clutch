@@ -8,25 +8,16 @@ public sealed record Calibration(decimal Threshold, decimal Precision);
 public static class ThresholdCalibration
 {
     /// <summary>
-    /// The lowest threshold from 0.90 to 0.99 reaching the target precision over enough
-    /// predictions; null when none does, and the model categorises nothing (FR-033).
+    /// The threshold is always 0.90 (078 FR-015); the precision the cross-checked predictions reach
+    /// there is recorded, never a gate.
     /// </summary>
-    public static Calibration? Calibrate(IReadOnlyCollection<CrossCheckedPrediction> predictions)
+    public static Calibration Calibrate(IReadOnlyCollection<CrossCheckedPrediction> predictions)
     {
-        for (var percent = CategorisationSettings.MlLowestThresholdPercent;
-             percent <= CategorisationSettings.MlHighestThresholdPercent;
-             percent++)
-        {
-            var threshold = percent / 100d;
-            var total = predictions.Count(prediction => prediction.Probability >= threshold);
-            var correct = predictions.Count(prediction => prediction.Probability >= threshold && prediction.Correct);
-            if (total >= CategorisationSettings.MlMinimumPredictions
-                && correct >= CategorisationSettings.MlTargetPrecision * total)
-            {
-                return new Calibration(percent / 100m, Math.Round((decimal)correct / total, 4, MidpointRounding.ToZero));
-            }
-        }
-
-        return null;
+        var threshold = (double)CategorisationSettings.MlApplyThreshold;
+        var total = predictions.Count(prediction => prediction.Probability >= threshold);
+        var correct = predictions.Count(prediction => prediction.Probability >= threshold && prediction.Correct);
+        return new Calibration(
+            CategorisationSettings.MlApplyThreshold,
+            total == 0 ? 0m : Math.Round((decimal)correct / total, 4, MidpointRounding.ToZero));
     }
 }

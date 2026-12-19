@@ -535,7 +535,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_CategorisationModels_ApplyThreshold", "[ApplyThreshold] >= 0.90 AND [ApplyThreshold] <= 0.99");
 
-                            t.HasCheckConstraint("CK_CategorisationModels_CrossCheckedPrecision", "[CrossCheckedPrecision] >= 0.97");
+                            t.HasCheckConstraint("CK_CategorisationModels_CrossCheckedPrecision", "[CrossCheckedPrecision] >= 0 AND [CrossCheckedPrecision] <= 1");
                         });
                 });
 

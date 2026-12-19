@@ -19,13 +19,17 @@ public sealed record PipelineDecision(
     CertaintyResult? Evidence,
     AutomaticStage StageReached,
     string? Merchant = null,
-    NotCertainKey? NotCertain = null)
+    NotCertainKey? NotCertain = null,
+    decimal? Confidence = null)
 {
     public bool PassesOn => CategoryId is null;
 }
 
 /// <summary>The signals of one merchant name: the transaction's own key, or a family it belongs to.</summary>
-public sealed record MerchantEvidence(string Name, IReadOnlyCollection<LearningSignal> Signals);
+public sealed record MerchantEvidence(
+    string Name,
+    IReadOnlyCollection<LearningSignal> Signals,
+    decimal Confidence = CategorisationSettings.MerchantNameConfidence);
 
 public static class CategorisationPipeline
 {
@@ -42,7 +46,7 @@ public static class CategorisationPipeline
         var exact = Certainty.Of(descriptionSignals, evaluationDate);
         if (exact is { IsCertain: true })
         {
-            return new(exact.CategoryId, AutomaticStage.Exact, exact, AutomaticStage.Exact);
+            return new(exact.CategoryId, AutomaticStage.Exact, exact, AutomaticStage.Exact, Confidence: 1m);
         }
 
         NotCertainKey? notCertain = exact is null ? null : NotCertainKey.Description;
@@ -52,7 +56,7 @@ public static class CategorisationPipeline
         }
 
         // Step 2 is tried whatever step 1 said; the nearest name with any decision settles it (FR-004).
-        foreach (var (name, signals) in merchantEvidence)
+        foreach (var (name, signals, confidence) in merchantEvidence)
         {
             var merchant = Certainty.Of(signals, evaluationDate);
             if (merchant is null)
@@ -61,7 +65,8 @@ public static class CategorisationPipeline
             }
 
             return merchant.IsCertain
-                ? new(merchant.CategoryId, AutomaticStage.Merchant, merchant, AutomaticStage.Merchant, name)
+                ? new(merchant.CategoryId, AutomaticStage.Merchant, merchant, AutomaticStage.Merchant, name,
+                    Confidence: confidence)
                 : new(null, null, merchant, AutomaticStage.Merchant, name, NotCertainKey.Merchant);
         }
 

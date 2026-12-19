@@ -224,8 +224,8 @@ public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeServ
             return null;
         }
 
-        return stage == AutomaticStage.Ml
-            ? confidence is { } value ? Confidence.Percent(value, AutomaticStage.Ml) : null
+        return stage != AutomaticStage.Exact
+            ? confidence is { } value ? Confidence.Percent(value, stage.Value) : null
             : Confidence.Percent(1m, stage.Value);
     }
 

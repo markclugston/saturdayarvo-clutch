@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "paymentPrefixes": [
     "EFTPOS PURCHASE", "EFTPOS DEBIT", "EFTPOS",
     "VISA DEBIT PURCHASE CARD", "VISA DEBIT PURCHASE", "VISA PURCHASE", "VISA DEBIT",

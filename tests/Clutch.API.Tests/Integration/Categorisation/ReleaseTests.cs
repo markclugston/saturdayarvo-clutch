@@ -1,7 +1,9 @@
 using Clutch.API.Domain.Categorisation;
 using Clutch.API.Domain.Transactions;
+using Clutch.API.Infrastructure.Categorisation;
 using Clutch.API.Tests.Integration.Accounts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Clutch.API.Tests.Integration.Categorisation;
 
@@ -61,5 +63,49 @@ public sealed class ReleaseTests(SqlServerFixture fixture)
         Assert.Equal(manualBefore.CategoryNodeId, manualAfter.CategoryNodeId);
         Assert.Equal(AllocationSource.Manual, manualAfter.AllocationSource);
         Assert.False((await user.StateAsync()).ScoringPending);
+    }
+
+    // 078 US2, FR-006, FR-007, FR-014, SC-002: the rule version rise catches up existing transactions.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task The_new_rules_allocate_cut_spellings_and_restate_merchant_confidence()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var grooming = await user.CategoryAsync("Grooming");
+        var gifts = await user.CategoryAsync("Gifts");
+        var manual = await user.SeedRowAsync("SHRI DURGA ENTERPR ALTONA NORTH AUS", grooming);
+        var other = await user.SeedRowAsync("ACME PRINTERS", gifts);
+        var cut = await user.SeedRowAsync("SHRI DURGA ENTERPRIS ONA NORTH VIC AU");
+        var merchant = await user.SeedRowAsync("SHRI DURGA ENTERPR NEWPORT AUS");
+        var stage = (AutomaticStage?)AutomaticStage.Merchant;
+        var source = (AllocationSource?)AllocationSource.Automatic;
+        Guid? node = grooming;
+        // As the previous rules left them: a merchant match at 100%, the cut spelling unallocated.
+        await user.QueryAsync(async db =>
+        {
+            await db.Transactions.Where(row => row.Id == merchant).ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.CategoryNodeId, node)
+                .SetProperty(row => row.AllocationSource, source)
+                .SetProperty(row => row.AutomaticStage, stage)
+                .SetProperty(row => row.AutomaticConfidence, (decimal?)1m));
+            var ids = new[] { manual, other, cut, merchant };
+            return await db.Transactions.Where(row => ids.Contains(row.Id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.MerchantRulesVersion, 2));
+        });
+        var before = new[] { await user.RowAsync(manual), await user.RowAsync(other) };
+
+        await user.Factory.Services.GetRequiredService<CategorisationBackfill>().RunAsync(CancellationToken.None);
+        await user.SettleAsync();
+
+        await user.AssertAutomaticAsync(cut, grooming, AutomaticStage.Merchant);
+        Assert.Equal(0.90m, (await user.RowAsync(cut)).AutomaticConfidence);
+        Assert.Equal(0.95m, (await user.RowAsync(merchant)).AutomaticConfidence);
+        foreach (var row in before)
+        {
+            var after = await user.RowAsync(row.Id);
+            Assert.Equal(
+                (row.CategoryNodeId, row.AllocationSource, row.AllocationVersion),
+                (after.CategoryNodeId, after.AllocationSource, after.AllocationVersion));
+        }
     }
 }

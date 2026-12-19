@@ -12,6 +12,7 @@ public sealed class Evidence
     private readonly ILookup<(TransactionDirection, string), LearningSignal> _byDescription;
     private readonly ILookup<TransactionDirection, (string MerchantKey, LearningSignal Signal)> _byMerchant;
     private readonly IReadOnlySet<string> _knownMerchants;
+    private readonly MerchantSpellings _spellings;
     // Training and relearn ask for the same merchant once per row, so each is gathered once.
     private readonly ConcurrentDictionary<(TransactionDirection, string), IReadOnlyList<MerchantEvidence>> _merchants = new();
 
@@ -37,6 +38,7 @@ public sealed class Evidence
         _byDescription = byDescription;
         _byMerchant = byMerchant;
         _knownMerchants = knownMerchants;
+        _spellings = new MerchantSpellings(knownMerchants);
     }
 
     public PipelineDecision Decide(
@@ -69,7 +71,7 @@ public sealed class Evidence
 
         if (merchantKey is not null)
         {
-            foreach (var (_, signals) in Merchants(direction, merchantKey))
+            foreach (var (_, signals, _) in Merchants(direction, merchantKey))
             {
                 if (signals.Count == 0)
                 {
@@ -96,16 +98,27 @@ public sealed class Evidence
     private IReadOnlyList<MerchantEvidence> Merchants(TransactionDirection direction, string merchantKey) =>
         _merchants.GetOrAdd((direction, merchantKey), key => [.. Gather(key.Item1, key.Item2)]);
 
-    // The key's own signals first, then each family it belongs to (FR-024).
+    // The key's own signals first, then each family it belongs to (074 FR-024), each name under every
+    // spelling of it (078 FR-003).
     private IEnumerable<MerchantEvidence> Gather(TransactionDirection direction, string merchantKey)
     {
         var signals = _byMerchant[direction];
-        yield return new(merchantKey, [.. signals.Where(item => item.MerchantKey == merchantKey).Select(item => item.Signal)]);
+        var spelled = _spellings.Of(merchantKey);
+        var own = signals.Where(item => spelled.Contains(item.MerchantKey, StringComparer.Ordinal)).ToList();
+        yield return new(
+            merchantKey,
+            [.. own.Select(item => item.Signal)],
+            own.Any(item => item.MerchantKey == merchantKey)
+                ? CategorisationSettings.MerchantNameConfidence
+                : CategorisationSettings.MerchantVariantConfidence);
         foreach (var name in MerchantFamily.Names(merchantKey, _knownMerchants))
         {
+            var names = _spellings.Of(name);
             yield return new(
                 name,
-                [.. signals.Where(item => MerchantFamily.Includes(name, item.MerchantKey)).Select(item => item.Signal)]);
+                [.. signals.Where(item => names.Any(spelling => MerchantFamily.Includes(spelling, item.MerchantKey)))
+                    .Select(item => item.Signal)],
+                CategorisationSettings.MerchantVariantConfidence);
         }
     }
 }
@@ -122,6 +135,7 @@ public static class EvidenceReader
         IReadOnlyCollection<string> descriptionKeys,
         IReadOnlyCollection<string> merchantKeys,
         IReadOnlyCollection<string> decidedMerchantKeys,
+        IReadOnlySet<string> knownMerchantKeys,
         CancellationToken cancellationToken)
     {
         var owned =
@@ -134,17 +148,12 @@ public static class EvidenceReader
             && row.DescriptionKey != null);
         var descriptions = await Project(signals.Where(row => descriptionKeys.Contains(row.DescriptionKey!)))
             .ToListAsync(cancellationToken);
-        var known = new HashSet<string>(StringComparer.Ordinal);
         List<Row> merchants = [];
         if (merchantKeys.Count > 0)
         {
-            var prefixes = merchantKeys.SelectMany(MerchantFamily.Prefixes).Distinct(StringComparer.Ordinal).ToList();
-            known.UnionWith(await owned
-                .Where(row => prefixes.Contains(row.MerchantKey!))
-                .Select(row => row.MerchantKey!)
-                .Distinct()
-                .ToListAsync(cancellationToken));
-            var names = merchantKeys.SelectMany(key => MerchantFamily.Names(key, known))
+            var spellings = new MerchantSpellings(knownMerchantKeys);
+            var names = merchantKeys.SelectMany(key => MerchantFamily.Names(key, knownMerchantKeys))
+                .SelectMany(spellings.Of)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
             var related = decidedMerchantKeys.Where(key => names.Any(name => MerchantFamily.Includes(name, key))).ToList();
@@ -155,7 +164,23 @@ public static class EvidenceReader
         return new Evidence(
             descriptions.ToLookup(row => (row.Direction, row.DescriptionKey), Signal),
             merchants.ToLookup(row => row.Direction, row => (row.MerchantKey!, Signal(row))),
-            known);
+            knownMerchantKeys);
+    }
+
+    /// <summary>Every merchant key the owner's transactions show, in any state.</summary>
+    public static async Task<HashSet<string>> MerchantKeysAsync(
+        AppDbContext dbContext,
+        string ownerUserId,
+        CancellationToken cancellationToken)
+    {
+        var keys = await (
+                from transaction in dbContext.Transactions.AsNoTracking()
+                join account in dbContext.Accounts on transaction.AccountId equals account.Id
+                where account.OwnerUserId == ownerUserId && transaction.MerchantKey != null
+                select transaction.MerchantKey!)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        return keys.ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>The owner's merchant keys that have at least one learning signal.</summary>
@@ -186,17 +211,15 @@ public static class EvidenceReader
             return [];
         }
 
-        var keys = await (
-                from transaction in dbContext.Transactions.AsNoTracking()
-                join account in dbContext.Accounts on transaction.AccountId equals account.Id
-                where account.OwnerUserId == ownerUserId && transaction.MerchantKey != null
-                select transaction.MerchantKey!)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-        var known = keys.ToHashSet(StringComparer.Ordinal);
-        var families = changed.Select(key => MerchantFamily.Names(key, known)[^1]).ToList();
+        var known = await MerchantKeysAsync(dbContext, ownerUserId, cancellationToken);
+        var spellings = new MerchantSpellings(known);
+        // Every name linked by a cut, ambiguous or not, and the families of each (078 FR-006).
+        var families = changed.SelectMany(spellings.Related)
+            .SelectMany(key => spellings.Related(MerchantFamily.Names(key, known)[^1]))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         return [.. changed.Union(
-            keys.Where(key => families.Any(name => MerchantFamily.Includes(name, key))),
+            known.Where(key => families.Any(name => MerchantFamily.Includes(name, key))),
             StringComparer.Ordinal)];
     }
 

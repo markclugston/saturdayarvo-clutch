@@ -9,14 +9,21 @@ public static class CategorisationSettings
     /// <summary>How much the match's own categories count for in step 3 (075 FR-010).</summary>
     public const double MlMatchCategoryWeight = 2.0;
 
+    /// <summary>The fewest letters a cut-off last word needs to match the whole word (078 FR-002).</summary>
+    public const int MinimumCutWordLength = 5;
+
+    /// <summary>How sure a merchant match is when a decision names the merchant itself (078 FR-012).</summary>
+    public const decimal MerchantNameConfidence = 0.95m;
+
+    /// <summary>How sure it is when it rests on a cut spelling or a merchant family.</summary>
+    public const decimal MerchantVariantConfidence = 0.90m;
+
     public const int MlMinimumSignals = 20;
     public const int MlMinimumCategories = 2;
     public const int MlCategoryMinimumSignals = 5;
     public const int MlCrossCheckFolds = 5;
-    public const int MlLowestThresholdPercent = 90;
-    public const int MlHighestThresholdPercent = 99;
-    public const double MlTargetPrecision = 0.97;
-    public const int MlMinimumPredictions = 20;
+    /// <summary>The probability the model applies a category from (078 FR-015).</summary>
+    public const decimal MlApplyThreshold = 0.90m;
     public const double MlRetentionConfidence = 0.70;
     public const double HalfLifeMonths = 24;
     public const double MinimumTrainingWeight = 0.25;

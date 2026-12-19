@@ -786,6 +786,7 @@ public sealed class CategorisationRunner(
             [.. rows.Select(row => row.DescriptionKey).Distinct(StringComparer.Ordinal)],
             [.. rows.Select(row => row.MerchantKey).OfType<string>().Distinct(StringComparer.Ordinal)],
             run.DecidedMerchantKeys,
+            run.MerchantKeys ??= await EvidenceReader.MerchantKeysAsync(dbContext, run.OwnerUserId, cancellationToken),
             cancellationToken);
     }
 
@@ -823,7 +824,9 @@ public sealed class CategorisationRunner(
             return null;
         }
 
+        var confidence = decision.Confidence ?? 1m;
         return row.CategoryId == category && row.Source == AllocationSource.Automatic && row.Stage == stage
+            && row.Confidence == confidence
             ? null
             : new Change(
                 row,
@@ -833,7 +836,7 @@ public sealed class CategorisationRunner(
                 stage == AutomaticStage.Exact
                     ? CategorisationAuditWriter.ExactEvidence(evidence)
                     : CategorisationAuditWriter.MerchantEvidence(evidence, decision.Merchant),
-                Confidence: 1m);
+                confidence);
     }
 
     // A transaction whose key was not certain ends Unallocated because step 3 did not allocate it.
@@ -1257,8 +1260,10 @@ public sealed class CategorisationRunner(
             from transaction in dbContext.Transactions.AsNoTracking()
             join account in dbContext.Accounts on transaction.AccountId equals account.Id
             where account.OwnerUserId == ownerUserId
-                && transaction.AllocationSource == AllocationSource.Manual
+                && (transaction.AllocationSource == AllocationSource.Manual
+                    || transaction.AutomaticStage == AutomaticStage.Exact)
                 && transaction.CategoryNodeId != null
+                && transaction.DescriptionKey != null
             select new { transaction.Direction, CategoryId = transaction.CategoryNodeId!.Value })
             .ToListAsync(cancellationToken);
         return MlActivation.Evaluate([.. signals.Select(signal => (signal.Direction, signal.CategoryId))]);
@@ -1405,11 +1410,12 @@ public sealed class CategorisationRunner(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var signals = await (
+        var rows = await (
             from transaction in dbContext.Transactions.AsNoTracking()
             join account in dbContext.Accounts on transaction.AccountId equals account.Id
             where account.OwnerUserId == ownerUserId
-                && transaction.AllocationSource == AllocationSource.Manual
+                && (transaction.AllocationSource == AllocationSource.Manual
+                    || transaction.AutomaticStage == AutomaticStage.Exact)
                 && transaction.CategoryNodeId != null
                 && transaction.DescriptionKey != null
             select new
@@ -1422,10 +1428,13 @@ public sealed class CategorisationRunner(
                 transaction.Amount,
                 transaction.TransactionDate,
                 transaction.AllocationDecidedAtUtc,
+                transaction.AllocationSource,
                 CategoryId = transaction.CategoryNodeId!.Value,
             })
             .ToListAsync(cancellationToken);
+        var signals = rows.Where(row => row.AllocationSource == AllocationSource.Manual).ToList();
         var today = Today();
+        var merchantKeys = await EvidenceReader.MerchantKeysAsync(dbContext, ownerUserId, cancellationToken);
 
         // Each example's history is its match without its own signal, so it never informs itself (FR-012).
         var evidence = Evidence.FromSignals([.. signals.Select(signal => (
@@ -1437,8 +1446,9 @@ public sealed class CategorisationRunner(
                 signal.AllocationDecidedAtUtc ?? DateTimeOffset.MinValue,
                 signal.TransactionDate,
                 signal.DescriptionKey!,
-                signal.Amount)))]);
-        var examples = signals
+                signal.Amount)))], merchantKeys);
+        // Exact matches teach the model too, but are evidence for nothing (078 FR-008, FR-011).
+        var examples = rows
             .Select(signal => new TrainingExample(
                 new CategoryFeatures(
                     signal.DescriptionKey!,
@@ -1449,20 +1459,20 @@ public sealed class CategorisationRunner(
                     signal.TransactionDate,
                     evidence.Match(signal.Direction, signal.DescriptionKey!, signal.MerchantKey, exclude: signal.Id)),
                 signal.CategoryId,
-                TrainingWeight.For(signal.TransactionDate, today)))
+                TrainingWeight.For(signal.TransactionDate, today),
+                signal.AllocationSource != AllocationSource.Manual))
             .ToList();
-        return (examples, MlActivation.Evaluate([.. signals.Select(signal => (signal.Direction, signal.CategoryId))]));
+        return (examples, MlActivation.Evaluate([.. rows.Select(row => (row.Direction, row.CategoryId))]));
     }
 
     // The model to score with: the stored one while the signals are unchanged, else a new one.
-    // Null when there is none that passed calibration.
-    private async Task<LoadedModel?> ModelAsync(
+    private async Task<LoadedModel> ModelAsync(
         Run run,
         IReadOnlyList<TrainingExample> examples,
         MlEligibility eligibility,
         CancellationToken cancellationToken)
     {
-        var retrain = run.State.SignalsRevision != run.State.MlSignalsRevision;
+        var changed = run.State.SignalsRevision != run.State.MlSignalsRevision;
         CategorisationModel? stored;
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
@@ -1473,6 +1483,8 @@ public sealed class CategorisationRunner(
                 .SingleOrDefaultAsync(model => model.OwnerUserId == ownerUserId, cancellationToken);
         }
 
+        // None stored includes a model the old precision target refused (078 FR-015).
+        var retrain = changed || stored is null;
         ICategoryModel? loaded = null;
         if (stored is not null)
         {
@@ -1497,16 +1509,16 @@ public sealed class CategorisationRunner(
 
         if (!retrain)
         {
-            return stored is null ? null : new LoadedModel(loaded!, stored.ApplyThreshold, stored.ModelVersion);
+            return new LoadedModel(loaded!, stored!.ApplyThreshold, stored.ModelVersion);
         }
 
         var trained = await TrainAsync(run, examples, eligibility, cancellationToken);
-        return trained is null ? null : await StoreAsync(run, trained, cancellationToken);
+        return await StoreAsync(run, trained, cancellationToken);
     }
 
     // One training at a time on this instance, renewing the lease while it waits or works, and
     // abandoned as soon as another run has taken the lease (research R2).
-    private async Task<TrainedModel?> TrainAsync(
+    private async Task<TrainedModel> TrainAsync(
         Run run,
         IReadOnlyList<TrainingExample> examples,
         MlEligibility eligibility,
@@ -1526,7 +1538,7 @@ public sealed class CategorisationRunner(
                     () => ModelTrainer.Train(
                         classifier, examples, eligibility, training.Token, steps => run.TrainingStepsDone = steps),
                     training.Token);
-                outcome = trained is null ? "unusable" : "usable";
+                outcome = "usable";
                 return trained;
             }
             finally
@@ -1638,7 +1650,7 @@ public sealed class CategorisationRunner(
         return new LoadedModel(classifier.Load(trained.Model), trained.Calibration.Threshold, version);
     }
 
-    // Discarding an unusable model also forces a retrain; failing calibration does not (FR-033, FR-064).
+    // Discarding an unusable model also forces a retrain (FR-064).
     private async Task DeleteModelAsync(Run run, bool resetRevision, CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -1737,14 +1749,7 @@ public sealed class CategorisationRunner(
                 return false;
             }
 
-            if (trained is null)
-            {
-                await DeleteModelAsync(run, resetRevision: false, cancellationToken);
-            }
-            else
-            {
-                model = await StoreAsync(run, trained, cancellationToken);
-            }
+            model = await StoreAsync(run, trained, cancellationToken);
         }
 
         if (await StopIfCancelledAsync(run, cancellationToken))
@@ -2264,6 +2269,9 @@ public sealed class CategorisationRunner(
 
         /// <summary>The owner's merchant keys with a decision, as this run first read them.</summary>
         public IReadOnlyList<string>? DecidedMerchantKeys { get; set; }
+
+        /// <summary>Every merchant key of the owner, as this run first read them (078).</summary>
+        public IReadOnlySet<string>? MerchantKeys { get; set; }
 
         /// <summary>Whether no model exists or is coming, as this run first found it.</summary>
         public bool? NoModelToWaitFor { get; set; }

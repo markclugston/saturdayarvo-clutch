@@ -1,6 +1,6 @@
 namespace Clutch.API.Domain.Categorisation;
 
-/// <summary>A user's trained model and the calibration it passed. At most one per user.</summary>
+/// <summary>A user's trained model and the precision measured for it. At most one per user.</summary>
 public sealed class CategorisationModel
 {
     private CategorisationModel()

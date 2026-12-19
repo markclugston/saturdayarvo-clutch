@@ -844,7 +844,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     "[ApplyThreshold] >= 0.90 AND [ApplyThreshold] <= 0.99");
                 table.HasCheckConstraint(
                     "CK_CategorisationModels_CrossCheckedPrecision",
-                    "[CrossCheckedPrecision] >= 0.97");
+                    "[CrossCheckedPrecision] >= 0 AND [CrossCheckedPrecision] <= 1");
             });
             entity.HasKey(model => model.OwnerUserId);
             entity.Property(model => model.OwnerUserId)

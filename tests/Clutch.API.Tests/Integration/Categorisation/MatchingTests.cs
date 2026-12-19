@@ -293,7 +293,66 @@ public sealed class MerchantMatchingTests(SqlServerFixture fixture)
         var audits = await user.AuditsAsync("TransactionAutoCategorise");
         Assert.Equal(2, audits.Count());
         Assert.All(audits, audit => Assert.Contains(
-            "by merchant matching: all 1 decisions for merchant WOOLWORTHS name this category. Confidence 100%.", audit));
+            "by merchant matching: all 1 decisions for merchant WOOLWORTHS name this category. Confidence 95%.", audit));
+    }
+
+    // 078 US1 scenarios 1 and 2, SC-001: the bank cut the name short, whichever spelling was decided.
+    [Theory]
+    [Trait("Category", "SqlServer")]
+    [InlineData("SHRI DURGA ENTERPR ALTONA NORTH AUS", "SHRI DURGA ENTERPRIS ONA NORTH VIC AU")]
+    [InlineData("SHRI DURGA ENTERPRIS ONA NORTH VIC AU", "SHRI DURGA ENTERPR ALTONA NORTH AUS")]
+    public async Task One_decision_covers_a_cut_off_spelling_of_the_merchant(string decided, string other)
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var grooming = await user.CategoryAsync("Grooming");
+        var chosen = await user.SeedRowAsync(decided);
+        var cut = await user.SeedRowAsync(other);
+
+        await user.AllocateRowsAsync(grooming, chosen);
+        await user.DrainAsync();
+
+        await user.AssertAutomaticAsync(cut, grooming, AutomaticStage.Merchant);
+        Assert.Equal(0.90m, (await user.RowAsync(cut)).AutomaticConfidence);
+        Assert.Contains("Confidence 90%.", Assert.Single(await user.AuditsAsync("TransactionAutoCategorise")));
+    }
+
+    // 078 US1 scenario 3.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Spellings_that_disagree_leave_the_merchant_uncertain()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        var grooming = await user.CategoryAsync("Grooming");
+        var gifts = await user.CategoryAsync("Gifts");
+        var shorter = await user.SeedRowAsync("SHRI DURGA ENTERPR ALTONA NORTH AUS");
+        var longer = await user.SeedRowAsync("SHRI DURGA ENTERPRIS ONA NORTH VIC AU");
+        var third = await user.SeedRowAsync("SHRI DURGA ENTERPR WERRIBEE AUS");
+
+        await user.AllocateRowsAsync(grooming, shorter);
+        await user.AllocateRowsAsync(gifts, longer);
+        await user.DrainAsync();
+
+        await user.AssertUnallocatedAsync(third);
+    }
+
+    // 078 US1 scenario 4 and FR-007: a different earlier word, or another user's decision, matches nothing.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_different_earlier_word_or_another_users_decision_is_not_matched()
+    {
+        using var user = await EngineUser.CreateAsync(fixture);
+        using var stranger = await EngineUser.CreateAsync(fixture);
+        var dining = await user.CategoryAsync("Dining");
+        var cafe = await user.SeedRowAsync("ACME CAFE NORTHERN");
+        var bakery = await user.SeedRowAsync("ACME BAKERY NORTHERNS");
+        var theirs = await stranger.SeedRowAsync("ACME CAFE NORTHERNS");
+
+        await user.AllocateRowsAsync(dining, cafe);
+        await user.DrainAsync();
+        await stranger.DrainAsync();
+
+        await user.AssertUnallocatedAsync(bakery);
+        await stranger.AssertUnallocatedAsync(theirs);
     }
 
     [Fact]
