@@ -167,6 +167,9 @@ public sealed class BudgetEventsTests(SqlServerFixture fixture)
         Assert.Equal("0", await stream.NextAsync());
 
         await stream.EndAsync();
+        // The stream's timer can fire a moment before the clock is past the expiry, which is when the
+        // sign-in is refused.
+        await Task.Delay(TimeSpan.FromSeconds(1));
         using var reconnect = await user.Client.GetAsync(Path, HttpCompletionOption.ResponseHeadersRead);
         Assert.Equal(HttpStatusCode.Unauthorized, reconnect.StatusCode);
     }
