@@ -100,7 +100,7 @@ jobs:
         id: real_api_tools
         if: ${{ !cancelled() && steps.dotnet_build.outcome == 'success' && steps.web_build.outcome == 'success' }}
         run: |
-          dotnet tool install --global dotnet-ef --version 10.0.14
+          dotnet tool install --global dotnet-ef --version 10.0.16
           docker pull mcr.microsoft.com/mssql/server:2022-latest
 
       - name: Real API Browser Tests
