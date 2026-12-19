@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { appendRecord, buildRecord, projectFolder, startRun, suiteKey, testCount, tokensForRun } from './test-metrics.mjs'
+import { appendRecord, buildRecord, MERGE_DRIVER, mergeRecords, metricsFiles, projectFolder, startRun, suiteKey, testCount, tokensForRun } from './test-metrics.mjs'
 
 const scratch = () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'clutch-metrics-'))
@@ -73,7 +74,62 @@ test('records are appended to a JSON array without changing the ones before', ()
   const first = readFileSync(metricsFile, 'utf8')
   appendRecord(metricsFile, { date: '2026-12-20', testCount: 2 })
   assert.deepEqual(read(metricsFile), [{ date: '2026-12-19', testCount: 1 }, { date: '2026-12-20', testCount: 2 }])
-  assert.ok(readFileSync(metricsFile, 'utf8').startsWith(first.slice(0, first.lastIndexOf('}') + 1)), 'earlier text is kept as written')
+  assert.ok(readFileSync(metricsFile, 'utf8').startsWith(first.slice(0, first.lastIndexOf(']'))), 'earlier text is kept as written')
+})
+
+test('merging keeps every entry from both sides, ours first, in the same layout', () => {
+  const { metricsFile } = scratch()
+  appendRecord(metricsFile, { run: 'base' })
+  const base = readFileSync(metricsFile, 'utf8')
+  appendRecord(metricsFile, { run: 'ours' })
+  const ours = readFileSync(metricsFile, 'utf8')
+  writeFileSync(metricsFile, base)
+  appendRecord(metricsFile, { run: 'theirs 1' })
+  appendRecord(metricsFile, { run: 'theirs 2' })
+  const merged = mergeRecords(base, ours, readFileSync(metricsFile, 'utf8'))
+  assert.deepEqual(JSON.parse(merged), [{ run: 'base' }, { run: 'ours' }, { run: 'theirs 1' }, { run: 'theirs 2' }])
+  assert.ok(merged.startsWith(ours.slice(0, ours.lastIndexOf(']'))), 'our entries stay exactly as written')
+  // A side that added nothing, or a file one side created, merges too.
+  assert.equal(mergeRecords(base, ours, base), ours)
+  assert.equal(mergeRecords('', '', ours), ours)
+})
+
+test('git merges two branches that each recorded runs, through the merge driver', () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'clutch-merge-'))
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+  }
+  const script = path.resolve(import.meta.dirname, 'test-metrics.mjs').replaceAll('\\', '/')
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.email', 'test@example.com')
+  git('config', 'user.name', 'test')
+  git('config', 'merge.test-runs.driver', MERGE_DRIVER.replace('scripts/test-metrics.mjs', `"${script}"`))
+  mkdirSync(path.join(repo, 'specs'))
+  writeFileSync(path.join(repo, '.gitattributes'), 'specs/test-runs.json merge=test-runs\n')
+  const file = path.join(repo, 'specs', 'test-runs.json')
+  const add = (run) => { appendRecord(file, { run, api: { duration: '0 seconds', testCount: 0 } }); git('commit', '-qam', run) }
+  appendRecord(file, { run: 'base', api: { duration: '0 seconds', testCount: 0 } })
+  git('add', '.')
+  git('commit', '-qm', 'base')
+  git('checkout', '-qb', 'feature')
+  add('feature')
+  git('checkout', '-q', 'main')
+  add('main')
+  git('merge', '-q', '--no-edit', 'feature')
+  assert.deepEqual(read(file).map((entry) => entry.run), ['base', 'main', 'feature'])
+})
+
+test('the record is kept in specs/test-runs.json, merged by the test-runs driver', () => {
+  const root = path.resolve(import.meta.dirname, '..')
+  const before = process.env.CLUTCH_TEST_METRICS
+  delete process.env.CLUTCH_TEST_METRICS
+  try {
+    assert.equal(metricsFiles(root).metricsFile, path.join(root, 'specs', 'test-runs.json'))
+  } finally {
+    if (before !== undefined) process.env.CLUTCH_TEST_METRICS = before
+  }
+  assert.match(readFileSync(path.join(root, '.gitattributes'), 'utf8'), /^specs\/test-runs\.json .*merge=test-runs/m)
 })
 
 test('a run writes one record of its test suites only', () => {

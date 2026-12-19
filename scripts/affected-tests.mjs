@@ -13,7 +13,8 @@
  *   node scripts/affected-tests.mjs --verify-commit Used by .githooks/pre-commit. After a verified run,
  *                                                   later edits needing only quick checks (task ticks,
  *                                                   validation notes) are checked by the hook itself.
- *   node scripts/affected-tests.mjs --install-hook  Point git at .githooks (once per clone).
+ *   node scripts/affected-tests.mjs --install-hook  Point git at .githooks and register the merge driver
+ *                                                   for specs/test-runs.json (once per clone).
  *
  * Every test suite that runs is recorded by scripts/test-metrics.mjs: its time, outcome and test counts.
  *
@@ -45,7 +46,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changedExports, importsAny, sameCode } from './code-shape.mjs'
-import { metricsFiles, startRun } from './test-metrics.mjs'
+import { MERGE_DRIVER, metricsFiles, startRun } from './test-metrics.mjs'
 
 export { sameCode }
 
@@ -711,6 +712,13 @@ async function run(steps, { waived, verbose, onResult, metrics }) {
   return results
 }
 
+/** Lets git merge specs/test-runs.json, which every branch appends to (see .gitattributes). */
+function registerMergeDriver() {
+  if (git(['config', '--default', '', '--get', 'merge.test-runs.driver']).trim() === MERGE_DRIVER) return
+  git(['config', 'merge.test-runs.name', 'Keep every test-run entry from both sides'])
+  git(['config', 'merge.test-runs.driver', MERGE_DRIVER])
+}
+
 /** Records the test suites a run executes; a problem finding the metrics file never stops the run. */
 function recorder() {
   try {
@@ -843,7 +851,8 @@ async function main() {
 
   if (options.installHook) {
     git(['config', 'core.hooksPath', '.githooks'])
-    console.log('git now runs .githooks/pre-commit before each commit.')
+    registerMergeDriver()
+    console.log('git now runs .githooks/pre-commit before each commit, and merges specs/test-runs.json by keeping both sides.')
     return 0
   }
   if (options.verifyMap) return verifyMapCommand(map)
@@ -905,6 +914,7 @@ async function main() {
   const save = (result) => {
     if (options.base === 'HEAD' && workingTree() === before) writePassed([result], before)
   }
+  registerMergeDriver()
   const metrics = recorder()
   const results = await run(planned.run, { ...options, onResult: save, metrics })
   results.push(...planned.carried.map((step) => ({ step, outcome: 'PASSED' })))

@@ -4,10 +4,12 @@
  * reviewed across sessions and worktrees.
  *
  *   node scripts/test-metrics.mjs              Print where the record is kept.
+ *   node scripts/test-metrics.mjs --merge <base> <ours> <theirs>
+ *                                              The git merge driver for the record (see below).
  *
  * scripts/affected-tests.mjs calls startRun() for each run. A run that executes at least one test
- * suite adds one entry to <git common dir>/clutch-test-runs.json, a JSON array shared by every
- * worktree of the clone and never committed (CLUTCH_TEST_METRICS overrides the path):
+ * suite adds one entry to specs/test-runs.json, a JSON array committed with the change it tested
+ * (CLUTCH_TEST_METRICS overrides the path):
  *   { "date", "time"      when the run started (local time)
  *     "duration"          total time of its test suites, e.g. "250 seconds"
  *     "testCount"         total tests across its suites
@@ -20,7 +22,10 @@
  *                         the run printed for it: what that suite puts in front of Claude }
  * Builds, lint, audits and repository checks are not test suites and are not recorded.
  *
- * Entries are only ever added: an entry, once written, is never changed or removed.
+ * Entries are only ever added: an entry, once written, is never changed or removed. Each new entry
+ * is inserted whole before the closing "]". Two branches that each added entries merge through the
+ * test-runs driver (.gitattributes; registered by scripts/affected-tests.mjs): it keeps our file as
+ * written and adds the entries only theirs has. git's own line merge would mix their lines up.
  */
 import { spawnSync } from 'node:child_process'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, appendFileSync, writeFileSync } from 'node:fs'
@@ -50,9 +55,9 @@ export const projectFolder = (root) => path.join(
   process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'),
 )
 
-/** The shared record; this worktree's transcripts; when this worktree's last run ended. */
+/** The record; this worktree's transcripts; when this worktree's last run ended. */
 export const metricsFiles = (root) => ({
-  metricsFile: process.env.CLUTCH_TEST_METRICS ?? path.join(gitPath(['--git-common-dir'], root), 'clutch-test-runs.json'),
+  metricsFile: process.env.CLUTCH_TEST_METRICS ?? path.join(root, 'specs', 'test-runs.json'),
   transcriptFolder: projectFolder(root),
   stateFile: gitPath(['--git-path', 'clutch-test-last-run.json'], root),
 })
@@ -168,20 +173,37 @@ function withLock(file, action) {
   try { return action() } finally { rmSync(lock, { force: true }) }
 }
 
-/** Adds an entry to the end of the array. Only the closing bracket is moved; entries stay as written. */
-export function appendRecord(file, record) {
+/** The file's text with an entry inserted before the closing bracket; the text before it is kept. */
+function withEntry(text, record) {
   const entry = JSON.stringify(record, null, 2)
+  const close = text.lastIndexOf(']')
+  if (close === -1 || text.lastIndexOf('}', close) === -1) return `[\n${entry}\n]\n`
+  return `${text.slice(0, close)},${entry}\n]\n`
+}
+
+/** Inserts an entry before the closing bracket. Every line before it stays exactly as written. */
+export function appendRecord(file, record) {
   withLock(file, () => {
     const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
     const close = text.lastIndexOf(']')
-    const last = close === -1 ? -1 : text.lastIndexOf('}', close)
-    if (last === -1) {
-      writeFileSync(file, `[\n${entry}\n]\n`)
+    if (close === -1 || text.lastIndexOf('}', close) === -1) {
+      writeFileSync(file, withEntry('', record))
       return
     }
-    truncateSync(file, Buffer.byteLength(text.slice(0, last + 1)))
-    appendFileSync(file, `,\n${entry}\n]\n`)
+    truncateSync(file, Buffer.byteLength(text.slice(0, close)))
+    appendFileSync(file, withEntry(text, record).slice(close))
   })
+}
+
+/** How git calls the merge driver; scripts/affected-tests.mjs registers it in each clone. */
+export const MERGE_DRIVER = 'node scripts/test-metrics.mjs --merge %O %A %B'
+
+const entriesOf = (text) => (text.trim() ? JSON.parse(text) : [])
+
+/** Our file as written, then the entries their side added since the common base. */
+export function mergeRecords(base, ours, theirs) {
+  const added = entriesOf(theirs).slice(entriesOf(base).length)
+  return added.reduce(withEntry, ours)
 }
 
 /**
@@ -215,5 +237,16 @@ export function startRun({ metricsFile, transcriptFolder, stateFile }) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  console.log(metricsFiles(process.cwd()).metricsFile)
+  const [command, base, ours, theirs] = process.argv.slice(2)
+  if (command === '--merge') {
+    try {
+      writeFileSync(ours, mergeRecords(readFileSync(base, 'utf8'), readFileSync(ours, 'utf8'), readFileSync(theirs, 'utf8')))
+    } catch (error) {
+      // Not JSON (edited by hand?): leave it to the person merging.
+      console.error(`test-runs merge: ${error.message}`)
+      process.exitCode = 1
+    }
+  } else {
+    console.log(metricsFiles(process.cwd()).metricsFile)
+  }
 }

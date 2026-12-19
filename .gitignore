@@ -68,3 +68,6 @@ Thumbs.db
 ehthumbs.db
 
 .claude/settings.local.json
+
+# Held only while scripts/test-metrics.mjs appends to specs/test-runs.json
+specs/test-runs.json.lock

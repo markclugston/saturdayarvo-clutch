@@ -5,3 +5,7 @@
 
 # Git runs hooks with sh: a CR would end up in their arguments.
 .githooks/* text eol=lf
+
+# Test-run metrics are only appended to: the test-runs driver (scripts/test-metrics.mjs) merges two
+# branches by keeping every entry from both.
+specs/test-runs.json text eol=lf merge=test-runs
