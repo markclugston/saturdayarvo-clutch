@@ -682,8 +682,8 @@ async function run(steps, { waived, verbose, onResult, metrics }) {
       console.log(`BLOCKED  ${step.label}: ${blocked}`)
       continue
     }
-    process.stdout.write(`RUNNING  ${step.label}\n`)
-    const startedAt = new Date().toISOString()
+    const running = `RUNNING  ${step.label}`
+    process.stdout.write(`${running}\n`)
     const clock = performance.now()
     let { failed, output } = runCommand(step)
     let allOutput = output
@@ -698,11 +698,15 @@ async function run(steps, { waived, verbose, onResult, metrics }) {
     status[step.id] = failed ? 'failed' : 'passed'
     results.push({ step, outcome: failed ? 'FAILED' : 'PASSED', seconds })
     onResult?.(results.at(-1))
-    console.log(`${failed ? 'FAILED ' : 'PASSED '}  ${step.label} (${seconds}s)`)
-    if (missing.length) console.log(`         these specs did not run: ${missing.join(', ')}`)
-    const printed = failed || verbose ? output.split(/\r?\n/).slice(failed && !verbose ? -120 : 0).join('\n') : ''
-    if (printed) console.log(printed)
-    metrics?.suite({ step, outcome: failed ? 'FAILED' : 'PASSED', startedAt, seconds: elapsed, output: allOutput })
+    // Everything printed for this step is what it puts in front of whoever reads the run.
+    const printed = [
+      running,
+      `${failed ? 'FAILED ' : 'PASSED '}  ${step.label} (${seconds}s)`,
+      ...(missing.length ? [`         these specs did not run: ${missing.join(', ')}`] : []),
+      ...(failed || verbose ? [output.split(/\r?\n/).slice(failed && !verbose ? -120 : 0).join('\n')] : []),
+    ]
+    console.log(printed.slice(1).join('\n'))
+    metrics?.suite({ step, seconds: elapsed, output: allOutput, printed: printed.join('\n') })
   }
   return results
 }
