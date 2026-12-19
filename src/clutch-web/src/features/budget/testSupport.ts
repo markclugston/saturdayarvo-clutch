@@ -35,6 +35,7 @@ export function transaction(
 ): BudgetTransaction {
   return {
     id, transactionDate: date, description, amount, accountDescription: 'Everyday', categoryId, allocation, confidencePercent,
+    notes: [], noteCoverages: ['Description'],
   }
 }
 

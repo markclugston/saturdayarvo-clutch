@@ -28,6 +28,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<CategoryBudget> CategoryBudgets => Set<CategoryBudget>();
 
+    public DbSet<TransactionNote> TransactionNotes => Set<TransactionNote>();
+
     public DbSet<ImportLimitSettings> ImportLimitSettings => Set<ImportLimitSettings>();
 
     public DbSet<CsvFileConfiguration> CsvFileConfigurations => Set<CsvFileConfiguration>();
@@ -693,6 +695,44 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(transaction => transaction.CategoryNodeId)
                 .IncludeProperties(transaction => transaction.AllocationSource)
                 .HasDatabaseName("IX_Transactions_CategoryNodeId");
+        });
+
+        builder.Entity<TransactionNote>(entity =>
+        {
+            entity.ToTable("TransactionNotes", table => table.HasCheckConstraint(
+                "CK_TransactionNotes_TransactionId",
+                "([Coverage] = 'Transaction' AND [TransactionId] IS NOT NULL) "
+                + "OR ([Coverage] IN ('Description', 'Merchant') AND [TransactionId] IS NULL)"));
+            entity.HasKey(note => note.Id);
+            entity.Property(note => note.Id).ValueGeneratedNever();
+            entity.Property(note => note.OwnerUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+            entity.Property(note => note.Coverage)
+                .HasConversion<string>()
+                .HasMaxLength(16);
+            // Compared byte for byte, as the transaction keys it holds are.
+            entity.Property(note => note.Key)
+                .HasMaxLength(AccountDescriptionValidator.MaximumLength)
+                .UseCollation(KeyCollation)
+                .IsRequired();
+            entity.Property(note => note.Text)
+                .HasMaxLength(TransactionNoteValidator.MaximumLength)
+                .IsRequired();
+            entity.Property(note => note.Version).IsConcurrencyToken();
+            entity.Property(note => note.CreatedAtUtc).HasColumnType("datetimeoffset");
+            entity.Property(note => note.UpdatedAtUtc).HasColumnType("datetimeoffset");
+            entity.HasIndex(note => new { note.OwnerUserId, note.Coverage, note.Key })
+                .IsUnique();
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(note => note.OwnerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // Only a This Transaction note goes with its transaction; the others have no link.
+            entity.HasOne<Transaction>()
+                .WithMany()
+                .HasForeignKey(note => note.TransactionId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<CategorisationState>(entity =>

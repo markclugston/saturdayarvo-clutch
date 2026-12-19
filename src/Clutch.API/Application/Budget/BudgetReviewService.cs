@@ -35,7 +35,9 @@ public sealed record BudgetTransactionItem(
     string AccountDescription,
     Guid? CategoryId,
     string? Allocation,
-    int? ConfidencePercent);
+    int? ConfidencePercent,
+    IReadOnlyList<TransactionNoteItem> Notes,
+    IReadOnlyList<string> NoteCoverages);
 
 public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeService categories)
 {
@@ -156,18 +158,61 @@ public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeServ
                 row.AllocationSource,
                 row.AutomaticStage,
                 row.AutomaticConfidence,
+                row.DescriptionKey,
+                row.MerchantKey,
             })
             .ToListAsync(cancellationToken);
 
-        return rows.Select(row => new BudgetTransactionItem(
-            row.Id,
-            row.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            row.Description,
-            FormatAmount(row.Amount),
-            row.AccountDescription,
-            row.CategoryNodeId,
-            row.AllocationSource?.ToString(),
-            ConfidencePercent(row.AllocationSource, row.AutomaticStage, row.AutomaticConfidence))).ToList();
+        var notes = await NotesAsync(
+            ownerUserId,
+            rows.Select(row => row.Id).ToList(),
+            rows.Select(row => row.DescriptionKey).OfType<string>().Where(key => key.Length > 0).Distinct().ToList(),
+            rows.Select(row => row.MerchantKey).OfType<string>().Distinct().ToList(),
+            cancellationToken);
+
+        return rows.Select(row =>
+        {
+            // The initial choice first, which is also the order the notes show in (FR-005).
+            var coverages = TransactionNote.CoveragesFor(row.DescriptionKey, row.MerchantKey);
+            return new BudgetTransactionItem(
+                row.Id,
+                row.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                row.Description,
+                FormatAmount(row.Amount),
+                row.AccountDescription,
+                row.CategoryNodeId,
+                row.AllocationSource?.ToString(),
+                ConfidencePercent(row.AllocationSource, row.AutomaticStage, row.AutomaticConfidence),
+                coverages
+                    .Select(coverage => notes.GetValueOrDefault(
+                        (coverage, TransactionNote.KeyFor(coverage, row.Id, row.DescriptionKey, row.MerchantKey)!)))
+                    .OfType<TransactionNoteItem>()
+                    .ToList(),
+                coverages.Select(coverage => coverage.ToString()).ToList());
+        }).ToList();
+    }
+
+    // The owner's notes on any of the listed rows' keys, in one query (FR-004, FR-009).
+    private async Task<Dictionary<(TransactionNoteCoverage, string), TransactionNoteItem>> NotesAsync(
+        string ownerUserId,
+        List<Guid> ids,
+        List<string> descriptionKeys,
+        List<string> merchantKeys,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var notes = await dbContext.TransactionNotes
+            .AsNoTracking()
+            .Where(note => note.OwnerUserId == ownerUserId
+                && ((note.Coverage == TransactionNoteCoverage.Description && descriptionKeys.Contains(note.Key))
+                    || (note.Coverage == TransactionNoteCoverage.Merchant && merchantKeys.Contains(note.Key))
+                    || (note.TransactionId != null && ids.Contains(note.TransactionId.Value))))
+            .ToListAsync(cancellationToken);
+        return notes.ToDictionary(note => (note.Coverage, note.Key), TransactionNoteItem.From);
     }
 
     // Automatic only: 100 for steps 1 and 2, the rounded-down step 3 confidence, nothing before a
@@ -196,8 +241,8 @@ public sealed class BudgetReviewService(AppDbContext dbContext, CategoryNodeServ
                 && transaction.Direction == TransactionDirection.Outgoing
                 && transaction.TransactionDate >= first
                 && transaction.TransactionDate <= last
-            select new OutgoingRow { Id = transaction.Id, CategoryNodeId = transaction.CategoryNodeId, AllocationSource = transaction.AllocationSource, AutomaticStage = transaction.AutomaticStage, AutomaticConfidence = transaction.AutomaticConfidence, Amount = transaction.Amount, TransactionDate = transaction.TransactionDate, Sequence = transaction.Sequence, Description = transaction.Description, AccountDescription = account.Description };
+            select new OutgoingRow { Id = transaction.Id, CategoryNodeId = transaction.CategoryNodeId, AllocationSource = transaction.AllocationSource, AutomaticStage = transaction.AutomaticStage, AutomaticConfidence = transaction.AutomaticConfidence, Amount = transaction.Amount, TransactionDate = transaction.TransactionDate, Sequence = transaction.Sequence, Description = transaction.Description, AccountDescription = account.Description, DescriptionKey = transaction.DescriptionKey, MerchantKey = transaction.MerchantKey };
     }
 
-    private sealed class OutgoingRow { public Guid Id { get; init; } public Guid? CategoryNodeId { get; init; } public AllocationSource? AllocationSource { get; init; } public AutomaticStage? AutomaticStage { get; init; } public decimal? AutomaticConfidence { get; init; } public decimal Amount { get; init; } public DateOnly TransactionDate { get; init; } public int Sequence { get; init; } public string Description { get; init; } = ""; public string AccountDescription { get; init; } = ""; }
+    private sealed class OutgoingRow { public Guid Id { get; init; } public Guid? CategoryNodeId { get; init; } public AllocationSource? AllocationSource { get; init; } public AutomaticStage? AutomaticStage { get; init; } public decimal? AutomaticConfidence { get; init; } public decimal Amount { get; init; } public DateOnly TransactionDate { get; init; } public int Sequence { get; init; } public string Description { get; init; } = ""; public string AccountDescription { get; init; } = ""; public string? DescriptionKey { get; init; } public string? MerchantKey { get; init; } }
 }

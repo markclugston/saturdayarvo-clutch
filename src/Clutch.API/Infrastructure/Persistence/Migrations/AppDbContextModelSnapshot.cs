@@ -401,6 +401,58 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Clutch.API.Domain.Budget.TransactionNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Coverage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("TransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransactionId");
+
+                    b.HasIndex("OwnerUserId", "Coverage", "Key")
+                        .IsUnique();
+
+                    b.ToTable("TransactionNotes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TransactionNotes_TransactionId", "([Coverage] = 'Transaction' AND [TransactionId] IS NOT NULL) OR ([Coverage] IN ('Description', 'Merchant') AND [TransactionId] IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Clutch.API.Domain.Categories.CategoryNode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1127,7 +1179,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("ImportLimitSettings", null, t =>
+                    b.ToTable("ImportLimitSettings", t =>
                         {
                             t.HasCheckConstraint("CK_ImportLimitSettings_PositiveValues", "[MaxFileSizeBytes] > 0 AND [MaxRowsPerImport] > 0 AND [MaxImportAttemptsPerUserPerMinute] > 0");
 
@@ -1151,7 +1203,7 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WindowStartedAtUtc");
 
-                    b.ToTable("ImportRateWindows", null, t =>
+                    b.ToTable("ImportRateWindows", t =>
                         {
                             t.HasCheckConstraint("CK_ImportRateWindows_PositiveAttemptCount", "[AttemptCount] > 0");
                         });
@@ -1471,6 +1523,20 @@ namespace Clutch.API.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CategoryNodeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Clutch.API.Domain.Budget.TransactionNote", b =>
+                {
+                    b.HasOne("Clutch.API.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Clutch.API.Domain.Transactions.Transaction", null)
+                        .WithMany()
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Clutch.API.Domain.Categories.CategoryNode", b =>

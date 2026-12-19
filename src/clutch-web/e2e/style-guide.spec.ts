@@ -317,6 +317,12 @@ function budgetTransactionsFixture(category: string, long: boolean) {
       categoryId: category === 'unallocated' ? null : category,
       allocation: category === 'unallocated' ? null : index % 2 === 0 ? 'Automatic' : 'Manual',
       confidencePercent: category === 'unallocated' || index % 2 !== 0 ? null : 87,
+      // Every row has a note line and, with a coverage still free, the Add Note action (077).
+      notes: [{
+        id: `note-${index + 1}`, coverage: 'Merchant', version: 1,
+        text: 'A long explanation of what this merchant is, long enough to be cut short on one line of the list',
+      }],
+      noteCoverages: ['Description', 'Merchant'],
     })),
   }
 }
@@ -837,7 +843,8 @@ const pinnedLists = [
     table: (page: Page) => page.getByRole('table', { name: 'Transactions', exact: true }),
     // The header holds the Select All checkbox, which the first Tab reaches before any row (071).
     headerControls: 1,
-    buttonsPerRow: 2,
+    // The checkbox, the note line, the category pill and Add Note (077).
+    buttonsPerRow: 4,
     deletes: false,
     wide: true,
   },
@@ -1807,6 +1814,27 @@ const states: StateDef[] = [
     reach: async (page) => {
       await openBudget(page)
       await page.getByRole('row', { name: /Food/ }).hover()
+    },
+  },
+  {
+    name: 'budget-note-add', mock: signedIn,
+    reach: async (page) => {
+      await openBudgetFood(page)
+      await page.getByRole('button', { name: /^Edit Note for Card purchase 1 at/ }).click()
+      await page.getByRole('radio', { name: 'This Description' }).click()
+      await expect(page.getByRole('dialog', { name: 'Add Note' })).toBeVisible()
+    },
+  },
+  {
+    name: 'budget-note-edit-error', mock: signedIn,
+    reach: async (page) => {
+      await openBudgetFood(page)
+      await page.getByRole('button', { name: /^Edit Note:/ }).first().click()
+      await page.getByRole('textbox', { name: 'Note' }).fill('a'.repeat(501))
+      await page.getByRole('button', { name: 'Save' }).click()
+      await expect(page.getByText('Enter a note of up to 500 characters.')).toBeVisible()
+      // Off Save, so the checks see the button at rest, as the other form states do.
+      await page.mouse.move(1, 1)
     },
   },
   {

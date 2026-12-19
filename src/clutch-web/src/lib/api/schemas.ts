@@ -456,6 +456,15 @@ export const BudgetReviewSchema = z.object({
   categories: z.array(BudgetCategorySchema),
 })
 
+export const TransactionNoteCoverageSchema = z.enum(['Description', 'Merchant', 'Transaction'])
+
+export const TransactionNoteSchema = z.object({
+  id: z.string().min(1),
+  coverage: TransactionNoteCoverageSchema,
+  text: z.string(),
+  version: z.number().int().min(1),
+})
+
 export const BudgetTransactionSchema = z.object({
   id: z.string().min(1),
   transactionDate: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/),
@@ -465,6 +474,8 @@ export const BudgetTransactionSchema = z.object({
   categoryId: z.string().min(1).nullable(),
   allocation: z.enum(['Manual', 'Automatic']).nullable(),
   confidencePercent: z.number().int().min(0).max(100).nullable(),
+  notes: z.array(TransactionNoteSchema),
+  noteCoverages: z.array(TransactionNoteCoverageSchema),
 })
 
 export const BudgetTransactionsSchema = z.object({
@@ -495,5 +506,7 @@ export const CategoryBudgetSchema = z.object({
 export type BudgetReview = z.infer<typeof BudgetReviewSchema>
 export type BudgetCategory = z.infer<typeof BudgetCategorySchema>
 export type BudgetTransaction = z.infer<typeof BudgetTransactionSchema>
+export type TransactionNote = z.infer<typeof TransactionNoteSchema>
+export type TransactionNoteCoverage = z.infer<typeof TransactionNoteCoverageSchema>
 export type RelearnStatus = z.infer<typeof RelearnStatusSchema>
 export type AllocationResult = z.infer<typeof AllocationResultSchema>

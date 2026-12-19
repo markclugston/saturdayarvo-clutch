@@ -202,6 +202,50 @@ public static class BudgetReviewEndpoints
             return Results.NoContent();
         });
 
+        group.MapPost("/notes", async (
+            HttpRequest request,
+            ClaimsPrincipal principal,
+            TransactionNoteService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var transactionId = body.Identifier("transactionId");
+            var coverage = body.Text("coverage");
+            var text = body.Text("text");
+            body.ThrowIfWrongTypes();
+
+            var note = await service.AddAsync(ownerUserId, transactionId, coverage, text, cancellationToken);
+            return Results.Json(note, statusCode: StatusCodes.Status201Created);
+        })
+        .Accepts<NoteRequest>("application/json");
+
+        group.MapPut("/notes/{noteId:guid}", async (
+            Guid noteId,
+            HttpRequest request,
+            ClaimsPrincipal principal,
+            TransactionNoteService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is not { } ownerUserId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            var body = await JsonBody.ReadAsync(request, cancellationToken);
+            var text = body.Text("text");
+            var version = body.WholeNumber("version");
+            body.ThrowIfWrongTypes();
+
+            var note = await service.SaveAsync(ownerUserId, noteId, text, version, cancellationToken);
+            return note is null ? Results.NoContent() : Results.Ok(note);
+        })
+        .Accepts<NoteEditRequest>("application/json");
+
         return endpoints;
     }
 
@@ -209,6 +253,10 @@ public static class BudgetReviewEndpoints
     private sealed record AllocationRequest(IReadOnlyList<Guid>? TransactionIds, Guid? CategoryId);
 
     private sealed record BudgetRequest(string? Amount);
+
+    private sealed record NoteRequest(Guid? TransactionId, string? Coverage, string? Text);
+
+    private sealed record NoteEditRequest(string? Text, int? Version);
 
     private sealed record TransactionListResponse(IReadOnlyList<BudgetTransactionItem> Items);
 

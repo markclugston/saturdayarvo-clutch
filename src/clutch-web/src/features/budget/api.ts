@@ -7,7 +7,9 @@ import {
   BudgetTransactionsSchema,
   CategoryBudgetSchema,
   RelearnStatusSchema,
+  TransactionNoteSchema,
   type RelearnStatus,
+  type TransactionNoteCoverage,
   type AllocationResult,
 } from '@/lib/api/schemas'
 
@@ -41,6 +43,19 @@ export function useBudgetTransactions(month: string, category: string) {
 function useInvalidateMonth(month: string) {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: ['budget-review', month] })
+}
+
+export function addNote(input: { transactionId: string, coverage: TransactionNoteCoverage, text: string }) {
+  return apiRequest('/api/budget-review/notes', TransactionNoteSchema, { method: 'POST', body: JSON.stringify(input) })
+}
+
+/** Blank text removes the note, which the server answers with 204. */
+export function saveNote(noteId: string, input: { text: string, version: number }) {
+  return apiRequest(
+    `/api/budget-review/notes/${encodeURIComponent(noteId)}`,
+    TransactionNoteSchema.optional(),
+    { method: 'PUT', body: JSON.stringify(input) },
+  )
 }
 
 type AllocateInput = { transactionIds: string[], categoryId: string | null, destination: string }

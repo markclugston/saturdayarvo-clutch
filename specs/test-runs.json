@@ -1,0 +1,76 @@
+[
+{
+  "date": "2026-12-19",
+  "time": "14:06:31",
+  "duration": "2068.4 seconds",
+  "testCount": 845,
+  "tokenCount": 2033467,
+  "api": {
+    "duration": "668.1 seconds",
+    "testCount": 828,
+    "tokenCount": 1041
+  },
+  "ui": {
+    "duration": "12.3 seconds",
+    "testCount": null,
+    "tokenCount": 26
+  },
+  "ui-browser": {
+    "duration": "164.7 seconds",
+    "testCount": null,
+    "tokenCount": 50
+  },
+  "integration": {
+    "duration": "32 seconds",
+    "testCount": 1,
+    "tokenCount": 32
+  },
+  "style-guide": {
+    "duration": "1191.3 seconds",
+    "testCount": 16,
+    "tokenCount": 4022
+  },
+  "scripts": {
+    "duration": "0 seconds",
+    "testCount": 0,
+    "tokenCount": 0
+  }
+}
+,{
+  "date": "2026-12-19",
+  "time": "14:50:37",
+  "duration": "1339.5 seconds",
+  "testCount": 14,
+  "tokenCount": 3501785,
+  "api": {
+    "duration": "23.2 seconds",
+    "testCount": 13,
+    "tokenCount": 28
+  },
+  "ui": {
+    "duration": "63.9 seconds",
+    "testCount": null,
+    "tokenCount": 26
+  },
+  "ui-browser": {
+    "duration": "161 seconds",
+    "testCount": null,
+    "tokenCount": 50
+  },
+  "integration": {
+    "duration": "30.8 seconds",
+    "testCount": 1,
+    "tokenCount": 32
+  },
+  "style-guide": {
+    "duration": "1060.6 seconds",
+    "testCount": null,
+    "tokenCount": 16
+  },
+  "scripts": {
+    "duration": "0 seconds",
+    "testCount": 0,
+    "tokenCount": 0
+  }
+}
+]

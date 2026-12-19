@@ -122,6 +122,7 @@ public static class DependencyInjection
         services.AddScoped<BudgetReviewService>();
         services.AddScoped<AllocationService>();
         services.AddScoped<CategoryBudgetService>();
+        services.AddScoped<TransactionNoteService>();
         services.AddScoped<IImportAttemptLimiter, ImportAttemptLimiter>();
         services.AddHostedService<ImportReviewCleanupService>();
         services.AddSingleton<CategorisationSignal>();

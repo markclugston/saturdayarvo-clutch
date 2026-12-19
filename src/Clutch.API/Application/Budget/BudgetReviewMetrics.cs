@@ -21,6 +21,16 @@ public static class BudgetReviewMetrics
             "How long saving a Budget page change takes, in milliseconds, split by operation and outcome. "
             + "Slow saves make allocating transactions feel unresponsive.");
 
+    private static readonly Counter<long> Notes =
+        Meter.CreateCounter<long>(
+            "clutch.budget_review.notes.outcomes",
+            "{save}",
+            "Counts each transaction note save on the Budget page, split by outcome: added, edited, removed, or "
+            + "conflict (refused because the note had changed elsewhere). Many conflicts mean people have to redo edits.");
+
+    // outcome: added | edited | removed | conflict.
+    public static void RecordNote(string outcome) => Notes.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
     public static long Start() => Stopwatch.GetTimestamp();
 
     // operation: allocate | set_budget | clear_budget. outcome: success | invalid | not_found | error.

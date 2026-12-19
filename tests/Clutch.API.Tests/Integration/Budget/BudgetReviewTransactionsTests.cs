@@ -137,6 +137,148 @@ public sealed class BudgetReviewTransactionsTests(SqlServerFixture fixture)
         return id;
     }
 
+    // 077 spec scenarios 1, 2, 4, 5 and SC-001.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_description_note_shows_on_exactly_that_description_until_cleared()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var account = await CreateAccountAsync(client, "Everyday");
+        var first = await SeedAsync(fixture, account, November, 1m, "SHRI DURGA ENTERPR ALTONA NORTH");
+        var same = await SeedAsync(fixture, account, November, 2m, "shri durga  enterpr altona north");
+        var elsewhere = await SeedAsync(fixture, account, November, 3m, "SHRI DURGA ENTERPR LAVERTON");
+
+        var note = await AddNoteAsync(client, first, "Description", "End of week treats");
+
+        await AssertNotesAsync(client, (first, ["End of week treats"]), (same, ["End of week treats"]), (elsewhere, []));
+
+        using var edit = await PutNoteAsync(client, note.Id, "Treats", note.Version);
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        await AssertNotesAsync(client, (first, ["Treats"]), (same, ["Treats"]), (elsewhere, []));
+
+        using var clear = await PutNoteAsync(client, note.Id, "  ", note.Version + 1);
+        Assert.Equal(HttpStatusCode.NoContent, clear.StatusCode);
+        await AssertNotesAsync(client, (first, []), (same, []), (elsewhere, []));
+    }
+
+    // Spec scenarios 3 and 7, FR-004 and FR-005.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_merchant_note_shows_on_its_merchant_only_after_the_description_note()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var account = await CreateAccountAsync(client, "Everyday");
+        var hoppers = await SeedAsync(fixture, account, November, 1m, "BUNNINGS HOPPERS CROSSING");
+        var altona = await SeedAsync(fixture, account, November, 2m, "BUNNINGS ALTONA");
+        var family = await SeedAsync(fixture, account, November, 3m, "BUNNINGS GATE");
+        await SetKeysAsync(fixture, family, "BUNNINGS GATE", "BUNNINGS GATE");
+
+        await AddNoteAsync(client, hoppers, "Merchant", "Hardware");
+        await AddNoteAsync(client, altona, "Description", "Near the station");
+
+        var items = (await TransactionsAsync(client, "2026-11", "unallocated")).ToDictionary(item => item.Id);
+        Assert.Equal([("Merchant", "Hardware")], items[hoppers].Notes!.Select(note => (note.Coverage, note.Text)));
+        Assert.Equal(
+            [("Description", "Near the station"), ("Merchant", "Hardware")],
+            items[altona].Notes!.Select(note => (note.Coverage, note.Text)));
+        Assert.Empty(items[family].Notes!);
+        Assert.Equal(["Description", "Merchant"], items[altona].NoteCoverages!);
+    }
+
+    // Spec scenarios 6, 8 and 9.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Coverages_and_notes_follow_each_transactions_keys()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var account = await CreateAccountAsync(client, "Everyday");
+        var smith = await SeedAsync(fixture, account, November, 1m, "TRANSFER TO JOHN SMITH");
+        var citizen = await SeedAsync(fixture, account, November, 2m, "TRANSFER TO JOHN CITIZEN");
+        var noMerchant = await SeedAsync(fixture, account, November, 3m, "12345");
+        var blank = await SeedAsync(fixture, account, November, 4m, "Blank one");
+        var otherBlank = await SeedAsync(fixture, account, November, 5m, "Blank two");
+        var unkeyed = await SeedAsync(fixture, account, November, 6m, "Not keyed yet");
+        await SetKeysAsync(fixture, blank, string.Empty, null);
+        await SetKeysAsync(fixture, otherBlank, string.Empty, null);
+        await SetKeysAsync(fixture, unkeyed, null, null);
+
+        await AddNoteAsync(client, smith, "Merchant", "Smith");
+        await AddNoteAsync(client, citizen, "Merchant", "Citizen");
+        await AddNoteAsync(client, blank, "Transaction", "Only this one");
+
+        var items = (await TransactionsAsync(client, "2026-11", "unallocated")).ToDictionary(item => item.Id);
+        await AssertNotesAsync(client, (smith, ["Smith"]), (citizen, ["Citizen"]), (noMerchant, []),
+            (blank, ["Only this one"]), (otherBlank, []), (unkeyed, []));
+        Assert.Equal(["Description"], items[noMerchant].NoteCoverages!);
+        Assert.Equal(["Transaction"], items[blank].NoteCoverages!);
+        Assert.Empty(items[unkeyed].NoteCoverages!);
+    }
+
+    // FR-009 and FR-011.
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task Another_users_note_never_shows_and_a_note_changes_no_allocation()
+    {
+        using var owner = await SignedInClientAsync(fixture.Factory);
+        using var other = await SignedInClientAsync(fixture.Factory);
+        var food = await CreateNodeAsync(owner, "Food");
+        var mine = await SeedAsync(
+            fixture, await CreateAccountAsync(owner, "Everyday"), November, 1m, "BUNNINGS ALTONA", categoryId: food.Id);
+        var theirs = await SeedAsync(
+            fixture, await CreateAccountAsync(other, "Everyday"), November, 1m, "BUNNINGS ALTONA");
+        var before = Assert.Single(await TransactionsAsync(owner, "2026-11", food.Id.ToString()));
+
+        await AddNoteAsync(owner, mine, "Merchant", "Mine");
+
+        var listed = Assert.Single(await TransactionsAsync(other, "2026-11", "unallocated"));
+        Assert.Equal(theirs, listed.Id);
+        Assert.Empty(listed.Notes!);
+        var after = Assert.Single(await TransactionsAsync(owner, "2026-11", food.Id.ToString()));
+        Assert.Equal((before.CategoryId, before.Allocation), (after.CategoryId, after.Allocation));
+        Assert.Equal(food.Id, await AllocationOfAsync(fixture, mine));
+    }
+
+    // A month's distinct keys and ids together pass SQL Server's 2,100 parameter limit (DOT-002).
+    [Fact]
+    [Trait("Category", "SqlServer")]
+    public async Task A_very_large_month_still_lists_with_its_notes()
+    {
+        using var client = await SignedInClientAsync(fixture.Factory);
+        var account = await CreateAccountAsync(client, "Everyday");
+        var first = await SeedAsync(fixture, account, November, 1m, "BUNNINGS ALTONA");
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            for (var index = 0; index < 2_200; index++)
+            {
+                // Letters only, so each row has its own description and merchant keys.
+                var name = new string([.. $"{index:D4}".Select(digit => (char)('A' + digit - '0'))]);
+                Assert.True(Transaction.TryCreate(
+                    account, November, $"SHOP{name} TOWN", 1m, TransactionDirection.Outgoing, null,
+                    index + 2, DateTimeOffset.UtcNow, out var transaction));
+                db.Transactions.Add(transaction!);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        await AddNoteAsync(client, first, "Merchant", "Hardware");
+
+        var items = await TransactionsAsync(client, "2026-11", "unallocated");
+
+        Assert.Equal(2_201, items.Count);
+        Assert.Equal("Hardware", Assert.Single(items.Single(item => item.Id == first).Notes!).Text);
+    }
+
+    private static async Task AssertNotesAsync(HttpClient client, params (Guid Id, string[] Texts)[] expected)
+    {
+        var items = (await TransactionsAsync(client, "2026-11", "unallocated")).ToDictionary(item => item.Id);
+        foreach (var (id, texts) in expected)
+        {
+            Assert.Equal(texts, items[id].Notes!.Select(note => note.Text));
+        }
+    }
+
     [Fact]
     [Trait("Category", "SqlServer")]
     public async Task A_category_that_is_not_the_owners_is_not_found()

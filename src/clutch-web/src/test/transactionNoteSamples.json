@@ -1,0 +1,13 @@
+[
+  { "name": "one character", "input": "a", "repeat": 1, "length": 1, "error": null },
+  { "name": "maximum length", "input": "a", "repeat": 500, "length": 500, "error": null },
+  { "name": "over maximum length", "input": "a", "repeat": 501, "length": 501, "error": "Enter a note of up to 500 characters." },
+  { "name": "maximum length inside spaces", "input": "a", "repeat": 500, "around": "  ", "length": 500, "error": null },
+  { "name": "empty", "input": "", "repeat": 1, "length": 0, "error": "Enter a note." },
+  { "name": "spaces only", "input": " ", "repeat": 600, "length": 0, "error": "Enter a note." },
+  { "name": "null", "input": null, "repeat": 1, "length": 0, "error": "Enter a note." },
+  { "name": "spaces around", "input": "Fuel and treats", "repeat": 1, "around": " \t\r\n", "length": 15, "error": null },
+  { "name": "next line around", "input": "a", "repeat": 1, "around": "\u0085", "length": 1, "error": null },
+  { "name": "byte order mark is kept", "input": "a", "repeat": 1, "around": "\uFEFF", "length": 3, "error": null },
+  { "name": "line break inside", "input": "a\nb", "repeat": 1, "length": 3, "error": null }
+]

@@ -46,7 +46,7 @@ describe('BudgetTransactionsCard', () => {
 
     const table = screen.getByRole('table', { name: 'Transactions' })
     expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      '', 'Date', 'Description', 'Category', 'Confidence', 'Amount',
+      '', 'Date', 'Description', 'Category', 'Confidence', 'Amount', 'Actions',
     ])
     const first = within(table).getAllByRole('row')[1]!
     expect(first).toHaveTextContent('14 Nov 2026')
@@ -152,6 +152,60 @@ describe('BudgetTransactionsCard', () => {
       { method: 'PUT', body: JSON.stringify({ transactionIds: ['g1', 'g2'], categoryId: 'home' }) },
     )
     expect(await screen.findByText('Moved 2 transactions to Home')).toBeInTheDocument()
+  })
+
+  const noted: BudgetTransaction = {
+    ...transaction('n1', 'BUNNINGS ALTONA', '9.00', null),
+    noteCoverages: ['Description', 'Merchant'],
+    notes: [
+      { id: 'd', coverage: 'Description', text: 'Near the station', version: 1 },
+      { id: 'm', coverage: 'Merchant', text: 'Hardware', version: 1 },
+    ],
+  }
+
+  it('shows each note under the account, in italics, as its text alone', () => {
+    renderWithQueryClient(<Harness items={[noted]} />)
+
+    const cell = within(screen.getByRole('table', { name: 'Transactions' })).getAllByRole('cell')[2]!
+    const lines = within(cell).getAllByRole('button')
+    expect(lines.map((line) => line.getAttribute('aria-label'))).toEqual([
+      'Edit Note: Near the station',
+      'Edit Note: Hardware',
+    ])
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'Near the station', 'Hardware',
+    ])
+    lines.forEach((line) => {
+      expect(line).toHaveClass('italic', 'text-fg-secondary')
+      expect(line.firstElementChild).toHaveClass('truncate')
+    })
+    expect(cell.textContent).toBe('BUNNINGS ALTONAEverydayNear the stationHardware')
+  })
+
+  const rowButtons = () => within(within(screen.getByRole('table', { name: 'Transactions' }))
+    .getAllByRole('cell').at(-1)!).queryAllByRole('button').map((button) => button.getAttribute('aria-label'))
+
+  it.each([
+    ['Add Note on a row with none', { ...noted, notes: [] }, ['Add Note to BUNNINGS ALTONA']],
+    ['Edit Note on a row with one', { ...noted, notes: [noted.notes[0]!] }, ['Edit Note for BUNNINGS ALTONA']],
+    ['Edit Note on a row with both', noted, ['Edit Note for BUNNINGS ALTONA']],
+    ['nothing where no coverage is offered', { ...noted, notes: [], noteCoverages: [] }, []],
+  ] as const)('offers %s', (_what, item, names) => {
+    renderWithQueryClient(<Harness items={[item as BudgetTransaction]} />)
+
+    expect(rowButtons()).toEqual(names)
+  })
+
+  it('opens the existing note from the row button and from its line', async () => {
+    renderWithQueryClient(<Harness items={[{ ...noted, notes: [noted.notes[1]!] }]} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Note for BUNNINGS ALTONA' }))
+    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('Hardware')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Note: Hardware' }))
+
+    expect(screen.getByRole('dialog', { name: 'Edit Note' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('Hardware')
   })
 
   it('says how many transactions are listed for the month', () => {

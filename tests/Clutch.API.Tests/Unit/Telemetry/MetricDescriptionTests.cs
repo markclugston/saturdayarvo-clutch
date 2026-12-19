@@ -55,6 +55,18 @@ public sealed class MetricDescriptionTests
         Assert.Contains("confidence", changes.Description);
     }
 
+    [Fact]
+    public void The_budget_meter_describes_the_note_saves_of_077()
+    {
+        var notes = Assert.Single(Instruments, instrument => instrument.Name == "clutch.budget_review.notes.outcomes");
+
+        Assert.Equal("Clutch.API.BudgetReview", notes.Meter.Name);
+        foreach (var outcome in new[] { "added", "edited", "removed", "conflict" })
+        {
+            Assert.Contains(outcome, notes.Description);
+        }
+    }
+
     private static List<Instrument> DiscoverInstruments()
     {
         var meterOwners = typeof(TelemetryMeters).Assembly.GetTypes()

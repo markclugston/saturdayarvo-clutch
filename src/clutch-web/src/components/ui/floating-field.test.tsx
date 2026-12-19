@@ -25,6 +25,16 @@ it('floats the label on focus and keeps it floated when the field has a value, a
   expect(input).toHaveValue('a')
 })
 
+it('renders a wrapping multi-line control that grows with its text', () => {
+  render(<FloatingField as="textarea" error="Bad value" id="note" label="Note" onChange={() => {}} value="Hello" />)
+  const control = screen.getByRole('textbox', { name: 'Note' })
+  expect(control.tagName).toBe('TEXTAREA')
+  expect(control).toHaveValue('Hello')
+  expect(control).toHaveClass('field-sizing-content', 'min-h-10', 'resize-none')
+  expect(control).toHaveAttribute('aria-invalid', 'true')
+  expect(control).toHaveAttribute('aria-describedby', 'note-error')
+})
+
 it('merges describedBy, description and error ids', () => {
   render(
     <FloatingField

@@ -37,7 +37,11 @@ internal static class BudgetTestSupport
         string AccountDescription,
         Guid? CategoryId,
         string? Allocation = null,
-        int? ConfidencePercent = null);
+        int? ConfidencePercent = null,
+        List<NoteDto>? Notes = null,
+        List<string>? NoteCoverages = null);
+
+    public sealed record NoteDto(Guid Id, string Coverage, string Text, int Version);
 
     public sealed record TransactionsDto(List<TransactionDto> Items);
 
@@ -76,6 +80,31 @@ internal static class BudgetTestSupport
         db.Transactions.Add(transaction);
         await db.SaveChangesAsync();
         return transaction.Id;
+    }
+
+    public static Task<HttpResponseMessage> PostNoteAsync(
+        HttpClient client, object? transactionId, object? coverage, object? text) =>
+        SendAsync(client, HttpMethod.Post, "/api/budget-review/notes", new { transactionId, coverage, text });
+
+    public static Task<HttpResponseMessage> PutNoteAsync(HttpClient client, Guid noteId, object? text, object? version) =>
+        SendAsync(client, HttpMethod.Put, $"/api/budget-review/notes/{noteId}", new { text, version });
+
+    public static async Task<NoteDto> AddNoteAsync(HttpClient client, Guid transactionId, string coverage, string text)
+    {
+        using var response = await PostNoteAsync(client, transactionId, coverage, text);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<NoteDto>())!;
+    }
+
+    // Keys no description produces (empty, or none yet) are written straight into the row.
+    public static async Task SetKeysAsync(
+        SqlServerFixture fixture, Guid transactionId, string? descriptionKey, string? merchantKey)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Transactions.Where(row => row.Id == transactionId).ExecuteUpdateAsync(setters => setters
+            .SetProperty(row => row.DescriptionKey, descriptionKey)
+            .SetProperty(row => row.MerchantKey, merchantKey));
     }
 
     public static async Task<SummaryDto> SummaryAsync(HttpClient client, string month)

@@ -26,7 +26,12 @@ type SelectFieldProps = FieldCommon
   & Omit<ComponentPropsWithoutRef<'select'>, 'id'>
   & { as: 'select'; children: ReactNode }
 
-type FloatingFieldProps = InputFieldProps | SelectFieldProps
+/** Wraps and grows with its text, so the whole value is in view. */
+type TextareaFieldProps = FieldCommon
+  & Omit<ComponentPropsWithoutRef<'textarea'>, 'id' | 'children'>
+  & { as: 'textarea' }
+
+type FloatingFieldProps = InputFieldProps | SelectFieldProps | TextareaFieldProps
 
 // Every field is the same height as a button (40px) with the same value font size.
 const controlClass =
@@ -36,6 +41,8 @@ const selectControlClass = cn(
   'appearance-none pr-9 [&>option]:bg-raised [&>option]:text-fg',
   '[&>optgroup]:bg-raised [&>optgroup]:text-fg [&>optgroup>option]:bg-raised [&>optgroup>option]:text-fg',
 )
+// One line is the height of the other fields; more lines grow it below the floated label.
+const textareaControlClass = cn(controlClass, 'field-sizing-content block h-auto min-h-10 resize-none break-words')
 const dimmedControlClass = 'disabled:cursor-not-allowed disabled:opacity-50'
 const dimmedLabelClass = 'peer-disabled:opacity-50'
 // Text inputs: the label rests in the middle and floats to the top on focus or when filled.
@@ -64,6 +71,20 @@ export function FloatingField(props: FloatingFieldProps) {
       <select aria-describedby={ariaDescribedBy} aria-invalid={invalid} className={cn(selectControlClass, dimmed)} {...rest}>
         {children}
       </select>
+    )
+  } else if (props.as === 'textarea') {
+    const { as, label: _label, error: _error, description: _description, describedBy: _describedBy, onPanel: _onPanel, dimWhenDisabled: _dimWhenDisabled, className, ...rest } = props
+    void [as, _label, _error, _description, _describedBy, _onPanel, _dimWhenDisabled]
+    wrapperClassName = className
+    control = (
+      <textarea
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={invalid}
+        className={cn(textareaControlClass, dimmed)}
+        placeholder=" "
+        rows={1}
+        {...rest}
+      />
     )
   } else {
     const { as, label: _label, error: _error, description: _description, describedBy: _describedBy, onPanel: _onPanel, dimWhenDisabled: _dimWhenDisabled, className, numeric, ...rest } = props

@@ -8,7 +8,10 @@ type Tx = {
   id: string, date: string, description: string, amount: number, categoryId: string | null,
   /** The confidence percent of an automatic allocation; a categorised row without it is the user's own. */
   automatic?: number
+  notes?: Note[]
 }
+
+type Note = { id: string, coverage: string, text: string, version: number }
 
 type Relearn = {
   relearnId: string, state: string, phase: string | null, mlSkipped: boolean,
@@ -47,6 +50,8 @@ type Model = {
   onAllocated?: (ids: string[], categoryId: string | null) => void
   /** The caller's relearn; none until one is started. */
   relearn?: Relearn
+  /** Refuses the next note save as changed elsewhere (077). */
+  noteConflict?: boolean
 }
 
 function subtree(id: string): string[] {
@@ -123,8 +128,31 @@ async function mockApi(page: Page, model: Model) {
           amount: money(item.amount), accountDescription: 'Everyday', categoryId: item.categoryId,
           allocation: item.categoryId === null ? null : item.automatic === undefined ? 'Manual' : 'Automatic',
           confidencePercent: item.automatic ?? null,
+          notes: item.notes ?? [], noteCoverages: ['Description', 'Merchant'],
         }))
       await route.fulfill({ json: { items } })
+    } else if (path.startsWith('/api/budget-review/notes')) {
+      if (model.noteConflict) {
+        await route.fulfill({ status: 409, json: { title: 'This note was changed elsewhere', status: 409 } })
+      } else if (request.method() === 'POST') {
+        const body = request.postDataJSON() as { transactionId: string, coverage: string, text: string }
+        const item = model.transactions.find((candidate) => candidate.id === body.transactionId)!
+        const note = { id: `note-${body.coverage}`, coverage: body.coverage, text: body.text, version: 1 }
+        item.notes = [...(item.notes ?? []), note]
+        await route.fulfill({ status: 201, json: note })
+      } else {
+        const id = path.split('/').at(-1)
+        const { text } = request.postDataJSON() as { text: string, version: number }
+        const item = model.transactions.find((candidate) => candidate.notes?.some((note) => note.id === id))!
+        const note = item.notes!.find((candidate) => candidate.id === id)!
+        if (text === '') {
+          item.notes = item.notes!.filter((candidate) => candidate.id !== id)
+          await route.fulfill({ status: 204 })
+        } else {
+          Object.assign(note, { text, version: note.version + 1 })
+          await route.fulfill({ json: note })
+        }
+      }
     } else if (path === '/api/budget-review/allocations') {
       const body = request.postDataJSON() as { transactionIds: string[], categoryId: string | null }
       await new Promise((resolve) => setTimeout(resolve, model.delayAllocationMs))
@@ -459,4 +487,99 @@ test('shows the same relearn in a second tab and says when it completes', async 
     await expect(tab.getByText('Relearn Completed')).toBeVisible()
     await expect(tab.getByRole('button', { name: 'Relearn: retrain and reallocate all transactions' })).toBeVisible()
   }
+})
+
+// 077: notes on transaction rows (quickstart.md Expected).
+const noteLine = (page: Page, text: string) => page.getByRole('button', { name: `Edit Note: ${text}`, exact: true })
+
+test('adds, edits and clears a note from a row', async ({ page }) => {
+  await openBudget(page)
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+
+  await page.getByRole('button', { name: 'Add Note to SERVO 4412' }).click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('End of week treats')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(noteLine(page, 'End of week treats')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Edit Note for SERVO 4412' }).click()
+  await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue('End of week treats')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await noteLine(page, 'End of week treats').click()
+  await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue('End of week treats')
+  await page.getByRole('textbox', { name: 'Note' }).fill('Fuel and treats')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(noteLine(page, 'Fuel and treats')).toBeVisible()
+
+  await noteLine(page, 'Fuel and treats').click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Edit Note/ })).toHaveCount(0)
+})
+
+test('shows the reload message and overwrites nothing when a note was changed elsewhere', async ({ page }) => {
+  const transactions = fixtures()
+  transactions[2]!.notes = [{ id: 'n1', coverage: 'Description', text: 'Treats', version: 1 }]
+  await openBudget(page, { transactions, budgets: new Map(), delayAllocationMs: 0, noteConflict: true })
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+
+  await noteLine(page, 'Treats').click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('Mine')
+  await page.getByRole('button', { name: 'Save' }).click()
+
+  await expect(page.getByRole('dialog').getByRole('alert'))
+    .toHaveText('This note was changed elsewhere; reload to see the latest')
+  await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue('Mine')
+  expect(transactions[2]!.notes![0]!.text).toBe('Treats')
+})
+
+test('shows a long note in italics on one line under the account name', async ({ page }) => {
+  const transactions = fixtures()
+  const long = 'A very long explanation of this description '.repeat(10).trim()
+  transactions[2]!.notes = [{ id: 'n1', coverage: 'Description', text: long, version: 1 }]
+  await openBudget(page, { transactions, budgets: new Map(), delayAllocationMs: 0 })
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+
+  const line = noteLine(page, long)
+  await expect(line).toHaveCSS('font-style', 'italic')
+  const text = line.locator('span')
+  await expect(text).toHaveCSS('text-overflow', 'ellipsis')
+  expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+  const account = page.getByRole('row', { name: /SERVO 4412/ }).getByText('Everyday')
+  // The note follows the account as closely as the account follows the description.
+  const above = (await account.boundingBox())!
+  const box = (await line.boundingBox())!
+  expect(box.y).toBeCloseTo(above.y + above.height, 0)
+  expect(box.height).toBeCloseTo(above.height, 0)
+
+  // All three lines take the Description column's full width.
+  const cell = page.getByRole('row', { name: /SERVO 4412/ }).getByRole('cell').nth(2)
+  const content = await cell.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  })
+  expect(content).toBeGreaterThan(288)
+  for (const target of [cell.getByText('SERVO 4412'), account, line]) {
+    expect((await target.boundingBox())!.width).toBeCloseTo(content, 0)
+  }
+})
+
+test('shows the whole of a 500 character note in the dialog', async ({ page }) => {
+  const transactions = fixtures()
+  const long = 'Explains this description. '.repeat(20).slice(0, 500).trim()
+  transactions[2]!.notes = [{ id: 'n1', coverage: 'Description', text: long, version: 1 }]
+  await openBudget(page, { transactions, budgets: new Map(), delayAllocationMs: 0 })
+  await page.getByRole('button', { name: 'Review Unallocated' }).click()
+
+  await noteLine(page, long).click()
+
+  const box = page.getByRole('textbox', { name: 'Note' })
+  await expect(box).toHaveValue(long)
+  // Nothing is scrolled out of sight either way.
+  expect(await box.evaluate((element) =>
+    element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth)).toBe(true)
+  expect((await box.boundingBox())!.height).toBeGreaterThan(100)
 })
