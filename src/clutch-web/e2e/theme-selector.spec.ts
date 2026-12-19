@@ -103,6 +103,28 @@ test.describe('theme selector', () => {
       element.classList.contains('dark'))).toBe(selectedMode === 'Dark')
   })
 
+  test('recolours every element at once when the theme changes under reduced motion', async ({
+    authenticatedPage,
+  }) => {
+    await authenticatedPage.goto('/')
+    await expect(authenticatedPage.getByTestId('balance-assets')).toBeVisible()
+
+    // Read in the same task as the switch, so a transition on any property is still at its old value.
+    const stale = await authenticatedPage.evaluate(async () => {
+      const elements = [...document.querySelectorAll('body *')]
+      const colors = () => elements.map((element) => getComputedStyle(element).color)
+      colors()
+      document.documentElement.classList.toggle('dark')
+      const atSwitch = colors()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      const settled = colors()
+      document.documentElement.classList.toggle('dark')
+      return atSwitch.filter((color, index) => color !== settled[index]).length
+    })
+
+    expect(stale).toBe(0)
+  })
+
   test('follows the operating system in System mode across supported viewports', async ({
     authenticatedPage,
   }) => {

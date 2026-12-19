@@ -108,8 +108,7 @@ export function usePinnedList() {
       moveListTo(wanted)
     }
 
-    // The reduced-motion rule in index.css gives every property a 0.01ms transition, so a height
-    // set here would not be there to measure until the next frame.
+    // These heights are measured as soon as they are set, so no transition may delay them.
     list.style.transitionProperty = 'none'
     spacer.style.transitionProperty = 'none'
     scheduleUpdate()

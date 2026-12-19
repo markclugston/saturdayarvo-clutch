@@ -239,7 +239,9 @@
     *,
     ::before,
     ::after {
-        transition-duration: 0.01ms !important;
+        /* 0s, not a very short time: any duration starts a transition, and an inherited colour then changes one
+           frame later at each level of nesting, leaving old text on the new background after a theme switch. */
+        transition-duration: 0s !important;
         animation-duration: 0.01ms !important;
     }
 }
