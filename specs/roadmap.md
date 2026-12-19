@@ -37,7 +37,7 @@
 [x] support multiple accounts for income and expenses in assets.
 [] on the account transactions screen.  remove the "load more" button when scrolling the transactions list.  when we get to the bottom, automatically load more.
 [] add property valuations using https://propradar.com.au/developers#pricing
-[] The Entity Framework tools version '10.0.14' is older than that of the runtime '10.0.16'. Update the tools for the latest features and bug fixes.
+[x] The Entity Framework tools version '10.0.14' is older than that of the runtime '10.0.16'. Update the tools for the latest features and bug fixes.
 [x] Add the ability to put a note on a transaction in the budget screen. this can be used to explain what a description might mean.  e.g. "SHRI DURGA ENTERPR ALTONA NORTH" is the Liberty Service Station where we sometimes get end of week treats.  this note is to be visible and editable on every transaction that matches by stage 1 and 2 of the classification process.
 [] order the categories in the budget screen top being the category with the highest amount, sums include its sub categories.  down to bottom with the least.  where the amount is equal, go in alphabetical order of description.  include the direct category in the ordering so that it may not always be at the top of the list.
 [] improve the ui of the budget main screen.  show a pie chart or donut chart with the amount allocation across the categories per each screen.
